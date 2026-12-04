@@ -1,0 +1,475 @@
+<script module lang="ts">
+  export type { SendPayload, SendProps } from "../states/sendState.svelte.ts";
+</script>
+
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import { SendState, type SendProps } from "../states/sendState.svelte.ts";
+
+  let {
+    maxFiles = 20,
+    disabled = false,
+    initialText = "",
+    initialFiles = [],
+    onDraftChange,
+    onSubmit,
+  }: SendProps = $props();
+
+  // svelte-ignore state_referenced_locally
+  const sendState = new SendState({
+    maxFiles,
+    disabled,
+    initialText,
+    initialFiles,
+    onDraftChange,
+    onSubmit,
+  });
+
+  let textareaEl = $state<HTMLTextAreaElement | null>(null);
+  let fileInputEl = $state<HTMLInputElement | null>(null);
+
+  $effect(() => {
+    sendState.syncProps({ maxFiles, disabled, onDraftChange, onSubmit });
+  });
+
+  $effect(() => {
+    void sendState.text;
+    sendState.resizeTextarea(textareaEl);
+  });
+
+  onDestroy(sendState.destroy);
+
+  function openFilePicker(): void {
+    if (sendState.disabled || sendState.remainingSlots === 0) {
+      return;
+    }
+    fileInputEl?.click();
+  }
+</script>
+
+<!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<article
+  class="border round send-shell"
+  class:is-dragging={sendState.isDragging}
+  class:is-disabled={sendState.disabled}
+  aria-label="投稿作成フォーム"
+  ondragenter={sendState.handleDragEnter}
+  ondragover={sendState.handleDragOver}
+  ondragleave={sendState.handleDragLeave}
+  ondrop={sendState.handleDrop}
+>
+  <!-- ドラッグ＆ドロップ案内オーバーレイ -->
+  {#if sendState.isDragging}
+    <div class="drop-overlay" aria-hidden="true">
+      <div class="drop-overlay-card">
+        <i>upload_file</i>
+        <span class="drop-title">ここにドロップして添付</span>
+        <span class="drop-sub">
+          AVIF画像は変換せずそのまま保持されます（残り {sendState.remainingSlots}
+          件）
+        </span>
+      </div>
+    </div>
+  {/if}
+
+  <!-- 本文入力エリア -->
+  <div class="textarea-wrap">
+    <textarea
+      bind:this={textareaEl}
+      class="composer-input"
+      value={sendState.text}
+      disabled={sendState.disabled}
+      rows={5}
+      placeholder="いま考えていることを書く…（Ctrl / Cmd + Enter で送信、画像はD&Dや貼り付けで追加）"
+      aria-label="投稿本文"
+      oninput={sendState.handleTextInput}
+      onkeydown={sendState.handleKeyDown}
+      onpaste={sendState.handlePaste}></textarea>
+  </div>
+
+  <!-- 添付サムネイル一覧 -->
+  {#if sendState.hasAttachments}
+    <div class="attachments-area">
+      <div class="row attachments-header">
+        <span class="max">
+          添付メディア <strong
+            >{sendState.attachmentCount} / {sendState.maxFiles}</strong
+          >
+        </span>
+        {#if sendState.canClearAll}
+          <button
+            type="button"
+            class="transparent small"
+            disabled={sendState.disabled}
+            onclick={sendState.clearAttachments}
+          >
+            <i>delete_sweep</i>
+            <span>すべて外す</span>
+          </button>
+        {/if}
+      </div>
+
+      <ul class="thumb-grid" aria-label="添付ファイル一覧">
+        {#each sendState.items as item, index (item.id)}
+          <li class="thumb-card">
+            <div class="thumb-media">
+              {#if item.isVideo}
+                <video
+                  src={item.previewUrl}
+                  muted
+                  playsinline
+                  preload="metadata"
+                  aria-label={item.file.name}
+                ></video>
+              {:else}
+                <img
+                  src={item.previewUrl}
+                  alt={item.file.name}
+                  loading="lazy"
+                />
+              {/if}
+
+              <span class="thumb-index">{index + 1}</span>
+              <span class="format-badge" class:is-avif={item.isAvif}>
+                {item.formatLabel}
+              </span>
+
+              <button
+                type="button"
+                class="circle small remove-button"
+                aria-label={`${item.file.name} を削除`}
+                disabled={sendState.disabled}
+                onclick={() => sendState.removeAttachment(item.id)}
+              >
+                <i>close</i>
+              </button>
+            </div>
+
+            <div class="thumb-meta" title={item.file.name}>
+              <span class="thumb-name">{item.file.name}</span>
+              <span class="thumb-size">{item.sizeLabel}</span>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  <!-- 上限・非対応ファイルの通知 -->
+  {#if sendState.limitNotice}
+    <p class="limit-notice" role="status">{sendState.limitNotice}</p>
+  {/if}
+
+  <!-- フッター操作バー -->
+  <nav class="wrap composer-footer">
+    <div class="row tiny-space footer-left">
+      <input
+        bind:this={fileInputEl}
+        type="file"
+        multiple
+        accept="image/*,image/avif,video/*"
+        class="hidden-file-input"
+        tabindex={-1}
+        onchange={sendState.handleFileInputChange}
+      />
+
+      <button
+        type="button"
+        class="border small"
+        disabled={sendState.disabled || sendState.remainingSlots === 0}
+        onclick={openFilePicker}
+      >
+        <i>image</i>
+        <span>画像・動画</span>
+        <span class="count-pill">
+          {sendState.attachmentCount} / {sendState.maxFiles}
+        </span>
+      </button>
+
+      <span class="char-counter" aria-live="polite">
+        {sendState.charCount} 文字
+      </span>
+    </div>
+
+    <div class="row tiny-space footer-right">
+      <span class="shortcut-hint">Ctrl+Enter</span>
+      <button
+        type="button"
+        disabled={!sendState.canSubmit}
+        onclick={sendState.triggerSubmit}
+      >
+        <i>send</i>
+        <span>{sendState.disabled ? "処理中…" : "送信"}</span>
+      </button>
+    </div>
+  </nav>
+</article>
+
+<style>
+  .send-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 1rem;
+    border-radius: 1rem;
+    background-color: var(--surface-container-low);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+
+  .send-shell:focus-within {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+
+  .send-shell.is-dragging {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+
+  .send-shell.is-disabled {
+    opacity: 0.78;
+  }
+
+  .drop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: inherit;
+    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter: blur(4px);
+    pointer-events: none;
+  }
+
+  .drop-overlay-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 1.25rem 1.75rem;
+    border: 1.5px dashed var(--primary);
+    border-radius: 0.9rem;
+    text-align: center;
+  }
+
+  .drop-title {
+    font-size: 0.98rem;
+    font-weight: 600;
+  }
+
+  .drop-sub {
+    font-size: 0.8rem;
+    color: var(--on-surface-variant);
+  }
+
+  .textarea-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .composer-input {
+    width: 100%;
+    min-height: 128px;
+    max-height: 380px;
+    resize: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+
+  .composer-input::placeholder {
+    color: var(--on-surface-variant);
+    opacity: 0.75;
+  }
+
+  .attachments-area {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--outline-variant);
+  }
+
+  .attachments-header {
+    font-size: 0.82rem;
+    color: var(--on-surface-variant);
+  }
+
+  .thumb-grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 0.6rem;
+  }
+
+  .thumb-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .thumb-media {
+    position: relative;
+    aspect-ratio: 1 / 1;
+    border-radius: 0.65rem;
+    overflow: hidden;
+    background: var(--surface-container-highest);
+    border: 1px solid var(--outline-variant);
+  }
+
+  .thumb-media img,
+  .thumb-media video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .thumb-index {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(16, 18, 22, 0.78);
+    color: #f4f2ec;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .format-badge {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(16, 18, 22, 0.78);
+    color: #e2e4ea;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  .format-badge.is-avif {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  .remove-button {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    inline-size: 1.6rem;
+    block-size: 1.6rem;
+    background: rgba(16, 18, 22, 0.8);
+    color: #ffffff;
+  }
+
+  .remove-button:hover:not(:disabled) {
+    background: var(--error);
+    color: var(--on-error);
+  }
+
+  .remove-button i {
+    font-size: 1rem;
+  }
+
+  .thumb-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.3rem;
+    min-width: 0;
+    font-size: 0.72rem;
+    color: var(--on-surface-variant);
+  }
+
+  .thumb-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .thumb-size {
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+  }
+
+  .limit-notice {
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.6rem;
+    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
+    border: 1px solid color-mix(in srgb, var(--poto-amber) 45%, transparent);
+    color: var(--poto-amber);
+    font-size: 0.82rem;
+  }
+
+  .composer-footer {
+    justify-content: space-between;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--outline-variant);
+    gap: 0.65rem;
+  }
+
+  .footer-left,
+  .footer-right {
+    min-width: 0;
+  }
+
+  .hidden-file-input {
+    display: none;
+  }
+
+  .count-pill {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-container-highest);
+    color: var(--on-surface);
+  }
+
+  .char-counter {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--on-surface-variant);
+  }
+
+  .shortcut-hint {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
+  }
+
+  @media (max-width: 600px) {
+    .shortcut-hint {
+      display: none;
+    }
+
+    .thumb-grid {
+      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    }
+  }
+</style>

@@ -1,0 +1,46 @@
+name: Deploy PWA to Cloudflare Workers
+
+on:
+  push:
+    branches:
+      - prime
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-poto
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & Deploy (poto.ank.red)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment:
+      name: production
+      url: https://poto.ank.red/
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Type check
+        run: bun run check
+
+      - name: Build PWA
+        run: bun run build
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

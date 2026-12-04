@@ -1,0 +1,32 @@
+:root {
+  --font:
+    "Hiragino Kaku Gothic ProN", "Hiragino Sans", "BIZ UDPGothic",
+    "Noto Sans JP", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  --font-mono:
+    ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --poto-amber: #a86c0e;
+  --poto-on-amber: #ffffff;
+  --poto-plum: #6d4ca6;
+  --poto-on-plum: #ffffff;
+}
+
+body.dark {
+  --poto-amber: #e6b256;
+  --poto-on-amber: #1c160b;
+  --poto-plum: #c4a7ec;
+  --poto-on-plum: #1a1423;
+}
+
+html,
+body {
+  min-block-size: 100%;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}

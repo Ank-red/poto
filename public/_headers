@@ -1,0 +1,27 @@
+# 全レスポンス共通のセキュリティヘッダー
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+
+# Service Worker と登録スクリプトはキャッシュさせず、PWA更新を即時検知させる
+/sw.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/registerSW.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+# HTMLエントリは常に再検証する
+/
+  Cache-Control: public, max-age=0, must-revalidate
+
+/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Web App Manifest
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600, must-revalidate
+
+# Vite がハッシュ付与したビルド成果物は長期キャッシュする
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

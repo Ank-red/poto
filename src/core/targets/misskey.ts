@@ -1,0 +1,306 @@
+import type {
+  MisskeyMeta,
+  PostPayload,
+  PostTarget,
+  TargetAdapter,
+  TargetPostResult,
+} from "../types";
+
+interface MisskeyErrorBody {
+  error?: {
+    message?: string;
+    code?: string;
+  };
+}
+
+interface MisskeyMetaApiResponse extends MisskeyErrorBody {
+  name?: string | null;
+  maxNoteTextLength?: number;
+  version?: string;
+}
+
+interface MisskeyDriveFileResponse extends MisskeyErrorBody {
+  id?: string;
+  name?: string;
+  type?: string;
+  url?: string;
+}
+
+interface MisskeyNoteCreateResponse extends MisskeyErrorBody {
+  createdNote?: {
+    id?: string;
+  };
+}
+
+/**
+ * Misskey API（`/api/meta`, `/api/drive/files/create`, `/api/notes/create`）を扱うサービスクラス。
+ * ドライブ容量節約のため、AVIF画像を再エンコードせず原本 `File` / `Blob` のまま送信する。
+ */
+export class MisskeyTargetService implements TargetAdapter {
+  readonly type = "misskey" as const;
+
+  /**
+   * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。
+   * @param endpoint ユーザー入力のインスタンスURL
+   */
+  normalizeOrigin(endpoint: string): string {
+    const trimmed = endpoint.trim();
+    if (!trimmed) {
+      throw new Error("MisskeyインスタンスURLを入力してください。");
+    }
+
+    const withProtocol = /^https?:\/\//i.test(trimmed)
+      ? trimmed
+      : `https://${trimmed}`;
+
+    let parsed: URL;
+    try {
+      parsed = new URL(withProtocol);
+    } catch {
+      throw new Error(
+        `MisskeyインスタンスURLの形式が正しくありません: ${endpoint}`,
+      );
+    }
+
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      throw new Error(
+        "MisskeyインスタンスURLは http:// または https:// で指定してください。",
+      );
+    }
+
+    return parsed.origin;
+  }
+
+  /**
+   * `/api/meta` からインスタンス名および `maxNoteTextLength` を取得する。
+   * @param endpoint MisskeyインスタンスURL
+   */
+  async fetchMeta(endpoint: string): Promise<MisskeyMeta> {
+    const origin = this.normalizeOrigin(endpoint);
+
+    const response = await fetch(`${origin}/api/meta`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ detail: false }),
+    });
+
+    const data = await this.readJsonSafe<MisskeyMetaApiResponse>(response);
+    if (!response.ok || !data) {
+      throw new Error(
+        this.extractErrorMessage(
+          data,
+          response.status,
+          "/api/meta の取得に失敗しました",
+        ),
+      );
+    }
+
+    const hostFallback = new URL(origin).host;
+    const maxNoteTextLength =
+      typeof data.maxNoteTextLength === "number" && data.maxNoteTextLength > 0
+        ? Math.floor(data.maxNoteTextLength)
+        : 3000;
+
+    return {
+      name:
+        typeof data.name === "string" && data.name.trim().length > 0
+          ? data.name.trim()
+          : hostFallback,
+      maxNoteTextLength,
+      version: typeof data.version === "string" ? data.version : undefined,
+    };
+  }
+
+  /**
+   * 添付ファイルを再エンコードせず原本 `File` / `Blob` のまま `/api/drive/files/create` へアップロードする。
+   * @param origin 正規化済みオリジンURL
+   * @param token Misskey APIトークン
+   * @param file アップロード対象ファイル
+   * @returns 作成されたドライブファイルID
+   */
+  async uploadFile(origin: string, token: string, file: File): Promise<string> {
+    // AVIF再エンコード禁止: Canvas等での変換を行わず元の File をそのまま FormData へ詰める
+    const formData = new FormData();
+    formData.append("i", token);
+    formData.append("file", file, file.name);
+
+    const response = await fetch(`${origin}/api/drive/files/create`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await this.readJsonSafe<MisskeyDriveFileResponse>(response);
+    if (!response.ok || !data?.id) {
+      throw new Error(
+        this.extractErrorMessage(
+          data,
+          response.status,
+          `ファイル「${file.name}」のアップロードに失敗しました`,
+        ),
+      );
+    }
+
+    return data.id;
+  }
+
+  /**
+   * `/api/notes/create` へ本文および添付ファイルID群を送信してノートを作成する。
+   * @param origin 正規化済みオリジンURL
+   * @param token Misskey APIトークン
+   * @param text ノート本文
+   * @param fileIds アップロード済みドライブファイルID配列
+   */
+  async createNote(
+    origin: string,
+    token: string,
+    text: string,
+    fileIds: string[],
+  ): Promise<{ id: string; url: string }> {
+    // Misskeyは本文が空の場合に text を省略しないと画像のみ投稿でバリデーションエラーになる
+    const requestBody: {
+      i: string;
+      text?: string;
+      fileIds?: string[];
+    } = { i: token };
+
+    if (text.trim().length > 0) {
+      requestBody.text = text;
+    }
+
+    if (fileIds.length > 0) {
+      requestBody.fileIds = fileIds;
+    }
+
+    const response = await fetch(`${origin}/api/notes/create`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    const data = await this.readJsonSafe<MisskeyNoteCreateResponse>(response);
+    const noteId = data?.createdNote?.id;
+
+    if (!response.ok || !noteId) {
+      throw new Error(
+        this.extractErrorMessage(
+          data,
+          response.status,
+          "ノートの投稿に失敗しました",
+        ),
+      );
+    }
+
+    return {
+      id: noteId,
+      url: `${origin}/notes/${noteId}`,
+    };
+  }
+
+  /**
+   * 指定された Misskey ターゲットへファイルを順次アップロードした上でノートを投稿する。
+   * @param target 投稿先の Misskey 設定
+   * @param payload 投稿本文と添付ファイル一覧
+   */
+  async post(
+    target: PostTarget,
+    payload: PostPayload,
+  ): Promise<TargetPostResult> {
+    const baseResult = {
+      targetId: target.id,
+      targetName: target.name,
+      targetType: target.type,
+    };
+
+    try {
+      const origin = this.normalizeOrigin(target.endpoint ?? "");
+      const token = target.token?.trim() ?? "";
+
+      if (!token) {
+        return {
+          ...baseResult,
+          ok: false,
+          uploadedFileCount: 0,
+          error:
+            "Misskey APIトークンが設定されていません。設定画面から入力してください。",
+        };
+      }
+
+      if (payload.text.length > target.maxTextLength) {
+        return {
+          ...baseResult,
+          ok: false,
+          uploadedFileCount: 0,
+          error: `文字数上限（${target.maxTextLength}文字）を超えています（現在 ${payload.text.length}文字）。`,
+        };
+      }
+
+      if (payload.text.trim().length === 0 && payload.files.length === 0) {
+        return {
+          ...baseResult,
+          ok: false,
+          uploadedFileCount: 0,
+          error: "投稿する本文または添付ファイルがありません。",
+        };
+      }
+
+      // 添付順序を維持し、小規模インスタンスへの同時負荷も避けるため順次アップロードする
+      const fileIds: string[] = [];
+      for (const file of payload.files) {
+        const fileId = await this.uploadFile(origin, token, file);
+        fileIds.push(fileId);
+      }
+
+      const created = await this.createNote(
+        origin,
+        token,
+        payload.text,
+        fileIds,
+      );
+
+      return {
+        ...baseResult,
+        ok: true,
+        postId: created.id,
+        postUrl: created.url,
+        uploadedFileCount: fileIds.length,
+      };
+    } catch (error: unknown) {
+      return {
+        ...baseResult,
+        ok: false,
+        uploadedFileCount: 0,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Misskey への投稿中に不明なエラーが発生しました。",
+      };
+    }
+  }
+
+  private async readJsonSafe<T>(response: Response): Promise<T | null> {
+    try {
+      return (await response.json()) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  private extractErrorMessage(
+    body: MisskeyErrorBody | null,
+    status: number,
+    fallback: string,
+  ): string {
+    const detail = body?.error?.message ?? body?.error?.code;
+    if (detail) {
+      return `${fallback} (HTTP ${status}: ${detail})`;
+    }
+    return `${fallback} (HTTP ${status})`;
+  }
+}
+
+/** アプリ全体で共有する `MisskeyTargetService` インスタンス */
+export const misskeyTargetService = new MisskeyTargetService();

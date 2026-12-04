@@ -1,0 +1,54 @@
+import { defineConfig } from "vite";
+import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { VitePWA } from "vite-plugin-pwa";
+
+export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          genai: ["@google/genai"],
+          ui: ["beercss", "material-dynamic-colors"],
+        },
+      },
+    },
+  },
+  plugins: [
+    svelte(),
+    VitePWA({
+      registerType: "autoUpdate",
+      injectRegister: "auto",
+      includeAssets: ["favicon.svg", "icon.svg", "icon-maskable.svg"],
+      manifest: {
+        id: "/",
+        name: "poto (Poto Or Tuck Off)",
+        short_name: "poto",
+        description:
+          "SNS投稿前のAI文面フィルタリングと、AVIF画像を維持したままのマルチポストPWA",
+        lang: "ja",
+        theme_color: "#1b1d22",
+        background_color: "#14161a",
+        display: "standalone",
+        start_url: "/",
+        scope: "/",
+        icons: [
+          {
+            src: "icon.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+            purpose: "any",
+          },
+          {
+            src: "icon-maskable.svg",
+            sizes: "any",
+            type: "image/svg+xml",
+            purpose: "maskable",
+          },
+        ],
+      },
+      workbox: {
+        globPatterns: ["**/*.{js,css,html,svg,ico,woff2}"],
+      },
+    }),
+  ],
+});

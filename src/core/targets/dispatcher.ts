@@ -1,0 +1,138 @@
+import type {
+  FileLimitConfirmContent,
+  PostPayload,
+  PostTarget,
+  TargetAdapter,
+  TargetPostResult,
+  TargetType,
+} from "../types";
+import { misskeyTargetService } from "./misskey";
+import { xTargetService } from "./x";
+
+/**
+ * 複数SNSターゲットへの枚数上限チェックおよび並列投稿を統括するサービスクラス。
+ * `Promise.allSettled` を使用し、片方の失敗が他方の結果表示を潰さないことを保証する。
+ */
+export class PostDispatcherService {
+  private readonly adapters: Record<TargetType, TargetAdapter>;
+
+  constructor(adapters?: Partial<Record<TargetType, TargetAdapter>>) {
+    this.adapters = {
+      misskey: adapters?.misskey ?? misskeyTargetService,
+      x: adapters?.x ?? xTargetService,
+    };
+  }
+
+  /**
+   * 有効（`enabled: true`）な投稿先ターゲットのみを抽出する。
+   * @param targets 全投稿先リスト
+   */
+  getEnabledTargets(targets: PostTarget[]): PostTarget[] {
+    return targets.filter((target) => target.enabled);
+  }
+
+  /**
+   * 添付ファイル数が上限（`maxFiles`）を超えている有効ターゲット一覧を返す。
+   * @param targets 全投稿先リスト
+   * @param fileCount 現在の添付ファイル件数
+   */
+  getOverLimitTargets(targets: PostTarget[], fileCount: number): PostTarget[] {
+    return this.getEnabledTargets(targets).filter(
+      (target) => fileCount > target.maxFiles,
+    );
+  }
+
+  /**
+   * 枚数上限超過時の確認ダイアログ向け文言とターゲット別内訳を構築する。
+   * @param overLimitTargets 上限超過しているターゲット一覧
+   * @param attachedCount 現在の添付ファイル件数
+   */
+  buildFileLimitConfirmContent(
+    overLimitTargets: PostTarget[],
+    attachedCount: number,
+  ): FileLimitConfirmContent {
+    if (overLimitTargets.length === 1) {
+      const target = overLimitTargets[0];
+      return {
+        title: "添付枚数の上限を超えています",
+        message: `「${target.name}」は画像上限（${target.maxFiles}枚）を超えています。先頭 ${target.maxFiles} 枚だけ添付して投稿しますか？`,
+        details: [
+          `現在の添付数: ${attachedCount}枚 → 送信対象: 先頭 ${target.maxFiles}枚`,
+        ],
+      };
+    }
+
+    return {
+      title: "複数の投稿先で添付上限を超えています",
+      message:
+        "選択中の複数ターゲットが画像上限を超えています。それぞれの先頭上限枚数だけ添付して投稿しますか？",
+      details: overLimitTargets.map(
+        (target) =>
+          `${target.name}: ${attachedCount}枚 → 先頭 ${target.maxFiles}枚に制限`,
+      ),
+    };
+  }
+
+  /**
+   * 有効な全ターゲットへ上限枚数切り詰め（`files.slice(0, target.maxFiles)`）を適用して並列投稿する。
+   * @param targets 全投稿先リスト
+   * @param payload 投稿本文および添付ファイル一覧
+   * @returns 全有効ターゲット分の成否・URL・エラー詳細配列
+   */
+  async dispatch(
+    targets: PostTarget[],
+    payload: PostPayload,
+  ): Promise<TargetPostResult[]> {
+    const enabledTargets = this.getEnabledTargets(targets);
+    if (enabledTargets.length === 0) {
+      return [];
+    }
+
+    const settled = await Promise.allSettled(
+      enabledTargets.map(async (target) => {
+        const adapter = this.adapters[target.type];
+        const filesForTarget = payload.files.slice(0, target.maxFiles);
+        const result = await adapter.post(target, {
+          text: payload.text,
+          files: filesForTarget,
+        });
+
+        if (payload.files.length > target.maxFiles) {
+          return {
+            ...result,
+            truncatedFromCount: payload.files.length,
+          };
+        }
+
+        return result;
+      }),
+    );
+
+    return settled.map((entry, index): TargetPostResult => {
+      const target = enabledTargets[index];
+
+      if (entry.status === "fulfilled") {
+        return entry.value;
+      }
+
+      return {
+        targetId: target.id,
+        targetName: target.name,
+        targetType: target.type,
+        ok: false,
+        uploadedFileCount: 0,
+        truncatedFromCount:
+          payload.files.length > target.maxFiles
+            ? payload.files.length
+            : undefined,
+        error:
+          entry.reason instanceof Error
+            ? entry.reason.message
+            : "投稿処理中に予期しないエラーが発生しました。",
+      };
+    });
+  }
+}
+
+/** アプリ全体で共有する `PostDispatcherService` インスタンス */
+export const postDispatcherService = new PostDispatcherService();

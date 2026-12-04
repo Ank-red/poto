@@ -1,0 +1,27 @@
+{
+  "name": "poto",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Poto Or Tuck Off — AI文面フィルタリングとAVIF維持マルチポスト対応PWA",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
+    "context": "bun run bunScript/context.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.6.0",
+    "beercss": "^5.0.3",
+    "material-dynamic-colors": "^1.2.0",
+    "svelte": "^5.25.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.0.0",
+    "svelte-check": "^4.0.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.0.0",
+    "vite-plugin-pwa": "^2.0.0"
+  }
+}

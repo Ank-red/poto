@@ -1,0 +1,24 @@
+# Cloudflare Workers Static Assets 設定 (https://poto.ank.red/)
+name = "poto"
+compatibility_date = "2026-12-05"
+workers_dev = false
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+# 将来 X 投稿用の中継APIを同一オリジン (/api/*) へ同居させる場合は、
+# 以下を有効化して Worker スクリプトを配置する:
+# main = "./worker/index.ts"
+# run_worker_first = ["/api/*"]
+
+# 完全一致のサブドメインのみに紐づけ、machirun.ank.red 等には影響させない
+[[routes]]
+pattern = "poto.ank.red"
+custom_domain = true
