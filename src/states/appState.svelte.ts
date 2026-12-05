@@ -2,16 +2,24 @@ import { geminiFilterService } from "../core/ai/geminiFilter";
 import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
+import { misskeyTargetService } from "../core/targets/misskey";
+import { xTargetService } from "../core/targets/x";
 import type {
   ActiveView,
   AppSettings,
   FilterDecision,
   PostHistoryRecord,
-  PostTarget,
   PrivateLogRecord,
+  SetupIssue,
   StoredFilterStatus,
   TargetPostResult,
+  XOAuthSessionStatus,
 } from "../core/types";
+import {
+  PENDING_MIAUTH_KEY,
+  type OnboardingStep,
+  type PendingMiAuthSession,
+} from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
 
 /** 画面上部に表示する通知バナー情報 */
@@ -46,7 +54,7 @@ export interface TargetChipViewModel {
   name: string;
   /** 短縮種別ラベル (`MK` / `X`) */
   typeLabel: string;
-  /** 補助メタ文字列（最大枚数・超過警告など） */
+  /** 補助メタ文字列（最大枚数・方式・超過警告など） */
   metaLabel: string;
   /** ON/OFF状態 */
   enabled: boolean;
@@ -135,16 +143,17 @@ function formatShortDateTime(iso: string): string {
   }
 }
 
-function isTargetIncomplete(target: PostTarget): boolean {
-  if (target.type === "misskey") {
-    return !(target.endpoint?.trim() && target.token?.trim());
+function cleanCurrentUrlQuery(): void {
+  if (typeof window === "undefined") {
+    return;
   }
-  return !target.endpoint?.trim();
+  const cleanUrl = `${window.location.pathname}${window.location.hash}`;
+  window.history.replaceState({}, document.title, cleanUrl);
 }
 
 /**
  * `poto` アプリケーション全体の状態・派生データ・イベントハンドラ・
- * 送信パイプライン（AIフィルタ → 上限確認 → 並列ディスパッチ → 履歴/ログ保存）を集約する状態クラス。
+ * 初回セットアップ制御・OAuth/MiAuth コールバック復帰・送信パイプラインを集約する状態クラス。
  */
 export class AppState {
   /** アプリ設定（LocalStorage同期） */
@@ -153,11 +162,23 @@ export class AppState {
   /** 現在表示中の画面 */
   activeView = $state<ActiveView>("compose");
 
+  /** オンボーディング画面を開いたときの初期ステップ */
+  onboardingInitialStep = $state<OnboardingStep>(1);
+
+  /** オンボーディング画面の再マウント用キー */
+  onboardingKey = $state<number>(0);
+
   /** 設定モーダルの開閉状態 */
   settingsOpen = $state<boolean>(false);
 
   /** `navigator.storage.persist()` による永続化保護の有無 */
   storagePersisted = $state<boolean>(false);
+
+  /** Cloudflare Workers 側の X OAuth セッション状態 */
+  xOAuthSession = $state<XOAuthSessionStatus>({
+    configured: false,
+    connected: false,
+  });
 
   /** IndexedDB からの初期下書き読み込みが完了したか */
   draftReady = $state<boolean>(false);
@@ -232,6 +253,11 @@ export class AppState {
     ),
   );
 
+  /** メイン画面に表示する未設定項目・構成不備の一覧 */
+  readonly setupIssues = $derived.by<SetupIssue[]>(() =>
+    settingsService.getSetupIssues(this.settings, this.xOAuthSession.connected),
+  );
+
   /** 手動で非公開ログへ退避できるか */
   readonly canTuckOffManually = $derived(
     !this.isBusy && this.currentDraftText.trim().length > 0,
@@ -247,7 +273,18 @@ export class AppState {
         target.enabled && this.currentDraftFiles.length > target.maxFiles;
       const textOver =
         target.enabled && this.currentDraftText.length > target.maxTextLength;
-      const incomplete = target.enabled && isTargetIncomplete(target);
+      const incomplete =
+        target.enabled &&
+        !settingsService.isTargetReady(target, this.xOAuthSession.connected);
+
+      const modeHint =
+        target.type === "x"
+          ? settingsService.resolveXMode(target) === "intent"
+            ? "・Web"
+            : settingsService.resolveXMode(target) === "oauth"
+              ? "・OAuth"
+              : "・中継"
+          : "";
 
       const suffix = fileOver
         ? "・枚数超過"
@@ -261,7 +298,7 @@ export class AppState {
         id: target.id,
         name: target.name,
         typeLabel: target.type === "misskey" ? "MK" : "X",
-        metaLabel: `最大${target.maxFiles}枚${suffix}`,
+        metaLabel: `最大${target.maxFiles}枚${modeHint}${suffix}`,
         enabled: target.enabled,
         hasWarning: fileOver || textOver || incomplete,
       };
@@ -383,16 +420,23 @@ export class AppState {
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 
   /**
-   * 起動時の初期化を行う。永続ストレージ要求、下書き復元、非公開ログ・投稿履歴の読込を実施する。
+   * 起動時の初期化を行う。永続ストレージ要求、OAuth/MiAuth 復帰処理、
+   * 下書き・ログ・履歴の読み込み、および未セットアップ時のオンボーディング遷移を行う。
    */
   initialize = async (): Promise<void> => {
     this.storagePersisted = await storageService.requestPersistentStorage();
 
-    const [draftResult, logsResult, historyResult] = await Promise.allSettled([
-      storageService.loadDraft(),
-      storageService.loadPrivateLogs(),
-      storageService.loadPostHistory(),
-    ]);
+    const [draftResult, logsResult, historyResult, xSessionResult] =
+      await Promise.allSettled([
+        storageService.loadDraft(),
+        storageService.loadPrivateLogs(),
+        storageService.loadPostHistory(),
+        xTargetService.fetchOAuthSession(),
+      ]);
+
+    if (xSessionResult.status === "fulfilled") {
+      this.xOAuthSession = xSessionResult.value;
+    }
 
     if (draftResult.status === "fulfilled" && draftResult.value) {
       this.initialDraftText = draftResult.value.text;
@@ -413,12 +457,18 @@ export class AppState {
       this.postHistory = historyResult.value;
     }
 
+    const handledRedirect = await this.handleOAuthRedirects();
+
+    if (!handledRedirect && !this.settings.setupCompleted) {
+      this.onboardingInitialStep = 1;
+      this.onboardingKey += 1;
+      this.activeView = "onboarding";
+    }
+
     this.draftReady = true;
   };
 
-  /**
-   * ルート破棄時に保留中のタイマーをクリーンアップする。
-   */
+  /** ルート破棄時に保留中のタイマーをクリーンアップする。 */
   destroy = (): void => {
     if (this.draftSaveTimer !== null) {
       clearTimeout(this.draftSaveTimer);
@@ -430,17 +480,50 @@ export class AppState {
     }
   };
 
+  /** Cloudflare Workers の X OAuth セッション状態を再取得する。 */
+  refreshXOAuthSession = async (): Promise<XOAuthSessionStatus> => {
+    const next = await xTargetService.fetchOAuthSession();
+    this.xOAuthSession = next;
+    return next;
+  };
+
   /**
-   * 画面タブ（投稿 / 非公開ログ）を切り替える。
+   * 画面タブ（投稿 / 非公開ログ / 初回セットアップ）を切り替える。
    * @param view 遷移先の画面種別
    */
   handleChangeView = (view: ActiveView): void => {
     this.activeView = view;
   };
 
+  /** 初回セットアップ画面を任意のタイミングで再表示する。 */
+  openOnboarding = (step: OnboardingStep = 1): void => {
+    this.settingsOpen = false;
+    this.onboardingInitialStep = step;
+    this.onboardingKey += 1;
+    this.activeView = "onboarding";
+  };
+
+  /** 初回セットアップ完了時に設定を保存して通常の投稿画面へ遷移する。 */
+  handleCompleteOnboarding = (nextSettings: AppSettings): void => {
+    this.settings = nextSettings;
+    settingsService.saveSettings(nextSettings);
+    this.activeView = "compose";
+    this.noticeBanner = {
+      tone: "success",
+      text: "初回セットアップを保存しました。いつでも上部の「設定」から変更できます。",
+    };
+  };
+
+  /** OAuth リダイレクト前など、通知を出さずに設定ドラフトを静かに保存する。 */
+  handlePersistSettingsSilently = (nextSettings: AppSettings): void => {
+    this.settings = nextSettings;
+    settingsService.saveSettings(nextSettings);
+  };
+
   /** 設定モーダルを開く。 */
   openSettings = (): void => {
     this.settingsOpen = true;
+    void this.refreshXOAuthSession();
   };
 
   /** 設定モーダルを閉じる。 */
@@ -494,7 +577,7 @@ export class AppState {
   };
 
   /**
-   * `Send.svelte` の送信イベントを受け、AIフィルタ → 上限確認 → 並列送信パイプラインを開始する。
+   * `Send.svelte` の送信イベントを受け、事前チェック → AIフィルタ → 上限確認 → 並列送信を開始する。
    * @param payload 送信された本文および添付ファイル一覧
    */
   handleSendSubmit = async (payload: SendPayload): Promise<void> => {
@@ -742,6 +825,183 @@ export class AppState {
   handleCancelDialog = (): void => {
     this.confirmDialog = null;
   };
+
+  private async handleOAuthRedirects(): Promise<boolean> {
+    if (typeof window === "undefined") {
+      return false;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+
+    if (params.get("miauth") === "1") {
+      return this.completeMiAuthRedirect(params);
+    }
+
+    if (params.get("x_oauth") === "ok" || params.has("x_oauth_error")) {
+      return this.completeXOAuthRedirect(params);
+    }
+
+    return false;
+  }
+
+  private async completeMiAuthRedirect(
+    params: URLSearchParams,
+  ): Promise<boolean> {
+    const rawPending = sessionStorage.getItem(PENDING_MIAUTH_KEY);
+    sessionStorage.removeItem(PENDING_MIAUTH_KEY);
+    cleanCurrentUrlQuery();
+
+    if (!rawPending) {
+      this.noticeBanner = {
+        tone: "warning",
+        text: "Misskey MiAuth のセッション情報が見つかりませんでした。もう一度お試しください。",
+      };
+      return false;
+    }
+
+    let pending: PendingMiAuthSession;
+    try {
+      pending = JSON.parse(rawPending) as PendingMiAuthSession;
+    } catch {
+      return false;
+    }
+
+    const sessionId = params.get("session") || pending.sessionId;
+
+    try {
+      const result = await misskeyTargetService.checkMiAuth(
+        pending.endpoint,
+        sessionId,
+      );
+
+      if (!result.ok || !result.token) {
+        this.noticeBanner = {
+          tone: "warning",
+          text: "Misskey の認可が完了していませんでした（キャンセルされた可能性があります）。",
+        };
+      } else {
+        const meta = await misskeyTargetService
+          .fetchMeta(pending.endpoint)
+          .catch(() => null);
+
+        const nextSettings: AppSettings = {
+          ...this.settings,
+          targets: this.settings.targets.map((target) => {
+            if (target.id !== pending.targetId) {
+              return target;
+            }
+            return {
+              ...target,
+              endpoint: pending.endpoint,
+              token: result.token,
+              accountHandle: result.username ?? target.accountHandle,
+              name:
+                meta && (target.name === "Misskey" || target.name.trim() === "")
+                  ? meta.name
+                  : target.name,
+              maxTextLength: meta?.maxNoteTextLength ?? target.maxTextLength,
+              enabled: true,
+            };
+          }),
+        };
+
+        this.settings = nextSettings;
+        settingsService.saveSettings(nextSettings);
+
+        const userLabel = result.username ? `@${result.username}` : "Misskey";
+        this.noticeBanner = {
+          tone: "success",
+          text: `${userLabel} の MiAuth 連携が完了しました！`,
+        };
+      }
+    } catch (error: unknown) {
+      this.noticeBanner = {
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `MiAuth 連携エラー: ${error.message}`
+            : "Misskey MiAuth 連携の確認に失敗しました。",
+      };
+    }
+
+    if (pending.returnTo === "onboarding") {
+      this.onboardingInitialStep = 2;
+      this.onboardingKey += 1;
+      this.activeView = "onboarding";
+      return true;
+    }
+
+    if (pending.returnTo === "settings") {
+      this.activeView = "compose";
+      this.settingsOpen = true;
+      return true;
+    }
+
+    return false;
+  }
+
+  private async completeXOAuthRedirect(
+    params: URLSearchParams,
+  ): Promise<boolean> {
+    const status = params.get("x_oauth");
+    const errorMsg = params.get("x_oauth_error");
+    const targetId = params.get("targetId") ?? "";
+    const username = params.get("username") ?? "";
+    const returnTo = params.get("returnTo") ?? "compose";
+
+    cleanCurrentUrlQuery();
+    await this.refreshXOAuthSession();
+
+    if (errorMsg) {
+      this.noticeBanner = {
+        tone: "warning",
+        text: errorMsg,
+      };
+    } else if (status === "ok") {
+      const resolvedUsername = username || this.xOAuthSession.username || "";
+      const nextSettings: AppSettings = {
+        ...this.settings,
+        targets: this.settings.targets.map((target) => {
+          const isMatch = targetId
+            ? target.id === targetId
+            : target.type === "x";
+          if (!isMatch) {
+            return target;
+          }
+          return {
+            ...target,
+            xMode: "oauth",
+            accountHandle: resolvedUsername || target.accountHandle,
+            enabled: true,
+          };
+        }),
+      };
+
+      this.settings = nextSettings;
+      settingsService.saveSettings(nextSettings);
+
+      const handleLabel = resolvedUsername ? `@${resolvedUsername}` : "X";
+      this.noticeBanner = {
+        tone: "success",
+        text: `${handleLabel} との X OAuth 2.0 連携が完了しました！`,
+      };
+    }
+
+    if (returnTo === "onboarding") {
+      this.onboardingInitialStep = 3;
+      this.onboardingKey += 1;
+      this.activeView = "onboarding";
+      return true;
+    }
+
+    if (returnTo === "settings") {
+      this.activeView = "compose";
+      this.settingsOpen = true;
+      return true;
+    }
+
+    return false;
+  }
 
   private scheduleDraftSave(payload: SendPayload): void {
     if (this.draftSaveTimer !== null) {

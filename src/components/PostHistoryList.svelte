@@ -63,6 +63,9 @@
               </a>
             {/if}
           </div>
+          {#if result.note}
+            <p class="result-note">{result.note}</p>
+          {/if}
           {#if result.error}
             <p class="result-error">{result.error}</p>
           {/if}
@@ -197,6 +200,11 @@
 
   .result-link i {
     font-size: 1rem;
+  }
+
+  .result-note {
+    font-size: 0.8rem;
+    color: var(--on-surface-variant);
   }
 
   .result-error {

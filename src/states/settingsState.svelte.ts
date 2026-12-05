@@ -1,20 +1,32 @@
+import { geminiFilterService } from "../core/ai/geminiFilter";
 import { settingsService } from "../core/storage/settingsService";
 import { misskeyTargetService } from "../core/targets/misskey";
-import type { AppSettings, PostTarget } from "../core/types";
+import { xTargetService } from "../core/targets/x";
+import type {
+  AppSettings,
+  PostTarget,
+  XAuthMode,
+  XOAuthSessionStatus,
+} from "../core/types";
+import {
+  PENDING_MIAUTH_KEY,
+  type CheckStatus,
+  type PendingMiAuthSession,
+} from "./onboardingState.svelte.ts";
 
-/** Misskey `/api/meta` 取得結果の表示状態 */
-export interface MetaFetchStatus {
-  /** 通信中かどうか */
-  loading: boolean;
-  /** 取得結果またはエラーメッセージ */
-  message?: string;
-  /** エラー表示にするかどうか */
-  isError?: boolean;
+function createSessionUuid(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 /**
  * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・トークン表示切替・
- * Misskey `/api/meta` 取得処理を管理する Svelte 5 Runes 状態クラス。
+ * Gemini/Misskey の接続確認・MiAuth / X OAuth 連携を管理する Svelte 5 Runes 状態クラス。
  */
 export class SettingsState {
   /** 編集中の設定ドラフト */
@@ -23,47 +35,98 @@ export class SettingsState {
   /** Gemini APIキーを平文表示するかどうか */
   showGeminiKey = $state<boolean>(false);
 
+  /** Gemini APIキーの疎通テスト状態 */
+  geminiCheck = $state<CheckStatus>({ loading: false });
+
   /** ターゲットIDごとのトークン平文表示フラグ */
   visibleTokens = $state<Record<string, boolean>>({});
 
-  /** ターゲットIDごとの `/api/meta` 取得状態 */
-  metaStatus = $state<Record<string, MetaFetchStatus>>({});
+  /** ターゲットIDごとの Misskey 接続確認・`/api/meta` 取得状態 */
+  metaStatus = $state<Record<string, CheckStatus>>({});
+
+  /** Cloudflare Workers の X OAuth セッション状態 */
+  xOAuthSession = $state<XOAuthSessionStatus>({
+    configured: false,
+    connected: false,
+  });
 
   /** 登録済みターゲットが1件以上存在するか */
   readonly hasTargets = $derived(this.draft.targets.length > 0);
 
   private readonly onSaveCallback: (nextSettings: AppSettings) => void;
+  private readonly onPersistSilently: (nextSettings: AppSettings) => void;
   private readonly onCloseCallback: () => void;
+  private readonly onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
 
   constructor(options: {
     onSave: (nextSettings: AppSettings) => void;
+    onPersistSilently: (nextSettings: AppSettings) => void;
     onClose: () => void;
+    onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
   }) {
     this.onSaveCallback = options.onSave;
+    this.onPersistSilently = options.onPersistSilently;
     this.onCloseCallback = options.onClose;
+    this.onRefreshXOAuth = options.onRefreshXOAuth;
   }
 
   /**
    * モーダルを開いた際、現在の設定を `$state.snapshot()` と `structuredClone()` で
    * 安全にディープコピーして編集ドラフトへ読み込む。
    * @param source 現在のアプリ設定
+   * @param xSession 現在の X OAuth セッション状態
    */
-  openFrom(source: AppSettings): void {
+  openFrom(source: AppSettings, xSession: XOAuthSessionStatus): void {
     const cloned = structuredClone($state.snapshot(source));
     cloned.targets = cloned.targets.map((target) => ({
       ...target,
       endpoint: target.endpoint ?? "",
       token: target.token ?? "",
+      accountHandle: target.accountHandle ?? "",
+      xMode:
+        target.type === "x" ? settingsService.resolveXMode(target) : undefined,
     }));
     this.draft = cloned;
+    this.xOAuthSession = { ...xSession };
+    this.geminiCheck = { loading: false };
     this.metaStatus = {};
   }
 
-  /**
-   * Gemini APIキーの表示/非表示を切り替える。
-   */
+  /** Gemini APIキーの表示/非表示を切り替える。 */
   toggleGeminiKeyVisibility = (): void => {
     this.showGeminiKey = !this.showGeminiKey;
+  };
+
+  /** Gemini APIキーの疎通をトークン消費なしでテストする。 */
+  verifyGeminiApiKey = async (): Promise<void> => {
+    const key = this.draft.geminiApiKey.trim();
+    if (!key) {
+      this.geminiCheck = {
+        loading: false,
+        message: "先に Gemini APIキーを入力してください。",
+        isError: true,
+      };
+      return;
+    }
+
+    this.geminiCheck = { loading: true };
+    try {
+      const info = await geminiFilterService.verifyApiKey(key);
+      this.geminiCheck = {
+        loading: false,
+        message: `接続OK: ${info.displayName || info.model} を確認しました。`,
+        isError: false,
+      };
+    } catch (error: unknown) {
+      this.geminiCheck = {
+        loading: false,
+        message:
+          error instanceof Error
+            ? `接続エラー: ${error.message}`
+            : "Gemini APIキーの確認に失敗しました。",
+        isError: true,
+      };
+    }
   };
 
   /**
@@ -77,9 +140,7 @@ export class SettingsState {
     };
   };
 
-  /**
-   * 新規 Misskey ターゲットをドラフト末尾へ追加する（デフォルト最大16枚）。
-   */
+  /** 新規 Misskey ターゲットをドラフト末尾へ追加する（デフォルト最大16枚）。 */
   addMisskeyTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
@@ -91,9 +152,7 @@ export class SettingsState {
     ];
   };
 
-  /**
-   * 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大20枚）。
-   */
+  /** 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大20枚・Web Intent）。 */
   addXTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
@@ -115,10 +174,21 @@ export class SettingsState {
   };
 
   /**
-   * 指定した Misskey ターゲットの `/api/meta` を取得し、`maxTextLength` と名称へ反映する。
-   * @param target 取得対象のターゲット
+   * X ターゲットの連携方式を切り替える。
+   * @param targetId 対象ターゲットID
+   * @param mode 変更後の連携方式
    */
-  fetchMisskeyMeta = async (target: PostTarget): Promise<void> => {
+  setXMode = (targetId: string, mode: XAuthMode): void => {
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId ? { ...target, xMode: mode } : target,
+    );
+  };
+
+  /**
+   * 指定した Misskey ターゲットの `/api/meta` と任意トークンの接続確認を行う。
+   * @param target 確認対象のターゲット
+   */
+  verifyMisskeyTarget = async (target: PostTarget): Promise<void> => {
     const endpoint = target.endpoint?.trim() ?? "";
     if (!endpoint) {
       this.metaStatus = {
@@ -138,7 +208,10 @@ export class SettingsState {
     };
 
     try {
-      const meta = await misskeyTargetService.fetchMeta(endpoint);
+      const result = await misskeyTargetService.verifyConnection(
+        endpoint,
+        target.token,
+      );
       this.draft.targets = this.draft.targets.map((item) => {
         if (item.id !== target.id) {
           return item;
@@ -147,19 +220,19 @@ export class SettingsState {
           ...item,
           name:
             item.name.trim() === "" || item.name === "Misskey"
-              ? meta.name
+              ? result.meta.name
               : item.name,
-          maxTextLength: meta.maxNoteTextLength,
+          maxTextLength: result.meta.maxNoteTextLength,
+          accountHandle: result.username ?? item.accountHandle,
         };
       });
 
-      const versionLabel = meta.version ? ` (v${meta.version})` : "";
       this.metaStatus = {
         ...this.metaStatus,
         [target.id]: {
           loading: false,
-          message: `取得完了: ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字`,
-          isError: false,
+          message: result.message,
+          isError: result.tokenStatus === "invalid",
         },
       };
     } catch (error: unknown) {
@@ -170,7 +243,7 @@ export class SettingsState {
           message:
             error instanceof Error
               ? error.message
-              : "/api/meta の取得に失敗しました。",
+              : "Misskey の接続確認に失敗しました。",
           isError: true,
         },
       };
@@ -178,8 +251,73 @@ export class SettingsState {
   };
 
   /**
-   * フォーム送信時にドラフトを正規化して保存し、モーダルを閉じる。
+   * 編集中の設定を退避保存した上で、指定 Misskey ターゲットの MiAuth ワンクリック認可を開始する。
+   * @param target 連携対象の Misskey ターゲット
    */
+  startMisskeyMiAuth = (target: PostTarget): void => {
+    try {
+      const origin = misskeyTargetService.normalizeOrigin(
+        target.endpoint ?? "",
+      );
+      const sessionId = createSessionUuid();
+      const callbackUrl = new URL("/", window.location.origin);
+      callbackUrl.searchParams.set("miauth", "1");
+
+      const pending: PendingMiAuthSession = {
+        sessionId,
+        targetId: target.id,
+        endpoint: origin,
+        returnTo: "settings",
+      };
+
+      const snapshot = structuredClone($state.snapshot(this.draft));
+      this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
+      sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
+
+      window.location.href = misskeyTargetService.buildMiAuthUrl(
+        origin,
+        sessionId,
+        callbackUrl.toString(),
+      );
+    } catch (error: unknown) {
+      this.metaStatus = {
+        ...this.metaStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Misskey インスタンスURLを確認してください。",
+          isError: true,
+        },
+      };
+    }
+  };
+
+  /**
+   * 編集中の設定を退避保存した上で、Cloudflare Workers の X OAuth 2.0 PKCE 認可を開始する。
+   * @param target 連携対象の X ターゲット
+   */
+  startXOAuth = (target: PostTarget): void => {
+    this.setXMode(target.id, "oauth");
+    const snapshot = structuredClone($state.snapshot(this.draft));
+    this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
+    window.location.href = xTargetService.buildOAuthStartUrl(
+      target.id,
+      "settings",
+    );
+  };
+
+  /** X OAuth セッションからログアウトする。 */
+  logoutXOAuth = async (targetId: string): Promise<void> => {
+    await xTargetService.logoutOAuth();
+    this.xOAuthSession = await this.onRefreshXOAuth();
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId ? { ...target, accountHandle: "" } : target,
+    );
+  };
+
+  /** フォーム送信時にドラフトを正規化して保存し、モーダルを閉じる。 */
   handleSubmit = (event: SubmitEvent): void => {
     event.preventDefault();
     const snapshot = structuredClone($state.snapshot(this.draft));

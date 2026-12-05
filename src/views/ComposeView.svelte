@@ -2,6 +2,7 @@
   import FilterResult from "../components/FilterResult.svelte";
   import PostHistoryList from "../components/PostHistoryList.svelte";
   import Send from "../components/Send.svelte";
+  import SetupGuideBanner from "../components/SetupGuideBanner.svelte";
   import type { AppState } from "../states/appState.svelte.ts";
 
   interface ComposeViewProps {
@@ -10,6 +11,13 @@
 
   let { app }: ComposeViewProps = $props();
 </script>
+
+<!-- 未設定項目・投稿先不備の案内カード -->
+<SetupGuideBanner
+  issues={app.setupIssues}
+  onOpenSettings={app.openSettings}
+  onOpenOnboarding={() => app.openOnboarding(1)}
+/>
 
 <!-- AI判定結果・修正比較・退避確認エリア -->
 <FilterResult

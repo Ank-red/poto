@@ -1,16 +1,39 @@
 import type {
   MisskeyMeta,
+  MisskeyMiAuthResult,
+  MisskeyVerifyResult,
   PostPayload,
   PostTarget,
   TargetAdapter,
   TargetPostResult,
 } from "../types";
 
+/** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
+export const MISSKEY_MIAUTH_PERMISSIONS = [
+  "write:notes",
+  "write:drive",
+  "read:account",
+] as const;
+
 interface MisskeyErrorBody {
   error?: {
     message?: string;
     code?: string;
   };
+}
+
+interface MisskeyMiAuthCheckResponse extends MisskeyErrorBody {
+  ok?: boolean;
+  token?: string;
+  user?: {
+    username?: string;
+    name?: string | null;
+  };
+}
+
+interface MisskeySelfResponse extends MisskeyErrorBody {
+  username?: string;
+  name?: string | null;
 }
 
 interface MisskeyMetaApiResponse extends MisskeyErrorBody {
@@ -110,6 +133,137 @@ export class MisskeyTargetService implements TargetAdapter {
           : hostFallback,
       maxNoteTextLength,
       version: typeof data.version === "string" ? data.version : undefined,
+    };
+  }
+
+  /**
+   * MiAuth（ワンクリック認可）の遷移先URLを生成する。
+   * @param endpoint MisskeyインスタンスURL
+   * @param sessionId 一意なセッションUUID
+   * @param callbackUrl 認可後に戻ってくるコールバックURL
+   */
+  buildMiAuthUrl(
+    endpoint: string,
+    sessionId: string,
+    callbackUrl: string,
+  ): string {
+    const origin = this.normalizeOrigin(endpoint);
+    const url = new URL(`/miauth/${encodeURIComponent(sessionId)}`, origin);
+    url.searchParams.set("name", "poto");
+    url.searchParams.set("callback", callbackUrl);
+    url.searchParams.set("permission", MISSKEY_MIAUTH_PERMISSIONS.join(","));
+    return url.toString();
+  }
+
+  /**
+   * MiAuth 認可完了後に `/api/miauth/{session}/check` を呼び出してアクセストークンを取得する。
+   * @param endpoint MisskeyインスタンスURL
+   * @param sessionId MiAuth開始時に発行したセッションUUID
+   */
+  async checkMiAuth(
+    endpoint: string,
+    sessionId: string,
+  ): Promise<MisskeyMiAuthResult> {
+    const origin = this.normalizeOrigin(endpoint);
+    const response = await fetch(
+      `${origin}/api/miauth/${encodeURIComponent(sessionId)}/check`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+
+    const data = await this.readJsonSafe<MisskeyMiAuthCheckResponse>(response);
+    if (!response.ok || !data) {
+      throw new Error(
+        this.extractErrorMessage(
+          data,
+          response.status,
+          "MiAuth セッションの確認に失敗しました",
+        ),
+      );
+    }
+
+    if (!data.ok || !data.token) {
+      return { ok: false };
+    }
+
+    return {
+      ok: true,
+      token: data.token,
+      username:
+        typeof data.user?.username === "string"
+          ? data.user.username
+          : undefined,
+      name: typeof data.user?.name === "string" ? data.user.name : undefined,
+    };
+  }
+
+  /**
+   * `/api/meta` の取得に加えて、トークン入力済み時は `/api/i` で認証状態も簡易確認する。
+   * `write:drive` / `write:notes` のみ付与されたトークンでは `/api/i` が権限不足になるため、
+   * 無効トークン（401）と権限未付与（403）を区別して案内する。
+   * @param endpoint MisskeyインスタンスURL
+   * @param token 任意のMisskey APIトークン
+   */
+  async verifyConnection(
+    endpoint: string,
+    token?: string,
+  ): Promise<MisskeyVerifyResult> {
+    const meta = await this.fetchMeta(endpoint);
+    const versionLabel = meta.version ? ` (v${meta.version})` : "";
+    const trimmedToken = token?.trim() ?? "";
+
+    if (!trimmedToken) {
+      return {
+        meta,
+        tokenStatus: "none",
+        message: `接続OK: ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字（トークン未入力）`,
+      };
+    }
+
+    const origin = this.normalizeOrigin(endpoint);
+    const response = await fetch(`${origin}/api/i`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ i: trimmedToken }),
+    });
+
+    const data = await this.readJsonSafe<MisskeySelfResponse>(response);
+    if (response.ok && data?.username) {
+      return {
+        meta,
+        tokenStatus: "valid",
+        username: data.username,
+        message: `認証OK: @${data.username} @ ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字`,
+      };
+    }
+
+    const errorCode = data?.error?.code ?? "";
+    if (
+      response.status === 403 ||
+      /PERMISSION_DENIED|ACCESS_DENIED/i.test(errorCode)
+    ) {
+      return {
+        meta,
+        tokenStatus: "valid_no_read_account",
+        message: `接続OK: ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字（トークン認識OK。アカウント情報閲覧権限が無いためユーザー名表示のみ省略）`,
+      };
+    }
+
+    return {
+      meta,
+      tokenStatus: "invalid",
+      message: this.extractErrorMessage(
+        data,
+        response.status,
+        `${meta.name} へ接続できましたが、APIトークンが無効です`,
+      ),
     };
   }
 

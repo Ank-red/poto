@@ -99,6 +99,28 @@ export class GeminiFilterService {
     return this.parseDecision(rawText, request.text);
   }
 
+  /**
+   * 入力された Gemini APIキーで `gemini-4-hydrogen` モデル情報を取得し、
+   * トークン消費なしでキーの有効性と疎通を簡易確認する。
+   * @param apiKey 検証する Gemini APIキー
+   */
+  async verifyApiKey(
+    apiKey: string,
+  ): Promise<{ model: string; displayName?: string }> {
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey) {
+      throw new Error("先に Gemini APIキーを入力してください。");
+    }
+
+    const ai = new GoogleGenAI({ apiKey: trimmedKey });
+    const info = await ai.models.get({ model: GEMINI_FILTER_MODEL });
+
+    return {
+      model: info.name || GEMINI_FILTER_MODEL,
+      displayName: info.displayName,
+    };
+  }
+
   private parseDecision(rawJson: string, originalText: string): FilterDecision {
     let parsed: unknown;
     try {

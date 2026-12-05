@@ -1,4 +1,10 @@
-import type { AppSettings, PostTarget, TargetType } from "../types";
+import type {
+  AppSettings,
+  PostTarget,
+  SetupIssue,
+  TargetType,
+  XAuthMode,
+} from "../types";
 
 const SETTINGS_STORAGE_KEY = "poto:settings:v1";
 
@@ -13,8 +19,12 @@ function sanitizePositiveInt(value: unknown, fallback: number): number {
   return fallback;
 }
 
+function isXAuthMode(value: unknown): value is XAuthMode {
+  return value === "intent" || value === "oauth" || value === "relay";
+}
+
 /**
- * LocalStorage 上のアプリ設定および投稿先ターゲット定義を管理するサービスクラス。
+ * LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。
  * 個人利用前提の軽量設定永続化を担当する。
  */
 export class SettingsService {
@@ -29,6 +39,7 @@ export class SettingsService {
       type: "misskey",
       endpoint: "https://misskey.io",
       token: "",
+      accountHandle: "",
       maxTextLength: 3000,
       maxFiles: 16,
       enabled: true,
@@ -37,7 +48,7 @@ export class SettingsService {
   }
 
   /**
-   * X 用の初期ターゲット設定を生成する（デフォルト最大20枚・280文字）。
+   * X 用の初期ターゲット設定を生成する（デフォルトは無料・設定不要の Web Intent、最大20枚・280文字）。
    * @param overrides 上書きする初期プロパティ
    */
   createXTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -45,8 +56,10 @@ export class SettingsService {
       id: this.generateTargetId("x"),
       name: "X",
       type: "x",
+      xMode: "intent",
       endpoint: "",
       token: "",
+      accountHandle: "",
       maxTextLength: 280,
       maxFiles: 20,
       enabled: false,
@@ -62,6 +75,7 @@ export class SettingsService {
       geminiApiKey: "",
       customPrompt: "",
       enableAiFilter: true,
+      setupCompleted: false,
       targets: [
         this.createMisskeyTarget({ id: "misskey-default" }),
         this.createXTarget({ id: "x-default" }),
@@ -70,7 +84,112 @@ export class SettingsService {
   }
 
   /**
+   * X ターゲットの有効な連携方式を解決する（未指定時は既存URLの有無から後方互換判定）。
+   * @param target 対象のターゲット設定
+   */
+  resolveXMode(target: PostTarget): XAuthMode {
+    if (isXAuthMode(target.xMode)) {
+      return target.xMode;
+    }
+    return target.endpoint?.trim() ? "relay" : "intent";
+  }
+
+  /**
+   * 指定ターゲットが投稿可能な設定状態を満たしているかを判定する。
+   * @param target 判定対象のターゲット
+   * @param xOAuthConnected Cloudflare Workers の X OAuth ログイン済み状態
+   */
+  isTargetReady(target: PostTarget, xOAuthConnected = false): boolean {
+    if (target.type === "misskey") {
+      return Boolean(target.endpoint?.trim() && target.token?.trim());
+    }
+
+    const mode = this.resolveXMode(target);
+    if (mode === "intent") {
+      return true;
+    }
+    if (mode === "oauth") {
+      return xOAuthConnected;
+    }
+    return Boolean(target.endpoint?.trim());
+  }
+
+  /**
+   * 現在の設定内容から未設定項目や不足している必須設定を洗い出して返す。
+   * @param settings 現在のアプリ設定
+   * @param xOAuthConnected Cloudflare Workers の X OAuth ログイン済み状態
+   */
+  getSetupIssues(settings: AppSettings, xOAuthConnected = false): SetupIssue[] {
+    const issues: SetupIssue[] = [];
+
+    if (settings.enableAiFilter && settings.geminiApiKey.trim().length === 0) {
+      issues.push({
+        id: "missing-gemini-key",
+        message:
+          "AI文面フィルタがONですが、Gemini APIキーが未設定です（フィルタを使わない場合は設定でOFFにできます）。",
+        severity: "warning",
+      });
+    }
+
+    const enabledTargets = settings.targets.filter((target) => target.enabled);
+    if (enabledTargets.length === 0) {
+      issues.push({
+        id: "no-enabled-targets",
+        message:
+          "有効な投稿先がありません。上部のターゲットバーで投稿先をONにするか、設定画面から追加してください。",
+        severity: "warning",
+      });
+      return issues;
+    }
+
+    for (const target of enabledTargets) {
+      if (target.type === "misskey") {
+        const missingUrl = !target.endpoint?.trim();
+        const missingToken = !target.token?.trim();
+        if (missingUrl && missingToken) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のインスタンスURLとAPIトークンが未設定です（MiAuthで1クリック連携できます）。`,
+            severity: "warning",
+          });
+        } else if (missingUrl) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のMisskeyインスタンスURLが未設定です。`,
+            severity: "warning",
+          });
+        } else if (missingToken) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のMisskeyアクセストークンが未設定です（MiAuth連携または手動入力してください）。`,
+            severity: "warning",
+          });
+        }
+        continue;
+      }
+
+      const mode = this.resolveXMode(target);
+      if (mode === "oauth" && !xOAuthConnected) {
+        issues.push({
+          id: `target-${target.id}`,
+          message: `「${target.name}」は X OAuth 自動投稿モードですが未ログインです。設定画面から「Xでログイン」するか、無料の Web Intent モードへ切り替えてください。`,
+          severity: "warning",
+        });
+      } else if (mode === "relay" && !target.endpoint?.trim()) {
+        issues.push({
+          id: `target-${target.id}`,
+          message: `「${target.name}」の中継エンドポイントURLが未設定です。URLを指定するか、無料の Web Intent モードへ切り替えてください。`,
+          severity: "warning",
+        });
+      }
+    }
+
+    return issues;
+  }
+
+  /**
    * LocalStorage から設定を読み込み、欠損や型不正を安全な値へ正規化して返す。
+   * 既存のバージョンで既にAPIキー・トークン等を設定済みの端末は `setupCompleted: true` とみなす。
    */
   loadSettings(): AppSettings {
     const defaults = this.createDefaultSettings();
@@ -96,16 +215,34 @@ export class SettingsService {
             .filter((item): item is PostTarget => item !== null)
         : defaults.targets;
 
+      const targets =
+        parsedTargets.length > 0 ? parsedTargets : defaults.targets;
+      const geminiApiKey =
+        typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "";
+
+      const hasLegacyCredential =
+        geminiApiKey.trim().length > 0 ||
+        targets.some(
+          (target) =>
+            (target.type === "misskey" && Boolean(target.token?.trim())) ||
+            (target.type === "x" && Boolean(target.endpoint?.trim())),
+        );
+
+      const setupCompleted =
+        typeof parsed.setupCompleted === "boolean"
+          ? parsed.setupCompleted
+          : hasLegacyCredential;
+
       return {
-        geminiApiKey:
-          typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "",
+        geminiApiKey,
         customPrompt:
           typeof parsed.customPrompt === "string" ? parsed.customPrompt : "",
         enableAiFilter:
           typeof parsed.enableAiFilter === "boolean"
             ? parsed.enableAiFilter
             : defaults.enableAiFilter,
-        targets: parsedTargets.length > 0 ? parsedTargets : defaults.targets,
+        setupCompleted,
+        targets,
       };
     } catch {
       return defaults;
@@ -121,12 +258,15 @@ export class SettingsService {
       geminiApiKey: settings.geminiApiKey.trim(),
       customPrompt: settings.customPrompt,
       enableAiFilter: settings.enableAiFilter,
+      setupCompleted: settings.setupCompleted,
       targets: settings.targets.map((target) => ({
         ...target,
         name:
           target.name.trim() || (target.type === "misskey" ? "Misskey" : "X"),
+        xMode: target.type === "x" ? this.resolveXMode(target) : undefined,
         endpoint: target.endpoint?.trim() ?? "",
         token: target.token?.trim() ?? "",
+        accountHandle: target.accountHandle?.trim() ?? "",
         maxTextLength: sanitizePositiveInt(
           target.maxTextLength,
           target.type === "misskey" ? 3000 : 280,
@@ -181,13 +321,25 @@ export class SettingsService {
         : type === "misskey"
           ? "Misskey"
           : "X";
+    const endpoint = typeof raw.endpoint === "string" ? raw.endpoint : "";
+    const xMode: XAuthMode | undefined =
+      type === "x"
+        ? isXAuthMode(raw.xMode)
+          ? raw.xMode
+          : endpoint.trim()
+            ? "relay"
+            : "intent"
+        : undefined;
 
     return {
       id,
       name,
       type,
-      endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "",
+      xMode,
+      endpoint,
       token: typeof raw.token === "string" ? raw.token : "",
+      accountHandle:
+        typeof raw.accountHandle === "string" ? raw.accountHandle : "",
       maxTextLength: sanitizePositiveInt(
         raw.maxTextLength,
         type === "misskey" ? 3000 : 280,

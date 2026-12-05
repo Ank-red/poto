@@ -5,6 +5,7 @@
   import TargetBar from "./components/TargetBar.svelte";
   import { AppState } from "./states/appState.svelte.ts";
   import ComposeView from "./views/ComposeView.svelte";
+  import OnboardingView from "./views/OnboardingView.svelte";
   import PrivateLogsView from "./views/PrivateLogsView.svelte";
 
   const app = new AppState();
@@ -52,7 +53,11 @@
     {/if}
 
     <!-- 画面ビュー切替 -->
-    {#if app.activeView === "compose"}
+    {#if app.activeView === "onboarding"}
+      {#key app.onboardingKey}
+        <OnboardingView {app} initialStep={app.onboardingInitialStep} />
+      {/key}
+    {:else if app.activeView === "compose"}
       <ComposeView {app} />
     {:else}
       <PrivateLogsView {app} />
@@ -65,7 +70,11 @@
   open={app.settingsOpen}
   settings={app.settings}
   storagePersisted={app.storagePersisted}
+  xOAuthSession={app.xOAuthSession}
   onSave={app.handleSaveSettings}
+  onPersistSilently={app.handlePersistSettingsSilently}
+  onRefreshXOAuth={app.refreshXOAuthSession}
+  onOpenOnboarding={() => app.openOnboarding(1)}
   onClose={app.closeSettings}
 />
 

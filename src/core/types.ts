@@ -1,8 +1,11 @@
 /** アプリケーションの主要表示画面種別 */
-export type ActiveView = "compose" | "private_logs";
+export type ActiveView = "compose" | "private_logs" | "onboarding";
 
 /** 対応している投稿先SNSの種別 */
 export type TargetType = "misskey" | "x";
+
+/** X（旧Twitter）の投稿連携方式 */
+export type XAuthMode = "intent" | "oauth" | "relay";
 
 /** 投稿先ターゲットの設定情報 */
 export interface PostTarget {
@@ -12,10 +15,14 @@ export interface PostTarget {
   name: string;
   /** SNS種別 */
   type: TargetType;
-  /** MisskeyインスタンスURL または X中継プロキシURL */
+  /** Xターゲット時の連携方式（`intent`: 無料Web Intent / `oauth`: Workers OAuth / `relay`: 外部中継URL） */
+  xMode?: XAuthMode;
+  /** MisskeyインスタンスURL または X外部中継プロキシURL */
   endpoint?: string;
-  /** Misskey APIトークン または X中継用Bearerトークン */
+  /** Misskey APIトークン または X外部中継用Bearerトークン */
   token?: string;
+  /** OAuth / MiAuth 連携時に取得したユーザー名（表示用） */
+  accountHandle?: string;
   /** 1投稿あたりの最大文字数 */
   maxTextLength: number;
   /** 1投稿あたりの最大添付ファイル数 */
@@ -28,7 +35,7 @@ export interface PostTarget {
 export interface PostPayload {
   /** 投稿本文 */
   text: string;
-  /** 添付ファイル一覧（上限切り詰め済み・無変換） */
+  /** 添付ファイル一覧（上限切り詰め済み・原本保持） */
   files: File[];
 }
 
@@ -44,12 +51,14 @@ export interface TargetPostResult {
   ok: boolean;
   /** 作成された投稿ID（取得できた場合） */
   postId?: string;
-  /** 作成された投稿URL（取得できた場合） */
+  /** 作成された投稿URLまたは Web Intent URL（取得できた場合） */
   postUrl?: string;
   /** 実際にアップロードした添付ファイル件数 */
   uploadedFileCount: number;
   /** 上限切り詰めが発生した場合の元の添付件数 */
   truncatedFromCount?: number;
+  /** 補足案内メッセージ（Web Intent 時の画像手動添付案内など） */
+  note?: string;
   /** 失敗時のエラーメッセージ */
   error?: string;
 }
@@ -74,6 +83,42 @@ export interface MisskeyMeta {
   maxNoteTextLength: number;
   /** Misskeyバージョン文字列（取得できた場合） */
   version?: string;
+}
+
+/** Misskey MiAuth のセッション確認結果 */
+export interface MisskeyMiAuthResult {
+  /** 認可が完了してトークンを取得できたか */
+  ok: boolean;
+  /** 発行されたアクセストークン */
+  token?: string;
+  /** 連携したMisskeyユーザー名 */
+  username?: string;
+  /** 連携したMisskey表示名 */
+  name?: string;
+}
+
+/** Misskey の URL・トークン接続確認結果 */
+export interface MisskeyVerifyResult {
+  /** `/api/meta` から取得したメタ情報 */
+  meta: MisskeyMeta;
+  /** トークン検証ステータス */
+  tokenStatus: "none" | "valid" | "valid_no_read_account" | "invalid";
+  /** 認証に成功した場合のMisskeyユーザー名 */
+  username?: string;
+  /** UI表示用の結果サマリーメッセージ */
+  message: string;
+}
+
+/** Cloudflare Workers 上の X OAuth 2.0 セッション状態 */
+export interface XOAuthSessionStatus {
+  /** Worker 側に `X_CLIENT_ID` が設定されているか */
+  configured: boolean;
+  /** 現在のブラウザが X OAuth ログイン済みか */
+  connected: boolean;
+  /** ログイン済みの X ユーザー名 */
+  username?: string;
+  /** ログイン済みの X 表示名 */
+  name?: string;
 }
 
 /** AI文面フィルタの判定ステータス */
@@ -168,8 +213,20 @@ export interface AppSettings {
   customPrompt: string;
   /** 送信前AIフィルタを有効にするかどうか */
   enableAiFilter: boolean;
+  /** 初回セットアップ（オンボーディング）を完了またはスキップ済みか */
+  setupCompleted: boolean;
   /** 投稿先ターゲット一覧 */
   targets: PostTarget[];
+}
+
+/** メイン画面に表示する未設定項目・構成不備の案内情報 */
+export interface SetupIssue {
+  /** 識別キー */
+  id: string;
+  /** ユーザーへ提示する具体的な案内文 */
+  message: string;
+  /** 重要度 */
+  severity: "warning" | "info";
 }
 
 /** 添付枚数上限超過時の確認ダイアログ表示内容 */
