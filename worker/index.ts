@@ -138,7 +138,7 @@ async function deriveAesKey(secretMaterial: string): Promise<CryptoKey> {
   ]);
 }
 
-async function encryptJson(
+export async function encryptJson(
   payload: unknown,
   secretMaterial: string,
 ): Promise<string> {
@@ -156,7 +156,7 @@ async function encryptJson(
   return toBase64Url(combined);
 }
 
-async function decryptJson<T>(
+export async function decryptJson<T>(
   encoded: string,
   secretMaterial: string,
 ): Promise<T | null> {
@@ -360,6 +360,38 @@ async function uploadMediaToX(
   return mediaId;
 }
 
+/** セッションが有効（未期限切れ、またはリフレッシュトークン保持）かを判定する */
+export function isSessionUsable(
+  session: XSessionCookie | null,
+  now = Date.now(),
+): session is XSessionCookie {
+  if (!session?.accessToken) {
+    return false;
+  }
+  if (now >= session.expiresAt && !session.refreshToken) {
+    return false;
+  }
+  return true;
+}
+
+/** 状態変更を行う POST リクエストが同一オリジン由来であることを検証する */
+export function isSameOriginPost(request: Request, url: URL): boolean {
+  const origin = request.headers.get("Origin");
+  if (origin && origin !== url.origin) {
+    return false;
+  }
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (
+    fetchSite &&
+    fetchSite !== "same-origin" &&
+    fetchSite !== "same-site" &&
+    fetchSite !== "none"
+  ) {
+    return false;
+  }
+  return true;
+}
+
 async function handleSession(
   request: Request,
   env: WorkerEnv,
@@ -376,7 +408,7 @@ async function handleSession(
     secret,
   );
 
-  if (!session?.accessToken) {
+  if (!isSessionUsable(session)) {
     return jsonResponse({ configured: true, connected: false });
   }
 
@@ -542,7 +574,10 @@ async function handleAuthCallback(
   }
 }
 
-function handleLogout(url: URL): Response {
+function handleLogout(request: Request, url: URL): Response {
+  if (!isSameOriginPost(request, url)) {
+    return jsonResponse({ error: "不正なオリジンからのリクエストです。" }, 403);
+  }
   const headers = new Headers();
   headers.append(
     "Set-Cookie",
@@ -559,6 +594,10 @@ async function handlePost(
   url: URL,
   env: WorkerEnv,
 ): Promise<Response> {
+  if (!isSameOriginPost(request, url)) {
+    return jsonResponse({ error: "不正なオリジンからのリクエストです。" }, 403);
+  }
+
   const secret = getCookieSecretMaterial(env);
   if (!env.X_CLIENT_ID?.trim() || !secret) {
     return jsonResponse(
@@ -576,11 +615,11 @@ async function handlePost(
     secret,
   );
 
-  if (!session?.accessToken) {
+  if (!isSessionUsable(session)) {
     return jsonResponse(
       {
         error:
-          "X アカウントが未連携です。設定画面または初回セットアップから「Xでログイン」を実行してください。",
+          "X アカウントが未連携またはセッション期限切れです。設定画面または初回セットアップから「Xでログイン」を実行してください。",
       },
       401,
     );
@@ -633,6 +672,7 @@ async function handlePost(
     return jsonResponse(
       { error: "multipart/form-data の読み取りに失敗しました。" },
       400,
+      responseHeaders,
     );
   }
 
@@ -646,6 +686,7 @@ async function handlePost(
     return jsonResponse(
       { error: "投稿する本文または添付ファイルがありません。" },
       400,
+      responseHeaders,
     );
   }
 
@@ -728,7 +769,7 @@ export default {
     }
 
     if (url.pathname === "/api/x/logout" && request.method === "POST") {
-      return handleLogout(url);
+      return handleLogout(request, url);
     }
 
     if (url.pathname === "/api/x/post" && request.method === "POST") {
