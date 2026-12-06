@@ -1,9 +1,27 @@
 {
   "name": "poto",
+  "appTitle": "poto",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "description": "Poto Or Tuck Off — AI文面フィルタリングとAVIF維持マルチポスト対応PWA",
+  "author": {
+    "name": "ANKRED",
+    "url": "https://ank.red",
+    "social": {
+      "x": "https://x.com/_ankred",
+      "misskey": "https://misskey.io/@Ankred"
+    }
+  },
+  "homepage": "https://poto.ank.red",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ank-red/poto.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ank-red/poto/issues"
+  },
+  "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,7 +29,29 @@
     "check": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt",
     "check:ci": "svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
-    "context": "bun run bunScript/context.ts"
+    "update": "bun update",
+    "context": "ank-context",
+    "changelog": "ank-changelog",
+    "release:patch": "ank-release patch",
+    "release:minor": "ank-release minor",
+    "release:major": "ank-release major",
+    "release:pre": "ank-release pre",
+    "release:r": "ank-release release"
+  },
+  "toolkitDev": {
+    "release": {
+      "changelogFile": "README/CHANGELOG.md"
+    },
+    "context": {
+      "outputFile": "context_poto.md",
+      "extraIgnore": [
+        "dev-dist/",
+        "public/icons/"
+      ]
+    },
+    "releaseNotes": {
+      "intro": "poto (Poto Or Tuck Off) の最新リリースです。"
+    }
   },
   "dependencies": {
     "@google/genai": "^3.6.0",
@@ -20,6 +60,7 @@
     "svelte": "^5.25.0"
   },
   "devDependencies": {
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.3",
     "@sveltejs/vite-plugin-svelte": "^6.0.0",
     "svelte-check": "^4.0.0",
     "typescript": "^5.8.0",
