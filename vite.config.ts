@@ -48,6 +48,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,ico,woff2}"],
+        // BeerCSS は Outlined のみ使用するため、未使用の Sharp / Rounded フォント（約1MB）をキャッシュ対象から除外する
+        globIgnores: [
+          "**/material-symbols-sharp-*.woff2",
+          "**/material-symbols-rounded-*.woff2",
+        ],
       },
     }),
   ],
