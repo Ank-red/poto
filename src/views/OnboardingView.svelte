@@ -113,9 +113,10 @@
         </div>
 
         <div class="row wrap tiny-space input-action-row">
-          <div class="field label border max">
+          <div class="field label border input-grow">
             <input
               id="onb-gemini-key"
+              class="active"
               type={onboarding.showGeminiKey ? "text" : "password"}
               autocomplete="off"
               placeholder="AIza..."
@@ -123,25 +124,28 @@
             />
             <label class="active" for="onb-gemini-key">Gemini APIキー</label>
           </div>
-          <button
-            type="button"
-            class="border small"
-            onclick={onboarding.toggleGeminiKeyVisibility}
-          >
-            <i>{onboarding.showGeminiKey ? "visibility_off" : "visibility"}</i>
-            <span>{onboarding.showGeminiKey ? "隠す" : "表示"}</span>
-          </button>
-          <button
-            type="button"
-            class="border small"
-            disabled={onboarding.geminiCheck.loading}
-            onclick={() => void onboarding.verifyGeminiKey()}
-          >
-            <i>check_circle</i>
-            <span>
-              {onboarding.geminiCheck.loading ? "確認中…" : "接続テスト"}
-            </span>
-          </button>
+          <div class="row tiny-space inline-actions">
+            <button
+              type="button"
+              class="border small"
+              onclick={onboarding.toggleGeminiKeyVisibility}
+            >
+              <i>{onboarding.showGeminiKey ? "visibility_off" : "visibility"}</i
+              >
+              <span>{onboarding.showGeminiKey ? "隠す" : "表示"}</span>
+            </button>
+            <button
+              type="button"
+              class="border small"
+              disabled={onboarding.geminiCheck.loading}
+              onclick={() => void onboarding.verifyGeminiKey()}
+            >
+              <i>check_circle</i>
+              <span>
+                {onboarding.geminiCheck.loading ? "確認中…" : "接続テスト"}
+              </span>
+            </button>
+          </div>
         </div>
 
         {#if onboarding.geminiCheck.message}
@@ -157,6 +161,7 @@
         <div class="field textarea label border">
           <textarea
             id="onb-custom-prompt"
+            class="active"
             rows={2}
             placeholder="例: 仕事の愚痴は drop 寄り、制作進捗や技術メモは pass でOK"
             bind:value={onboarding.draft.customPrompt}></textarea>
@@ -209,9 +214,10 @@
       </div>
 
       <div class="row wrap tiny-space input-action-row">
-        <div class="field label border max">
+        <div class="field label border input-grow">
           <input
             id="onb-mk-url"
+            class="active"
             type="url"
             placeholder="https://misskey.io"
             bind:value={mk.endpoint}
@@ -278,9 +284,10 @@
         </div>
 
         <div class="row wrap tiny-space input-action-row">
-          <div class="field label border max">
+          <div class="field label border input-grow">
             <input
               id="onb-mk-token"
+              class="active"
               type={onboarding.showMisskeyToken ? "text" : "password"}
               autocomplete="off"
               placeholder="Misskey APIトークン"
@@ -317,6 +324,7 @@
         <div class="field label border">
           <input
             id="onb-mk-maxfiles"
+            class="active"
             type="number"
             min={1}
             max={20}
@@ -470,6 +478,7 @@
           <div class="field label border">
             <input
               id="onb-x-endpoint"
+              class="active"
               type="url"
               placeholder="https://your-worker.workers.dev/x/post"
               bind:value={xt.endpoint}
@@ -559,7 +568,24 @@
     color: var(--on-surface-variant);
   }
 
-  .step-nav,
+  .step-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.2rem;
+    inline-size: 100%;
+  }
+
+  .step-nav > button {
+    padding-inline: 0.4rem;
+    min-width: 0;
+  }
+
+  .step-nav > button > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .mode-nav {
     display: flex;
     flex-wrap: wrap;
@@ -615,10 +641,17 @@
 
   .input-action-row {
     align-items: center;
+    gap: 0.5rem;
   }
 
-  .input-action-row > .field {
+  .input-grow {
+    flex: 1 1 240px;
     min-width: 0;
+    inline-size: 100%;
+  }
+
+  .inline-actions {
+    flex-shrink: 0;
   }
 
   .linked-banner {
@@ -676,7 +709,19 @@
   .step-footer {
     justify-content: space-between;
     padding-top: 0.75rem;
+    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
     gap: 0.5rem;
+  }
+
+  @media (max-width: 600px) {
+    .intro-card,
+    .step-card {
+      padding: 0.95rem;
+    }
+
+    .input-grow {
+      flex-basis: 100%;
+    }
   }
 </style>

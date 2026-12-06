@@ -6,11 +6,25 @@
   }
 
   let { app }: PrivateLogsViewProps = $props();
+  let importInputEl = $state<HTMLInputElement | null>(null);
+
+  function openImportPicker(): void {
+    importInputEl?.click();
+  }
+
+  function handleImportFileChange(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      void app.handleImportPrivateLogs(file);
+    }
+    input.value = "";
+  }
 </script>
 
 <!-- 非公開ログ（Tuck Off）一覧画面 -->
 <section class="logs-section" aria-label="非公開ログ一覧">
-  <!-- 画面ヘッダーとJSONLエクスポート操作 -->
+  <!-- 画面ヘッダーとJSONLインポート・エクスポート操作 -->
   <div class="row wrap logs-header">
     <div class="max header-text">
       <h5>非公開ログ（Tuck Off）</h5>
@@ -22,6 +36,20 @@
     </div>
 
     <div class="row tiny-space wrap">
+      <input
+        bind:this={importInputEl}
+        type="file"
+        accept=".jsonl,.ndjson,.txt,application/x-ndjson,text/plain"
+        class="hidden-file-input"
+        tabindex={-1}
+        onchange={handleImportFileChange}
+      />
+
+      <button type="button" class="border small" onclick={openImportPicker}>
+        <i>upload</i>
+        <span>JSONL 読込</span>
+      </button>
+
       <button
         type="button"
         class="small export-button"
@@ -29,7 +57,7 @@
         onclick={app.handleExportPrivateLogs}
       >
         <i>download</i>
-        <span>JSONL エクスポート ({app.privateLogCount})</span>
+        <span>JSONL 出力 ({app.privateLogCount})</span>
       </button>
 
       {#if app.privateLogCount > 0}
@@ -45,14 +73,71 @@
     </div>
   </div>
 
-  <!-- 空状態またはログカード一覧 -->
-  {#if app.privateLogItems.length === 0}
+  <!-- 検索バーおよび種別フィルタ（1件以上保存されている場合） -->
+  {#if app.privateLogCount > 0}
+    <div class="filter-toolbar">
+      <div class="field label border search-field">
+        <input
+          id="poto-log-search"
+          class="active"
+          type="search"
+          placeholder="本文・理由・ファイル名で検索…"
+          bind:value={app.privateLogQuery}
+        />
+        <label class="active" for="poto-log-search">非公開ログを検索</label>
+      </div>
+
+      <nav class="group connected filter-nav" aria-label="種別フィルタ">
+        <button
+          type="button"
+          class="small"
+          class:active={app.privateLogFilter === "all"}
+          onclick={() => app.handleChangePrivateLogFilter("all")}
+        >
+          すべて
+        </button>
+        <button
+          type="button"
+          class="small"
+          class:active={app.privateLogFilter === "drop"}
+          onclick={() => app.handleChangePrivateLogFilter("drop")}
+        >
+          AI DROP
+        </button>
+        <button
+          type="button"
+          class="small"
+          class:active={app.privateLogFilter === "manual"}
+          onclick={() => app.handleChangePrivateLogFilter("manual")}
+        >
+          TUCK OFF
+        </button>
+      </nav>
+    </div>
+  {/if}
+
+  <!-- 空状態・絞り込み0件・ログカード一覧 -->
+  {#if app.privateLogCount === 0}
     <article class="border round empty-state">
       <i>inventory_2</i>
       <p>まだ非公開ログはありません。</p>
       <span>
         AIフィルタで <code>drop</code> 判定された投稿を退避すると、ここに蓄積されます。
       </span>
+    </article>
+  {:else if app.privateLogItems.length === 0}
+    <article class="border round empty-state">
+      <i>search_off</i>
+      <p>条件に一致する非公開ログが見つかりませんでした。</p>
+      {#if app.hasActiveLogFilter}
+        <button
+          type="button"
+          class="border small"
+          onclick={app.handleClearPrivateLogFilter}
+        >
+          検索・絞り込みを解除
+        </button>
+      {/if}
     </article>
   {:else}
     <ul class="log-list">
@@ -65,7 +150,15 @@
               </span>
               <time datetime={item.createdAt}>{item.formattedDate}</time>
 
-              <div class="row tiny-space card-actions">
+              <div class="row wrap tiny-space card-actions">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={() => app.handleRestorePrivateLogToComposer(item.id)}
+                >
+                  <i>edit_note</i>
+                  <span>投稿欄へ戻す</span>
+                </button>
                 <button
                   type="button"
                   class="transparent small"
@@ -107,7 +200,7 @@
   .logs-section {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0.9rem;
   }
 
   .logs-header {
@@ -130,6 +223,10 @@
     color: var(--on-surface-variant);
   }
 
+  .hidden-file-input {
+    display: none;
+  }
+
   .export-button {
     background: var(--poto-plum);
     color: var(--poto-on-plum);
@@ -140,11 +237,28 @@
     border-color: color-mix(in srgb, var(--error) 45%, transparent);
   }
 
+  .filter-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+  }
+
+  .search-field {
+    flex: 1 1 240px;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .filter-nav {
+    flex-shrink: 0;
+  }
+
   .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.5rem;
     padding: 2.25rem 1.25rem;
     text-align: center;
     border-style: dashed;
@@ -177,6 +291,7 @@
   .log-meta {
     font-size: 0.78rem;
     color: var(--on-surface-variant);
+    align-items: center;
   }
 
   .status-tag {
@@ -213,6 +328,7 @@
     font-size: 0.82rem;
     color: var(--on-surface-variant);
     padding-top: 0.45rem;
+    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
   }
 
@@ -220,5 +336,6 @@
     font-size: 0.76rem;
     font-family: var(--font-mono);
     color: var(--on-surface-variant);
+    word-break: break-word;
   }
 </style>

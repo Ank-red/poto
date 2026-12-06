@@ -3,8 +3,11 @@ import { settingsService } from "../core/storage/settingsService";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
 import type {
+  AiThinkingLevel,
   AppSettings,
+  MisskeyVisibility,
   PostTarget,
+  ThemePreference,
   XAuthMode,
   XOAuthSessionStatus,
 } from "../core/types";
@@ -53,6 +56,11 @@ export class SettingsState {
   /** 登録済みターゲットが1件以上存在するか */
   readonly hasTargets = $derived(this.draft.targets.length > 0);
 
+  /** ドラフト内で使われている重複なしのグループ名一覧（入力候補チップ・datalist用） */
+  readonly existingGroups = $derived.by<string[]>(() =>
+    settingsService.collectGroupNames(this.draft.targets),
+  );
+
   private readonly onSaveCallback: (nextSettings: AppSettings) => void;
   private readonly onPersistSilently: (nextSettings: AppSettings) => void;
   private readonly onCloseCallback: () => void;
@@ -80,17 +88,44 @@ export class SettingsState {
     const cloned = structuredClone($state.snapshot(source));
     cloned.targets = cloned.targets.map((target) => ({
       ...target,
+      group: target.group ?? "",
       endpoint: target.endpoint ?? "",
       token: target.token ?? "",
       accountHandle: target.accountHandle ?? "",
       xMode:
         target.type === "x" ? settingsService.resolveXMode(target) : undefined,
+      misskeyVisibility:
+        target.type === "misskey"
+          ? settingsService.resolveMisskeyVisibility(target)
+          : undefined,
+      misskeyLocalOnly:
+        target.type === "misskey"
+          ? Boolean(target.misskeyLocalOnly)
+          : undefined,
     }));
     this.draft = cloned;
     this.xOAuthSession = { ...xSession };
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
   }
+
+  /**
+   * 編集中の設定ドラフトを壊さずに、非同期取得された X OAuth セッション状態だけを同期する。
+   * @param xSession 最新の X OAuth セッション状態
+   */
+  syncXOAuthSession(xSession: XOAuthSessionStatus): void {
+    this.xOAuthSession = { ...xSession };
+  }
+
+  /** AIフィルタの推論レベルを切り替える。 */
+  setAiThinkingLevel = (level: AiThinkingLevel): void => {
+    this.draft.aiThinkingLevel = level;
+  };
+
+  /** UIカラーテーマ設定を切り替える。 */
+  setThemePreference = (preference: ThemePreference): void => {
+    this.draft.themePreference = preference;
+  };
 
   /** Gemini APIキーの表示/非表示を切り替える。 */
   toggleGeminiKeyVisibility = (): void => {
@@ -164,12 +199,52 @@ export class SettingsState {
   };
 
   /**
+   * 指定IDのターゲットをドラフト内で上下へ並べ替える。
+   * @param targetId 並べ替え対象のターゲットID
+   * @param direction `-1` で上へ、`1` で下へ移動
+   */
+  moveTarget = (targetId: string, direction: -1 | 1): void => {
+    this.draft.targets = settingsService.moveTargetInList(
+      this.draft.targets,
+      targetId,
+      direction,
+    );
+  };
+
+  /**
+   * 指定IDのターゲットへグループ名を設定（空文字で解除）する。
+   * @param targetId 対象ターゲットID
+   * @param groupName 設定するグループ名
+   */
+  setTargetGroup = (targetId: string, groupName: string): void => {
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId ? { ...target, group: groupName } : target,
+    );
+  };
+
+  /**
    * 指定IDのターゲットをドラフトから削除する。
    * @param targetId 削除対象のターゲットID
    */
   removeTarget = (targetId: string): void => {
     this.draft.targets = this.draft.targets.filter(
       (target) => target.id !== targetId,
+    );
+  };
+
+  /**
+   * Misskey ターゲットの公開範囲を切り替える。
+   * @param targetId 対象ターゲットID
+   * @param visibility 公開範囲
+   */
+  setMisskeyVisibility = (
+    targetId: string,
+    visibility: MisskeyVisibility,
+  ): void => {
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId
+        ? { ...target, misskeyVisibility: visibility }
+        : target,
     );
   };
 

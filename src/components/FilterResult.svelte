@@ -9,6 +9,7 @@
     onPostRevised: () => void;
     onTuckOff: () => void;
     onPostWithoutFilter: () => void;
+    onCancelFilter: () => void;
     onOpenSettings: () => void;
     onDismiss: () => void;
   }
@@ -21,6 +22,7 @@
     onPostRevised,
     onTuckOff,
     onPostWithoutFilter,
+    onCancelFilter,
     onOpenSettings,
     onDismiss,
   }: FilterResultProps = $props();
@@ -44,7 +46,23 @@
       {:else}
         <span class="status-pill">{view.pillLabel}</span>
       {/if}
-      <strong>{view.headline}</strong>
+      <strong class="max">{view.headline}</strong>
+
+      {#if view.mode === "loading"}
+        <button type="button" class="border small" onclick={onCancelFilter}>
+          <i>close</i>
+          <span>キャンセル</span>
+        </button>
+      {:else if view.mode === "pass"}
+        <button
+          type="button"
+          class="circle transparent small"
+          aria-label="判定結果を閉じる"
+          onclick={onDismiss}
+        >
+          <i>close</i>
+        </button>
+      {/if}
     </div>
 
     <p class="reason-text">{view.description}</p>
@@ -93,12 +111,19 @@
           <div class="field textarea label border">
             <textarea
               id="poto-revised-text"
+              class="active"
               rows={4}
               bind:value={editableRevisedText}
               {disabled}></textarea>
             <label class="active" for="poto-revised-text">
               修正案（投稿前に編集可能）
             </label>
+          </div>
+          <div class="row wrap tiny-space revised-meta">
+            <span class="revised-count">{view.revisedLength} 文字</span>
+            {#if view.revisedOverLimitLabel}
+              <span class="revised-warn">{view.revisedOverLimitLabel}</span>
+            {/if}
           </div>
         </div>
       </div>
@@ -217,6 +242,11 @@
 
   .status-header {
     font-size: 0.94rem;
+    align-items: center;
+  }
+
+  .status-header strong {
+    min-width: 0;
   }
 
   .status-pill {
@@ -289,6 +319,22 @@
     word-break: break-word;
     font-size: 0.9rem;
     line-height: 1.6;
+  }
+
+  .revised-meta {
+    justify-content: space-between;
+    font-size: 0.75rem;
+    padding-inline: 0.25rem;
+  }
+
+  .revised-count {
+    font-family: var(--font-mono);
+    color: var(--on-surface-variant);
+  }
+
+  .revised-warn {
+    color: var(--poto-amber);
+    font-weight: 600;
   }
 
   .tuck-button {

@@ -1,14 +1,19 @@
-import { geminiFilterService } from "../core/ai/geminiFilter";
+import {
+  geminiFilterService,
+  isFilterAbortError,
+} from "../core/ai/geminiFilter";
 import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
+import { themeService } from "../core/theme/themeService";
 import type {
   ActiveView,
   AppSettings,
   FilterDecision,
   PostHistoryRecord,
+  PostTarget,
   PrivateLogRecord,
   SetupIssue,
   StoredFilterStatus,
@@ -28,6 +33,10 @@ export interface NoticeBanner {
   tone: "info" | "warning" | "success";
   /** 表示メッセージ */
   text: string;
+  /** 任意のインライン操作ボタンラベル（削除のUndo等） */
+  actionLabel?: string;
+  /** インライン操作ボタン押下時のコールバック */
+  onAction?: () => void;
 }
 
 /** 確認ダイアログ (`ConfirmDialog.svelte`) の表示状態 */
@@ -46,20 +55,52 @@ export interface ConfirmDialogState {
   onConfirm: () => void;
 }
 
-/** ターゲットバー表示用の加工済みチップ情報 */
+/** ターゲットバー表示用の加工済みチップ情報（グループまたは単体アカウント） */
 export interface TargetChipViewModel {
-  /** ターゲットID */
+  /** 一意ID（単体時はターゲットID、グループ時は `group:<名前>`） */
   id: string;
-  /** 表示名 */
+  /** 単体ターゲットかグループまとめか */
+  kind: "target" | "group";
+  /** 表示名（単体時はターゲット名、グループ時はグループ名） */
   name: string;
-  /** 短縮種別ラベル (`MK` / `X`) */
+  /** グループチップ時のグループ名 */
+  groupName?: string;
+  /** 短縮種別ラベル (`MK` / `X` / `GRP`) */
   typeLabel: string;
-  /** 補助メタ文字列（最大枚数・方式・超過警告など） */
+  /** 種別タグを表示するか（表示名と重複する場合は非表示） */
+  showTypeLabel: boolean;
+  /** 補助メタ文字列（最大枚数・件数・方式・超過警告など） */
   metaLabel: string;
-  /** ON/OFF状態 */
+  /** ホバー・スクリーンリーダー向けの補足説明（グループ内メンバー一覧等） */
+  tooltip: string;
+  /** ON/OFF状態（グループ時は全メンバーONで `true`） */
   enabled: boolean;
+  /** グループの一部メンバーのみONの状態 */
+  partial: boolean;
   /** 上限超過や未設定などの警告状態 */
   hasWarning: boolean;
+}
+
+/** 投稿画面に表示する有効ターゲット別メーター情報 */
+export interface TargetMeterViewModel {
+  /** ターゲットID */
+  id: string;
+  /** ターゲット表示名 */
+  name: string;
+  /** 所属グループ名（未所属時は空文字） */
+  groupName: string;
+  /** 現在の文字数 */
+  textLength: number;
+  /** ターゲットの最大文字数 */
+  maxTextLength: number;
+  /** 文字数超過しているか */
+  textOver: boolean;
+  /** 現在の添付件数 */
+  fileCount: number;
+  /** ターゲットの最大添付件数 */
+  maxFiles: number;
+  /** 添付枚数超過しているか */
+  fileOver: boolean;
 }
 
 /** AI判定結果カード表示用の加工済み情報 */
@@ -74,6 +115,10 @@ export interface FilterViewModel {
   description: string;
   /** 比較対象となる元の本文 */
   originalText: string;
+  /** 修正案の現在文字数 */
+  revisedLength: number;
+  /** 修正案が有効ターゲットの文字数上限を超えているか */
+  revisedOverLimitLabel: string;
   /** 修正案で投稿ボタンを押せるか */
   canPostRevised: boolean;
 }
@@ -108,12 +153,39 @@ export interface PostHistoryViewModel {
   formattedDate: string;
   /** ISO形式の日時文字列 */
   createdAt: string;
+  /** 元の本文（再利用・コピー用） */
+  rawText: string;
   /** 表示本文（空本文時はメディア件数表記） */
   previewText: string;
   /** 本文が空かどうか */
   isEmptyText: boolean;
+  /** フィルタ判定ステータス */
+  filterStatus: StoredFilterStatus;
+  /** フィルタ判定ラベル (`PASS` / `REVISE` / `DROP` / `SKIP`) */
+  filterStatusLabel: string;
+  /** コピー直後フィードバック中かどうか */
+  isCopied: boolean;
   /** ターゲット別成否一覧 */
   results: TargetPostResult[];
+}
+
+/** 部分失敗時の失敗ターゲット再送信コンテキスト */
+interface RetryDispatchContext {
+  text: string;
+  files: File[];
+  failedTargetIds: string[];
+  filterStatus: StoredFilterStatus;
+  filterReason?: string;
+}
+
+/** 非公開ログの種別フィルタ区分 */
+export type PrivateLogFilterMode = "all" | "drop" | "manual";
+
+function formatFilterStatusLabel(status: StoredFilterStatus): string {
+  if (status === "pass") return "PASS";
+  if (status === "revise") return "REVISE";
+  if (status === "drop") return "DROP";
+  return "SKIP";
 }
 
 function formatFullDateTime(iso: string): string {
@@ -219,8 +291,17 @@ export class AppState {
   /** 直近の並列投稿結果一覧 */
   latestResults = $state<TargetPostResult[] | null>(null);
 
+  /** 一部失敗時の再送信コンテキスト */
+  retryContext = $state<RetryDispatchContext | null>(null);
+
   /** IndexedDB から読み込んだ非公開ログ一覧 */
   privateLogs = $state<PrivateLogRecord[]>([]);
+
+  /** 非公開ログ検索キーワード */
+  privateLogQuery = $state<string>("");
+
+  /** 非公開ログ種別フィルタ */
+  privateLogFilter = $state<PrivateLogFilterMode>("all");
 
   /** IndexedDB から読み込んだ投稿履歴一覧 */
   postHistory = $state<PostHistoryRecord[]>([]);
@@ -228,8 +309,14 @@ export class AppState {
   /** 投稿履歴を全件展開するかどうか */
   showAllHistory = $state<boolean>(false);
 
+  /** 未設定ガイドバナーの折りたたみ状態 */
+  setupGuideCollapsed = $state<boolean>(false);
+
   /** コピー直後フィードバック中の非公開ログID */
   copiedLogId = $state<string | null>(null);
+
+  /** コピー直後フィードバック中の投稿履歴ID */
+  copiedHistoryId = $state<string | null>(null);
 
   /** 画面上部へ表示する通知バナー */
   noticeBanner = $state<NoticeBanner | null>(null);
@@ -243,6 +330,29 @@ export class AppState {
   /** 有効な投稿先ターゲット一覧 */
   readonly enabledTargets = $derived.by(() =>
     postDispatcherService.getEnabledTargets(this.settings.targets),
+  );
+
+  /** 再送信可能な失敗ターゲット件数 */
+  readonly failedRetryCount = $derived(
+    this.retryContext?.failedTargetIds.length ?? 0,
+  );
+
+  /** ヘッダーのテーマ切替ボタン用アイコン名 */
+  readonly themeIcon = $derived(
+    this.settings.themePreference === "dark"
+      ? "dark_mode"
+      : this.settings.themePreference === "light"
+        ? "light_mode"
+        : "contrast",
+  );
+
+  /** ヘッダーのテーマ切替ボタン用ラベル */
+  readonly themeLabel = $derived(
+    this.settings.themePreference === "dark"
+      ? "ダーク"
+      : this.settings.themePreference === "light"
+        ? "ライト"
+        : "自動",
   );
 
   /** 現在の添付件数が上限を超過している有効ターゲット一覧 */
@@ -263,12 +373,96 @@ export class AppState {
     !this.isBusy && this.currentDraftText.trim().length > 0,
   );
 
-  /** 非公開ログの件数 */
+  /** 非公開ログの総件数 */
   readonly privateLogCount = $derived(this.privateLogs.length);
 
-  /** ターゲットバーへ渡す表示用チップ一覧 */
-  readonly targetChips = $derived.by<TargetChipViewModel[]>(() =>
-    this.settings.targets.map((target) => {
+  /** 非公開ログで検索または種別フィルタが適用中かどうか */
+  readonly hasActiveLogFilter = $derived(
+    this.privateLogQuery.trim().length > 0 || this.privateLogFilter !== "all",
+  );
+
+  /** 有効ターゲット別の文字数・枚数ステータス一覧（ComposeView表示用） */
+  readonly targetMeters = $derived.by<TargetMeterViewModel[]>(() =>
+    this.enabledTargets.map((target) => ({
+      id: target.id,
+      name: target.name,
+      groupName: settingsService.resolveGroupName(target),
+      textLength: this.currentDraftText.length,
+      maxTextLength: target.maxTextLength,
+      textOver: this.currentDraftText.length > target.maxTextLength,
+      fileCount: this.currentDraftFiles.length,
+      maxFiles: target.maxFiles,
+      fileOver: this.currentDraftFiles.length > target.maxFiles,
+    })),
+  );
+
+  /**
+   * ターゲットバーへ渡す表示用チップ一覧。
+   * グループ化されたアカウントはグループ単位の1チップへ集約し、
+   * グループ未設定のアカウントのみ単体チップとして元の並び順で出力する。
+   */
+  readonly targetChips = $derived.by<TargetChipViewModel[]>(() => {
+    const chips: TargetChipViewModel[] = [];
+    const emittedGroups = new Set<string>();
+
+    for (const target of this.settings.targets) {
+      const groupName = settingsService.resolveGroupName(target);
+
+      if (groupName) {
+        if (emittedGroups.has(groupName)) {
+          continue;
+        }
+        emittedGroups.add(groupName);
+
+        const members = this.settings.targets.filter(
+          (item) => settingsService.resolveGroupName(item) === groupName,
+        );
+        const enabledMembers = members.filter((item) => item.enabled);
+        const allEnabled = enabledMembers.length === members.length;
+        const partial =
+          enabledMembers.length > 0 && enabledMembers.length < members.length;
+
+        const fileOver = enabledMembers.some(
+          (item) => this.currentDraftFiles.length > item.maxFiles,
+        );
+        const textOver = enabledMembers.some(
+          (item) => this.currentDraftText.length > item.maxTextLength,
+        );
+        const incomplete = enabledMembers.some(
+          (item) =>
+            !settingsService.isTargetReady(item, this.xOAuthSession.connected),
+        );
+
+        const warnings: string[] = [];
+        if (fileOver) warnings.push("枚数超過");
+        if (textOver) warnings.push("文字数超過");
+        if (incomplete) warnings.push("未設定");
+
+        const parts = [`${members.length}件`];
+        if (partial) {
+          parts.push(`${enabledMembers.length}件ON`);
+        }
+        if (warnings.length > 0) {
+          parts.push(...warnings);
+        }
+
+        const memberList = members.map((item) => item.name).join(" / ");
+        chips.push({
+          id: `group:${groupName}`,
+          kind: "group",
+          name: groupName,
+          groupName,
+          typeLabel: "GRP",
+          showTypeLabel: true,
+          metaLabel: parts.join("・"),
+          tooltip: `グループ「${groupName}」: ${memberList}（クリックで一括ON/OFF）`,
+          enabled: allEnabled,
+          partial,
+          hasWarning: fileOver || textOver || incomplete,
+        });
+        continue;
+      }
+
       const fileOver =
         target.enabled && this.currentDraftFiles.length > target.maxFiles;
       const textOver =
@@ -280,36 +474,52 @@ export class AppState {
       const modeHint =
         target.type === "x"
           ? settingsService.resolveXMode(target) === "intent"
-            ? "・Web"
+            ? "Web"
             : settingsService.resolveXMode(target) === "oauth"
-              ? "・OAuth"
-              : "・中継"
+              ? "OAuth"
+              : "中継"
           : "";
 
-      const suffix = fileOver
-        ? "・枚数超過"
-        : textOver
-          ? "・文字数超過"
-          : incomplete
-            ? "・未設定"
-            : "";
+      const parts = [`最大${target.maxFiles}枚`];
+      if (modeHint) parts.push(modeHint);
+      if (fileOver) parts.push("枚数超過");
+      if (textOver) parts.push("文字数超過");
+      if (incomplete) parts.push("未設定");
 
-      return {
+      const typeLabel = target.type === "misskey" ? "MK" : "X";
+      const showTypeLabel =
+        target.name.trim().toUpperCase() !== typeLabel.toUpperCase();
+
+      chips.push({
         id: target.id,
+        kind: "target",
         name: target.name,
-        typeLabel: target.type === "misskey" ? "MK" : "X",
-        metaLabel: `最大${target.maxFiles}枚${modeHint}${suffix}`,
+        typeLabel,
+        showTypeLabel,
+        metaLabel: parts.join("・"),
+        tooltip: `${target.name}（最大${target.maxTextLength}文字 / 最大${target.maxFiles}枚）`,
         enabled: target.enabled,
+        partial: false,
         hasWarning: fileOver || textOver || incomplete,
-      };
-    }),
-  );
+      });
+    }
+
+    return chips;
+  });
 
   /** AI判定結果UIへ渡す加工済み表示モデル */
   readonly filterView = $derived.by<FilterViewModel>(() => {
     const originalText = this.pendingSubmission?.text ?? this.currentDraftText;
     const fileCount =
       this.pendingSubmission?.files.length ?? this.currentDraftFiles.length;
+    const revisedLength = this.editableRevisedText.length;
+    const revisedOverTargets = this.enabledTargets.filter(
+      (target) => revisedLength > target.maxTextLength,
+    );
+    const revisedOverLimitLabel =
+      revisedOverTargets.length > 0
+        ? `${revisedOverTargets.map((t) => `${t.name}(上限${t.maxTextLength})`).join("・")} を超過`
+        : "";
 
     if (this.isFiltering) {
       return {
@@ -318,6 +528,8 @@ export class AppState {
         headline: "AIフィルタ（gemini-4-hydrogen）で文面を確認中…",
         description: "公開してよい内容か、表現を和らげるべきか判定しています。",
         originalText,
+        revisedLength,
+        revisedOverLimitLabel: "",
         canPostRevised: false,
       };
     }
@@ -329,6 +541,8 @@ export class AppState {
         headline: "AIフィルタを実行できませんでした",
         description: this.filterError,
         originalText,
+        revisedLength,
+        revisedOverLimitLabel: "",
         canPostRevised: false,
       };
     }
@@ -340,6 +554,8 @@ export class AppState {
         headline: "",
         description: "",
         originalText,
+        revisedLength,
+        revisedOverLimitLabel: "",
         canPostRevised: false,
       };
     }
@@ -351,6 +567,8 @@ export class AppState {
         headline: "このまま投稿できます",
         description: this.filterDecision.reason,
         originalText,
+        revisedLength,
+        revisedOverLimitLabel: "",
         canPostRevised: false,
       };
     }
@@ -362,6 +580,8 @@ export class AppState {
         headline: "表現を少し和らげる提案があります",
         description: this.filterDecision.reason,
         originalText,
+        revisedLength,
+        revisedOverLimitLabel,
         canPostRevised:
           !this.isBusy &&
           (this.editableRevisedText.trim().length > 0 || fileCount > 0),
@@ -374,24 +594,48 @@ export class AppState {
       headline: "今回は非公開ログへしまっておくのがおすすめです",
       description: this.filterDecision.reason,
       originalText,
+      revisedLength,
+      revisedOverLimitLabel: "",
       canPostRevised: false,
     };
   });
 
-  /** 非公開ログ画面へ渡す表示用レコード一覧 */
-  readonly privateLogItems = $derived.by<PrivateLogViewModel[]>(() =>
-    this.privateLogs.map((record) => ({
-      id: record.id,
-      text: record.text,
-      reason: record.reason,
-      isDrop: record.status === "drop",
-      statusLabel: record.status === "drop" ? "AI DROP" : "TUCK OFF",
-      formattedDate: formatFullDateTime(record.createdAt),
-      createdAt: record.createdAt,
-      filesSummary: record.fileNames.join(", "),
-      isCopied: this.copiedLogId === record.id,
-    })),
-  );
+  /** 非公開ログ画面へ渡す検索・絞り込み済みの表示用レコード一覧 */
+  readonly privateLogItems = $derived.by<PrivateLogViewModel[]>(() => {
+    const query = this.privateLogQuery.trim().toLowerCase();
+
+    return this.privateLogs
+      .filter((record) => {
+        if (
+          this.privateLogFilter !== "all" &&
+          record.status !== this.privateLogFilter
+        ) {
+          return false;
+        }
+        if (!query) {
+          return true;
+        }
+        const haystack = [
+          record.text,
+          record.reason,
+          record.fileNames.join(" "),
+        ]
+          .join("\n")
+          .toLowerCase();
+        return haystack.includes(query);
+      })
+      .map((record) => ({
+        id: record.id,
+        text: record.text,
+        reason: record.reason,
+        isDrop: record.status === "drop",
+        statusLabel: record.status === "drop" ? "AI DROP" : "TUCK OFF",
+        formattedDate: formatFullDateTime(record.createdAt),
+        createdAt: record.createdAt,
+        filesSummary: record.fileNames.join(", "),
+        isCopied: this.copiedLogId === record.id,
+      }));
+  });
 
   /** 投稿履歴セクションを表示するかどうか */
   readonly hasHistory = $derived(this.postHistory.length > 0);
@@ -409,15 +653,23 @@ export class AppState {
       id: item.id,
       formattedDate: formatShortDateTime(item.createdAt),
       createdAt: item.createdAt,
+      rawText: item.text,
       previewText:
         item.text || `（本文なし / メディア ${item.fileNames.length}件）`,
       isEmptyText: item.text.length === 0,
+      filterStatus: item.filterStatus,
+      filterStatusLabel: formatFilterStatusLabel(item.filterStatus),
+      isCopied: this.copiedHistoryId === item.id,
       results: item.results,
     }));
   });
 
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingDraftPayload: SendPayload | null = null;
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private historyCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
+  private noticeAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
+  private filterAbortController: AbortController | null = null;
 
   /**
    * 起動時の初期化を行う。永続ストレージ要求、OAuth/MiAuth 復帰処理、
@@ -443,10 +695,10 @@ export class AppState {
       this.initialDraftFiles = draftResult.value.files;
       this.currentDraftText = draftResult.value.text;
       this.currentDraftFiles = draftResult.value.files;
-      this.noticeBanner = {
+      this.setNotice({
         tone: "info",
         text: "前回の入力中下書きを IndexedDB から復元しました。",
-      };
+      });
     }
 
     if (logsResult.status === "fulfilled") {
@@ -465,11 +717,29 @@ export class AppState {
       this.activeView = "onboarding";
     }
 
+    if (typeof document !== "undefined" && typeof window !== "undefined") {
+      document.addEventListener(
+        "visibilitychange",
+        this.handleVisibilityChange,
+      );
+      window.addEventListener("pagehide", this.flushPendingDraftSave);
+    }
+
     this.draftReady = true;
   };
 
-  /** ルート破棄時に保留中のタイマーをクリーンアップする。 */
+  /** ルート破棄時に保留中のタイマー・リスナー・進行中通信をクリーンアップする。 */
   destroy = (): void => {
+    this.flushPendingDraftSave();
+
+    if (typeof document !== "undefined" && typeof window !== "undefined") {
+      document.removeEventListener(
+        "visibilitychange",
+        this.handleVisibilityChange,
+      );
+      window.removeEventListener("pagehide", this.flushPendingDraftSave);
+    }
+
     if (this.draftSaveTimer !== null) {
       clearTimeout(this.draftSaveTimer);
       this.draftSaveTimer = null;
@@ -477,6 +747,18 @@ export class AppState {
     if (this.copyResetTimer !== null) {
       clearTimeout(this.copyResetTimer);
       this.copyResetTimer = null;
+    }
+    if (this.historyCopyResetTimer !== null) {
+      clearTimeout(this.historyCopyResetTimer);
+      this.historyCopyResetTimer = null;
+    }
+    if (this.noticeAutoDismissTimer !== null) {
+      clearTimeout(this.noticeAutoDismissTimer);
+      this.noticeAutoDismissTimer = null;
+    }
+    if (this.filterAbortController) {
+      this.filterAbortController.abort();
+      this.filterAbortController = null;
     }
   };
 
@@ -495,6 +777,42 @@ export class AppState {
     this.activeView = view;
   };
 
+  /** 未設定ガイドバナーの折りたたみ状態を切り替える。 */
+  toggleSetupGuide = (): void => {
+    this.setupGuideCollapsed = !this.setupGuideCollapsed;
+  };
+
+  /** ヘッダーからワンタップで AI フィルタの ON/OFF を切り替える。 */
+  handleToggleAiFilter = (): void => {
+    const nextEnabled = !this.settings.enableAiFilter;
+    const nextSettings: AppSettings = {
+      ...this.settings,
+      enableAiFilter: nextEnabled,
+    };
+    this.settings = nextSettings;
+    settingsService.saveSettings(nextSettings);
+    this.setNotice({
+      tone: "info",
+      text: nextEnabled
+        ? "AI文面フィルタを ON にしました。"
+        : "AI文面フィルタを OFF にしました（フィルタなしで送信されます）。",
+    });
+  };
+
+  /** ヘッダーからライト／ダーク／自動テーマを循環切替する。 */
+  handleCycleTheme = (): void => {
+    const nextTheme = themeService.getNextPreference(
+      this.settings.themePreference,
+    );
+    const nextSettings: AppSettings = {
+      ...this.settings,
+      themePreference: nextTheme,
+    };
+    this.settings = nextSettings;
+    settingsService.saveSettings(nextSettings);
+    themeService.applyPreference(nextTheme);
+  };
+
   /** 初回セットアップ画面を任意のタイミングで再表示する。 */
   openOnboarding = (step: OnboardingStep = 1): void => {
     this.settingsOpen = false;
@@ -507,11 +825,12 @@ export class AppState {
   handleCompleteOnboarding = (nextSettings: AppSettings): void => {
     this.settings = nextSettings;
     settingsService.saveSettings(nextSettings);
+    themeService.applyPreference(nextSettings.themePreference);
     this.activeView = "compose";
-    this.noticeBanner = {
+    this.setNotice({
       tone: "success",
       text: "初回セットアップを保存しました。いつでも上部の「設定」から変更できます。",
-    };
+    });
   };
 
   /** OAuth リダイレクト前など、通知を出さずに設定ドラフトを静かに保存する。 */
@@ -532,15 +851,25 @@ export class AppState {
   };
 
   /**
-   * 投稿先ターゲットのON/OFFを切り替え、LocalStorageへ即座に保存する。
-   * @param id 対象ターゲットID
+   * ターゲットバーのチップ（単体アカウントまたはグループ）の ON/OFF を切り替え、LocalStorageへ即座に保存する。
+   * @param chip クリックされたチップ情報
    */
-  handleToggleTarget = (id: string): void => {
+  handleToggleChip = (chip: TargetChipViewModel): void => {
+    const nextTargets =
+      chip.kind === "group" && chip.groupName
+        ? settingsService.toggleGroupTargets(
+            this.settings.targets,
+            chip.groupName,
+          )
+        : this.settings.targets.map((target) =>
+            target.id === chip.id
+              ? { ...target, enabled: !target.enabled }
+              : target,
+          );
+
     const nextSettings: AppSettings = {
       ...this.settings,
-      targets: this.settings.targets.map((target) =>
-        target.id === id ? { ...target, enabled: !target.enabled } : target,
-      ),
+      targets: nextTargets,
     };
     this.settings = nextSettings;
     settingsService.saveSettings(nextSettings);
@@ -553,10 +882,11 @@ export class AppState {
   handleSaveSettings = (nextSettings: AppSettings): void => {
     this.settings = nextSettings;
     settingsService.saveSettings(nextSettings);
-    this.noticeBanner = {
+    themeService.applyPreference(nextSettings.themePreference);
+    this.setNotice({
       tone: "success",
       text: "設定を保存しました。",
-    };
+    });
   };
 
   /**
@@ -585,14 +915,15 @@ export class AppState {
       return;
     }
 
-    this.noticeBanner = null;
+    this.setNotice(null);
     this.latestResults = null;
+    this.retryContext = null;
 
     if (this.enabledTargets.length === 0) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text: "有効な投稿先がありません。上部のターゲットバーで投稿先をONにするか、設定から追加してください。",
-      };
+      });
       return;
     }
 
@@ -604,12 +935,17 @@ export class AppState {
       this.filterError = null;
       this.filterDecision = null;
 
+      const controller = new AbortController();
+      this.filterAbortController = controller;
+
       try {
         const decision = await geminiFilterService.evaluate({
           apiKey: this.settings.geminiApiKey,
           text: payload.text,
           fileCount: payload.files.length,
           customPrompt: this.settings.customPrompt,
+          thinkingLevel: this.settings.aiThinkingLevel,
+          signal: controller.signal,
         });
 
         this.filterDecision = decision;
@@ -625,11 +961,24 @@ export class AppState {
           );
         }
       } catch (error: unknown) {
-        this.filterError =
-          error instanceof Error
-            ? error.message
-            : "AIフィルタの実行に失敗しました。";
+        if (isFilterAbortError(error)) {
+          this.pendingSubmission = null;
+          this.filterDecision = null;
+          this.filterError = null;
+          this.setNotice({
+            tone: "info",
+            text: "AIフィルタの判定をキャンセルしました。",
+          });
+        } else {
+          this.filterError =
+            error instanceof Error
+              ? error.message
+              : "AIフィルタの実行に失敗しました。";
+        }
       } finally {
+        if (this.filterAbortController === controller) {
+          this.filterAbortController = null;
+        }
         this.isFiltering = false;
       }
       return;
@@ -640,7 +989,12 @@ export class AppState {
     this.startDispatchWithLimitCheck(payload.text, payload.files, "skipped");
   };
 
-  /** `revise` / `drop` 画面から元の文面のまま投稿を実行する。 */
+  /** 実行中の AI フィルタリクエストを中断する。 */
+  handleCancelFilter = (): void => {
+    this.filterAbortController?.abort();
+  };
+
+  /** `revise` / `drop` / `pass` 画面から元の文面のまま投稿を実行する。 */
   handlePostOriginal = (): void => {
     if (!this.pendingSubmission) {
       return;
@@ -685,25 +1039,36 @@ export class AppState {
       return;
     }
 
-    await storageService.savePrivateLog({
-      text: this.pendingSubmission.text,
-      reason:
-        this.filterDecision?.reason ??
-        "AIフィルタの判定により非公開ログへ退避しました。",
-      status: "drop",
-      fileNames: this.pendingSubmission.files.map((file) => file.name),
-    });
+    try {
+      await storageService.savePrivateLog({
+        text: this.pendingSubmission.text,
+        reason:
+          this.filterDecision?.reason ??
+          "AIフィルタの判定により非公開ログへ退避しました。",
+        status: "drop",
+        fileNames: this.pendingSubmission.files.map((file) => file.name),
+      });
 
-    await this.refreshPrivateLogs();
-    await this.resetComposerAndDraft();
+      await this.refreshPrivateLogs();
+      await this.resetComposerAndDraft();
 
-    this.pendingSubmission = null;
-    this.filterDecision = null;
-    this.filterError = null;
-    this.noticeBanner = {
-      tone: "info",
-      text: "SNSへは投稿せず、非公開ログへそっとしまいました。",
-    };
+      this.pendingSubmission = null;
+      this.filterDecision = null;
+      this.filterError = null;
+      this.retryContext = null;
+      this.setNotice({
+        tone: "info",
+        text: "SNSへは投稿せず、非公開ログへそっとしまいました。",
+      });
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `非公開ログの保存に失敗しました: ${error.message}`
+            : "非公開ログの保存に失敗しました。",
+      });
+    }
   };
 
   /** 投稿せず現在の下書きを手動で `private_logs` へ退避する。 */
@@ -712,23 +1077,34 @@ export class AppState {
       return;
     }
 
-    await storageService.savePrivateLog({
-      text: this.currentDraftText,
-      reason: "手動で非公開ログへ退避しました。",
-      status: "manual",
-      fileNames: this.currentDraftFiles.map((file) => file.name),
-    });
+    try {
+      await storageService.savePrivateLog({
+        text: this.currentDraftText,
+        reason: "手動で非公開ログへ退避しました。",
+        status: "manual",
+        fileNames: this.currentDraftFiles.map((file) => file.name),
+      });
 
-    await this.refreshPrivateLogs();
-    await this.resetComposerAndDraft();
+      await this.refreshPrivateLogs();
+      await this.resetComposerAndDraft();
 
-    this.pendingSubmission = null;
-    this.filterDecision = null;
-    this.filterError = null;
-    this.noticeBanner = {
-      tone: "info",
-      text: "現在の下書きを非公開ログへしまいました。",
-    };
+      this.pendingSubmission = null;
+      this.filterDecision = null;
+      this.filterError = null;
+      this.retryContext = null;
+      this.setNotice({
+        tone: "info",
+        text: "現在の下書きを非公開ログへしまいました。",
+      });
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `非公開ログの保存に失敗しました: ${error.message}`
+            : "非公開ログの保存に失敗しました。",
+      });
+    }
   };
 
   /** 判定パネルを閉じて編集画面へ戻る。 */
@@ -740,12 +1116,102 @@ export class AppState {
 
   /** 上部通知バナーを閉じる。 */
   handleDismissNotice = (): void => {
-    this.noticeBanner = null;
+    this.setNotice(null);
   };
 
   /** 最新送信結果バナーを閉じる。 */
   handleDismissLatestResults = (): void => {
     this.latestResults = null;
+    this.retryContext = null;
+  };
+
+  /**
+   * 一部失敗した投稿先のみを対象に、保持中の本文・原本ファイルで再送信を実行する。
+   */
+  handleRetryFailedTargets = async (): Promise<void> => {
+    if (this.isDispatching || !this.retryContext) {
+      return;
+    }
+
+    const context = this.retryContext;
+    const retryTargets: PostTarget[] = context.failedTargetIds
+      .map((id) => this.settings.targets.find((target) => target.id === id))
+      .filter((target): target is PostTarget => Boolean(target));
+
+    if (retryTargets.length === 0) {
+      this.retryContext = null;
+      this.setNotice({
+        tone: "warning",
+        text: "再送信対象の投稿先が見つかりませんでした（設定から削除された可能性があります）。",
+      });
+      return;
+    }
+
+    this.isDispatching = true;
+    this.setNotice(null);
+
+    try {
+      const retryResults = await postDispatcherService.dispatchSelected(
+        retryTargets,
+        { text: context.text, files: context.files },
+      );
+
+      // 既存の最新結果へ再送信結果を取り込む
+      const retryMap = new Map(
+        retryResults.map((result) => [result.targetId, result]),
+      );
+      const mergedResults = this.latestResults
+        ? this.latestResults.map((item) => retryMap.get(item.targetId) ?? item)
+        : retryResults;
+      this.latestResults = mergedResults;
+
+      await storageService.savePostHistory({
+        text: context.text,
+        fileNames: context.files.map((file) => file.name),
+        filterStatus: context.filterStatus,
+        filterReason: context.filterReason,
+        results: retryResults,
+      });
+      await this.refreshPostHistory();
+
+      const stillFailedIds = mergedResults
+        .filter((item) => !item.ok)
+        .map((item) => item.targetId);
+
+      if (stillFailedIds.length === 0) {
+        this.retryContext = null;
+        await this.resetComposerAndDraft();
+        this.pendingSubmission = null;
+        this.filterError = null;
+        this.setNotice({
+          tone: "success",
+          text: "失敗していた投稿先への再送信がすべて完了しました。",
+        });
+      } else {
+        this.retryContext = {
+          ...context,
+          failedTargetIds: stillFailedIds,
+        };
+        const retriedOkCount = retryResults.filter((item) => item.ok).length;
+        this.setNotice({
+          tone: "warning",
+          text:
+            retriedOkCount > 0
+              ? `${retriedOkCount} 件の再送信に成功しましたが、残り ${stillFailedIds.length} 件が失敗しています。下書きは保持されています。`
+              : `${stillFailedIds.length} 件の再送信に失敗しました。下書きはそのまま保持されています。`,
+        });
+      }
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? error.message
+            : "再送信中に予期しないエラーが発生しました。",
+      });
+    } finally {
+      this.isDispatching = false;
+    }
   };
 
   /** 投稿履歴の折りたたみ・全件表示を切り替える。 */
@@ -753,9 +1219,159 @@ export class AppState {
     this.showAllHistory = !this.showAllHistory;
   };
 
+  /**
+   * 投稿履歴の本文をクリップボードへコピーする。
+   * @param id コピー対象の履歴ID
+   */
+  handleCopyHistoryText = async (id: string): Promise<void> => {
+    const target = this.postHistory.find((item) => item.id === id);
+    if (
+      !target ||
+      !target.text ||
+      typeof navigator === "undefined" ||
+      !navigator.clipboard
+    ) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(target.text);
+      this.copiedHistoryId = id;
+      if (this.historyCopyResetTimer !== null) {
+        clearTimeout(this.historyCopyResetTimer);
+      }
+      this.historyCopyResetTimer = setTimeout(() => {
+        if (this.copiedHistoryId === id) {
+          this.copiedHistoryId = null;
+        }
+        this.historyCopyResetTimer = null;
+      }, 1600);
+    } catch {
+      // クリップボード権限拒否時は無視する
+    }
+  };
+
+  /**
+   * 投稿履歴の本文を投稿欄へ再利用（読み込み）する。
+   * 現在の下書きが存在する場合は上書き確認ダイアログを表示する。
+   * @param id 再利用対象の履歴ID
+   */
+  handleReuseHistoryText = (id: string): void => {
+    const target = this.postHistory.find((item) => item.id === id);
+    if (!target || !target.text) {
+      return;
+    }
+    this.loadTextIntoComposerWithConfirm(
+      target.text,
+      "投稿履歴の本文を投稿欄へ読み込みました。",
+    );
+  };
+
+  /** 投稿履歴の全件削除前に確認ダイアログを表示する。 */
+  handleRequestClearPostHistory = (): void => {
+    this.confirmDialog = {
+      title: "投稿履歴をすべて削除しますか？",
+      message: `保存されている ${this.postHistory.length} 件の投稿履歴を削除します（SNS上に投稿済みの内容は消えません）。`,
+      details: [],
+      confirmLabel: "履歴を削除する",
+      tone: "danger",
+      onConfirm: () => {
+        this.confirmDialog = null;
+        void (async () => {
+          try {
+            await storageService.clearPostHistory();
+            await this.refreshPostHistory();
+            this.showAllHistory = false;
+            this.setNotice({
+              tone: "info",
+              text: "投稿履歴をすべて削除しました。",
+            });
+          } catch (error: unknown) {
+            this.setNotice({
+              tone: "warning",
+              text:
+                error instanceof Error
+                  ? `投稿履歴の削除に失敗しました: ${error.message}`
+                  : "投稿履歴の削除に失敗しました。",
+            });
+          }
+        })();
+      },
+    };
+  };
+
+  /** 非公開ログの検索・絞り込み条件をクリアする。 */
+  handleClearPrivateLogFilter = (): void => {
+    this.privateLogQuery = "";
+    this.privateLogFilter = "all";
+  };
+
+  /** 非公開ログの種別フィルタを切り替える。 */
+  handleChangePrivateLogFilter = (mode: PrivateLogFilterMode): void => {
+    this.privateLogFilter = mode;
+  };
+
   /** 非公開ログ一覧を JSONL 形式でエクスポートする。 */
   handleExportPrivateLogs = (): void => {
     storageService.exportPrivateLogsAsJsonl(this.privateLogs);
+  };
+
+  /**
+   * JSONL ファイルから非公開ログを取り込み、重複スキップ付きで IndexedDB へ追加する。
+   * @param file 選択された `.jsonl` ファイル
+   */
+  handleImportPrivateLogs = async (file: File): Promise<void> => {
+    try {
+      const content = await file.text();
+      const result = await storageService.importPrivateLogsFromJsonl(content);
+      await this.refreshPrivateLogs();
+
+      if (result.importedCount === 0 && result.skippedCount === 0) {
+        this.setNotice({
+          tone: "warning",
+          text:
+            result.invalidLines > 0
+              ? `取り込める有効なログが見つかりませんでした（形式不正 ${result.invalidLines} 行）。`
+              : "ファイル内に取り込める非公開ログがありませんでした。",
+        });
+        return;
+      }
+
+      const details: string[] = [`${result.importedCount} 件を取り込み`];
+      if (result.skippedCount > 0) {
+        details.push(`重複 ${result.skippedCount} 件スキップ`);
+      }
+      if (result.invalidLines > 0) {
+        details.push(`形式不正 ${result.invalidLines} 行無視`);
+      }
+      this.setNotice({
+        tone: "success",
+        text: `JSONL インポート完了（${details.join("・")}）。`,
+      });
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `JSONL インポートに失敗しました: ${error.message}`
+            : "JSONL ファイルの読み込みに失敗しました。",
+      });
+    }
+  };
+
+  /**
+   * 非公開ログの本文を投稿欄へ戻し、再編集・再投稿できるようにする。
+   * @param id 対象ログID
+   */
+  handleRestorePrivateLogToComposer = (id: string): void => {
+    const target = this.privateLogs.find((item) => item.id === id);
+    if (!target) {
+      return;
+    }
+    this.loadTextIntoComposerWithConfirm(
+      target.text,
+      "非公開ログの本文を投稿欄へ戻しました（元のログはそのまま残っています）。",
+    );
   };
 
   /**
@@ -786,12 +1402,55 @@ export class AppState {
   };
 
   /**
-   * 指定IDの非公開ログを1件削除する。
+   * 指定IDの非公開ログを1件削除し、通知バナーから「元に戻す」操作を提供する。
    * @param id 削除対象のログID
    */
   handleRemovePrivateLog = async (id: string): Promise<void> => {
-    await storageService.removePrivateLog(id);
-    await this.refreshPrivateLogs();
+    const target = this.privateLogs.find((item) => item.id === id);
+    if (!target) {
+      return;
+    }
+
+    const backup: PrivateLogRecord = {
+      ...target,
+      fileNames: [...target.fileNames],
+    };
+
+    try {
+      await storageService.removePrivateLog(id);
+      await this.refreshPrivateLogs();
+      this.setNotice({
+        tone: "info",
+        text: "非公開ログを 1 件削除しました。",
+        actionLabel: "元に戻す",
+        onAction: () => {
+          this.setNotice(null);
+          void (async () => {
+            try {
+              await storageService.restorePrivateLog(backup);
+              await this.refreshPrivateLogs();
+              this.setNotice({
+                tone: "success",
+                text: "削除した非公開ログを元に戻しました。",
+              });
+            } catch {
+              this.setNotice({
+                tone: "warning",
+                text: "非公開ログの復元に失敗しました。",
+              });
+            }
+          })();
+        },
+      });
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `非公開ログの削除に失敗しました: ${error.message}`
+            : "非公開ログの削除に失敗しました。",
+      });
+    }
   };
 
   /** 非公開ログの全件削除前に確認ダイアログを表示する。 */
@@ -805,12 +1464,22 @@ export class AppState {
       onConfirm: () => {
         this.confirmDialog = null;
         void (async () => {
-          await storageService.clearPrivateLogs();
-          await this.refreshPrivateLogs();
-          this.noticeBanner = {
-            tone: "info",
-            text: "非公開ログをすべて削除しました。",
-          };
+          try {
+            await storageService.clearPrivateLogs();
+            await this.refreshPrivateLogs();
+            this.setNotice({
+              tone: "info",
+              text: "非公開ログをすべて削除しました。",
+            });
+          } catch (error: unknown) {
+            this.setNotice({
+              tone: "warning",
+              text:
+                error instanceof Error
+                  ? `非公開ログの削除に失敗しました: ${error.message}`
+                  : "非公開ログの削除に失敗しました。",
+            });
+          }
         })();
       },
     };
@@ -852,10 +1521,10 @@ export class AppState {
     cleanCurrentUrlQuery();
 
     if (!rawPending) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text: "Misskey MiAuth のセッション情報が見つかりませんでした。もう一度お試しください。",
-      };
+      });
       return false;
     }
 
@@ -875,10 +1544,10 @@ export class AppState {
       );
 
       if (!result.ok || !result.token) {
-        this.noticeBanner = {
+        this.setNotice({
           tone: "warning",
           text: "Misskey の認可が完了していませんでした（キャンセルされた可能性があります）。",
-        };
+        });
       } else {
         const meta = await misskeyTargetService
           .fetchMeta(pending.endpoint)
@@ -909,19 +1578,19 @@ export class AppState {
         settingsService.saveSettings(nextSettings);
 
         const userLabel = result.username ? `@${result.username}` : "Misskey";
-        this.noticeBanner = {
+        this.setNotice({
           tone: "success",
           text: `${userLabel} の MiAuth 連携が完了しました！`,
-        };
+        });
       }
     } catch (error: unknown) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text:
           error instanceof Error
             ? `MiAuth 連携エラー: ${error.message}`
             : "Misskey MiAuth 連携の確認に失敗しました。",
-      };
+      });
     }
 
     if (pending.returnTo === "onboarding") {
@@ -953,10 +1622,10 @@ export class AppState {
     await this.refreshXOAuthSession();
 
     if (errorMsg) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text: errorMsg,
-      };
+      });
     } else if (status === "ok") {
       const resolvedUsername = username || this.xOAuthSession.username || "";
       const nextSettings: AppSettings = {
@@ -981,10 +1650,10 @@ export class AppState {
       settingsService.saveSettings(nextSettings);
 
       const handleLabel = resolvedUsername ? `@${resolvedUsername}` : "X";
-      this.noticeBanner = {
+      this.setNotice({
         tone: "success",
         text: `${handleLabel} との X OAuth 2.0 連携が完了しました！`,
-      };
+      });
     }
 
     if (returnTo === "onboarding") {
@@ -1003,13 +1672,108 @@ export class AppState {
     return false;
   }
 
+  private setNotice(banner: NoticeBanner | null): void {
+    if (this.noticeAutoDismissTimer !== null) {
+      clearTimeout(this.noticeAutoDismissTimer);
+      this.noticeAutoDismissTimer = null;
+    }
+
+    this.noticeBanner = banner;
+
+    if (banner && banner.tone !== "warning") {
+      const durationMs = banner.onAction ? 8000 : 5000;
+      this.noticeAutoDismissTimer = setTimeout(() => {
+        if (this.noticeBanner === banner) {
+          this.noticeBanner = null;
+        }
+        this.noticeAutoDismissTimer = null;
+      }, durationMs);
+    }
+  }
+
+  private loadTextIntoComposerWithConfirm(
+    text: string,
+    successMessage: string,
+  ): void {
+    const apply = (): void => {
+      if (this.draftSaveTimer !== null) {
+        clearTimeout(this.draftSaveTimer);
+        this.draftSaveTimer = null;
+      }
+      this.pendingDraftPayload = null;
+      this.initialDraftText = text;
+      this.initialDraftFiles = [];
+      this.currentDraftText = text;
+      this.currentDraftFiles = [];
+      this.pendingSubmission = null;
+      this.filterDecision = null;
+      this.filterError = null;
+      this.composerKey += 1;
+      this.activeView = "compose";
+      void storageService.saveDraft(text, []).catch(() => {
+        // 下書き保存失敗時は入力操作を妨げない
+      });
+      this.setNotice({
+        tone: "info",
+        text: successMessage,
+      });
+    };
+
+    const hasExistingDraft =
+      this.currentDraftText.trim().length > 0 ||
+      this.currentDraftFiles.length > 0;
+    if (hasExistingDraft) {
+      this.confirmDialog = {
+        title: "現在の下書きを上書きしますか？",
+        message:
+          "投稿欄に入力中のテキストまたは添付ファイルがあります。選択した文面で置き換えてもよろしいですか？",
+        details: [],
+        confirmLabel: "投稿欄へ読み込む",
+        tone: "warning",
+        onConfirm: () => {
+          this.confirmDialog = null;
+          apply();
+        },
+      };
+      return;
+    }
+
+    apply();
+  }
+
+  private handleVisibilityChange = (): void => {
+    if (
+      typeof document !== "undefined" &&
+      document.visibilityState === "hidden"
+    ) {
+      this.flushPendingDraftSave();
+    }
+  };
+
+  private flushPendingDraftSave = (): void => {
+    if (this.draftSaveTimer !== null) {
+      clearTimeout(this.draftSaveTimer);
+      this.draftSaveTimer = null;
+    }
+    if (!this.pendingDraftPayload) {
+      return;
+    }
+    const payload = this.pendingDraftPayload;
+    this.pendingDraftPayload = null;
+    void storageService.saveDraft(payload.text, payload.files).catch(() => {
+      // 下書き保存失敗は画面遷移を妨げない
+    });
+  };
+
   private scheduleDraftSave(payload: SendPayload): void {
+    this.pendingDraftPayload = payload;
     if (this.draftSaveTimer !== null) {
       clearTimeout(this.draftSaveTimer);
     }
 
     this.draftSaveTimer = setTimeout(() => {
       this.draftSaveTimer = null;
+      this.pendingDraftPayload = null;
       void storageService.saveDraft(payload.text, payload.files).catch(() => {
         // 下書き保存失敗は入力操作を妨げない
       });
@@ -1021,6 +1785,7 @@ export class AppState {
       clearTimeout(this.draftSaveTimer);
       this.draftSaveTimer = null;
     }
+    this.pendingDraftPayload = null;
 
     this.initialDraftText = "";
     this.initialDraftFiles = [];
@@ -1061,10 +1826,10 @@ export class AppState {
       this.settings.targets,
     );
     if (activeTargets.length === 0) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text: "有効な投稿先がありません。上部のターゲットバーで投稿先をONにしてください。",
-      };
+      });
       return;
     }
 
@@ -1105,7 +1870,7 @@ export class AppState {
     }
 
     this.isDispatching = true;
-    this.noticeBanner = null;
+    this.setNotice(null);
 
     try {
       const results = await postDispatcherService.dispatch(
@@ -1124,9 +1889,13 @@ export class AppState {
       await this.refreshPostHistory();
 
       const succeededCount = results.filter((item) => item.ok).length;
-      const failedCount = results.length - succeededCount;
+      const failedTargetIds = results
+        .filter((item) => !item.ok)
+        .map((item) => item.targetId);
+      const failedCount = failedTargetIds.length;
 
-      if (succeededCount > 0) {
+      if (failedCount === 0 && succeededCount > 0) {
+        this.retryContext = null;
         await this.resetComposerAndDraft();
         this.pendingSubmission = null;
         this.filterError = null;
@@ -1134,30 +1903,49 @@ export class AppState {
           this.filterDecision = null;
         }
 
-        this.noticeBanner =
-          failedCount === 0
-            ? {
-                tone: "success",
-                text: `${succeededCount} 件の投稿先へ送信しました。`,
-              }
-            : {
-                tone: "warning",
-                text: `${succeededCount} 件成功・${failedCount} 件失敗しました。詳細は下の結果を確認してください。`,
-              };
+        this.setNotice({
+          tone: "success",
+          text: `${succeededCount} 件の投稿先へ送信しました。`,
+        });
+      } else if (succeededCount > 0 && failedCount > 0) {
+        // 一部失敗時は下書きと添付原本を保護し、失敗ターゲットのみ再送信できるようにする
+        this.retryContext = {
+          text,
+          files: [...files],
+          failedTargetIds,
+          filterStatus,
+          filterReason,
+        };
+        this.pendingSubmission = null;
+        this.filterError = null;
+        if (this.filterDecision?.status !== "pass") {
+          this.filterDecision = null;
+        }
+        this.setNotice({
+          tone: "warning",
+          text: `${succeededCount} 件成功・${failedCount} 件失敗しました。下書きは保持されており、下の「再送信」から失敗分だけやり直せます。`,
+        });
       } else {
-        this.noticeBanner = {
+        this.retryContext = {
+          text,
+          files: [...files],
+          failedTargetIds,
+          filterStatus,
+          filterReason,
+        };
+        this.setNotice({
           tone: "warning",
           text: "すべての投稿先への送信に失敗しました。下書きはそのまま保持されています。",
-        };
+        });
       }
     } catch (error: unknown) {
-      this.noticeBanner = {
+      this.setNotice({
         tone: "warning",
         text:
           error instanceof Error
             ? error.message
             : "投稿ディスパッチ中に予期しないエラーが発生しました。",
-      };
+      });
     } finally {
       this.isDispatching = false;
     }

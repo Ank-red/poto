@@ -15,6 +15,8 @@
 <!-- 未設定項目・投稿先不備の案内カード -->
 <SetupGuideBanner
   issues={app.setupIssues}
+  collapsed={app.setupGuideCollapsed}
+  onToggleCollapse={app.toggleSetupGuide}
   onOpenSettings={app.openSettings}
   onOpenOnboarding={() => app.openOnboarding(1)}
 />
@@ -28,6 +30,7 @@
   onPostRevised={app.handlePostRevised}
   onTuckOff={() => void app.handleTuckOffFromDecision()}
   onPostWithoutFilter={app.handlePostWithoutFilter}
+  onCancelFilter={app.handleCancelFilter}
   onOpenSettings={app.openSettings}
   onDismiss={app.handleDismissFilter}
 />
@@ -62,9 +65,36 @@
   </article>
 {/if}
 
+<!-- 有効ターゲット別のリアルタイム文字数・枚数ステータス（Send.svelte と疎結合に親側で表示） -->
+{#if app.targetMeters.length > 0 && (app.currentDraftText.length > 0 || app.currentDraftFiles.length > 0)}
+  <div
+    class="row wrap tiny-space meter-strip"
+    aria-label="投稿先ごとの上限状況"
+  >
+    {#each app.targetMeters as meter (meter.id)}
+      <span class="meter-pill" class:is-over={meter.textOver || meter.fileOver}>
+        <span class="meter-name">
+          {#if meter.groupName}
+            [{meter.groupName}]
+          {/if}
+          {meter.name}
+        </span>
+        <span class="meter-val">
+          {meter.textLength} / {meter.maxTextLength}文字
+        </span>
+        {#if meter.fileCount > 0}
+          <span class="meter-val">
+            ・{meter.fileCount} / {meter.maxFiles}枚
+          </span>
+        {/if}
+      </span>
+    {/each}
+  </div>
+{/if}
+
 <!-- 下書き自動保存案内と手動退避ショートカット -->
-<div class="row wrap tiny-space composer-subbar">
-  <span class="max draft-status">
+<div class="composer-subbar">
+  <span class="draft-status">
     下書きは IndexedDB に自動保存されます（AVIF画像も無変換で保持）
   </span>
   <button
@@ -81,12 +111,18 @@
 <!-- 最新送信結果および最近の投稿履歴 -->
 <PostHistoryList
   latestResults={app.latestResults}
+  failedRetryCount={app.failedRetryCount}
+  isDispatching={app.isDispatching}
   historyItems={app.visibleHistory}
   totalHistoryCount={app.postHistory.length}
   showAllHistory={app.showAllHistory}
   canToggleHistory={app.canToggleHistory}
+  onRetryFailed={() => void app.handleRetryFailedTargets()}
   onDismissLatest={app.handleDismissLatestResults}
   onToggleShowAll={app.toggleShowAllHistory}
+  onCopyHistory={(id) => void app.handleCopyHistoryText(id)}
+  onReuseHistory={app.handleReuseHistoryText}
+  onRequestClearHistory={app.handleRequestClearPostHistory}
 />
 
 <style>
@@ -111,18 +147,73 @@
     font-size: 0.88rem;
   }
 
+  .meter-strip {
+    gap: 0.4rem;
+    padding: 0 0.15rem;
+  }
+
+  .meter-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
+  }
+
+  .meter-pill.is-over {
+    border-color: var(--poto-amber);
+    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
+    color: var(--poto-amber);
+    font-weight: 600;
+  }
+
+  .meter-name {
+    font-weight: 600;
+  }
+
+  .meter-val {
+    font-family: var(--font-mono);
+  }
+
   .composer-subbar {
-    padding: 0 0.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    padding: 0 0.15rem;
   }
 
   .draft-status {
     min-width: 0;
+    flex: 1 1 220px;
     font-size: 0.76rem;
+    line-height: 1.45;
     color: var(--on-surface-variant);
   }
 
   .tuck-shortcut {
+    flex-shrink: 0;
     color: var(--poto-plum);
     border-color: color-mix(in srgb, var(--poto-plum) 45%, transparent);
+  }
+
+  @media (max-width: 600px) {
+    .composer-subbar {
+      flex-direction: column;
+      align-items: stretch;
+    }
+
+    .draft-status {
+      flex: none;
+    }
+
+    .tuck-shortcut {
+      align-self: flex-end;
+    }
   }
 </style>

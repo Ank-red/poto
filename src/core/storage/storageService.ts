@@ -1,4 +1,5 @@
 import type {
+  ImportPrivateLogsResult,
   PostHistoryRecord,
   PrivateLogRecord,
   RestoredDraft,
@@ -170,6 +171,21 @@ export class StorageService {
   }
 
   /**
+   * 削除直後の Undo 用に、既存ID・日時を保ったまま非公開ログを再保存する。
+   * @param record 復元する非公開ログレコード
+   */
+  async restorePrivateLog(record: PrivateLogRecord): Promise<void> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
+    const store = transaction.objectStore(STORE_PRIVATE_LOGS);
+    store.put({
+      ...record,
+      fileNames: [...record.fileNames],
+    });
+    await this.waitForTransaction(transaction);
+  }
+
+  /**
    * 指定IDの非公開ログを1件削除する。
    * @param id 削除対象のログID
    */
@@ -199,6 +215,120 @@ export class StorageService {
    */
   formatPrivateLogsAsJsonl(logs: PrivateLogRecord[]): string {
     return logs.map((record) => JSON.stringify(record)).join("\n");
+  }
+
+  /**
+   * JSONL 文字列から有効な非公開ログレコード一覧を解析する。
+   * 不正な行は無視して件数をカウントする。
+   * @param jsonlText 読み込んだ JSONL テキスト
+   */
+  parsePrivateLogsFromJsonl(jsonlText: string): {
+    records: PrivateLogRecord[];
+    invalidLines: number;
+  } {
+    const lines = jsonlText.split(/\r?\n/);
+    const records: PrivateLogRecord[] = [];
+    let invalidLines = 0;
+
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        continue;
+      }
+
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        if (typeof parsed !== "object" || parsed === null) {
+          invalidLines += 1;
+          continue;
+        }
+
+        const item = parsed as Record<string, unknown>;
+        if (typeof item.text !== "string" || item.text.trim().length === 0) {
+          invalidLines += 1;
+          continue;
+        }
+
+        const id =
+          typeof item.id === "string" && item.id.trim().length > 0
+            ? item.id.trim()
+            : this.generateId();
+        const reason = typeof item.reason === "string" ? item.reason : "";
+        const status: "drop" | "manual" =
+          item.status === "drop" ? "drop" : "manual";
+        const fileNames = Array.isArray(item.fileNames)
+          ? item.fileNames.filter(
+              (name): name is string => typeof name === "string",
+            )
+          : [];
+        const createdAt =
+          typeof item.createdAt === "string" &&
+          !Number.isNaN(Date.parse(item.createdAt))
+            ? item.createdAt
+            : new Date().toISOString();
+
+        records.push({
+          id,
+          text: item.text,
+          reason,
+          status,
+          fileNames,
+          createdAt,
+        });
+      } catch {
+        invalidLines += 1;
+      }
+    }
+
+    return { records, invalidLines };
+  }
+
+  /**
+   * JSONL 文字列を解析し、重複IDを除外して `private_logs` ストアへ取り込む。
+   * @param jsonlText 読み込んだ JSONL テキスト
+   */
+  async importPrivateLogsFromJsonl(
+    jsonlText: string,
+  ): Promise<ImportPrivateLogsResult> {
+    const { records, invalidLines } = this.parsePrivateLogsFromJsonl(jsonlText);
+    if (records.length === 0) {
+      return {
+        importedCount: 0,
+        skippedCount: 0,
+        invalidLines,
+      };
+    }
+
+    const existing = await this.loadPrivateLogs();
+    const existingIds = new Set(existing.map((item) => item.id));
+
+    const toInsert: PrivateLogRecord[] = [];
+    let skippedCount = 0;
+
+    for (const record of records) {
+      if (existingIds.has(record.id)) {
+        skippedCount += 1;
+        continue;
+      }
+      existingIds.add(record.id);
+      toInsert.push(record);
+    }
+
+    if (toInsert.length > 0) {
+      const db = await this.openDatabase();
+      const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
+      const store = transaction.objectStore(STORE_PRIVATE_LOGS);
+      for (const record of toInsert) {
+        store.put(record);
+      }
+      await this.waitForTransaction(transaction);
+    }
+
+    return {
+      importedCount: toInsert.length,
+      skippedCount,
+      invalidLines,
+    };
   }
 
   /**

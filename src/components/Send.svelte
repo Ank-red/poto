@@ -45,7 +45,25 @@
     }
     fileInputEl?.click();
   }
+
+  function handleWindowKeyDown(event: KeyboardEvent): void {
+    if (!sendState.previewItem) {
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      sendState.closePreview();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      sendState.stepPreview(-1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      sendState.stepPreview(1);
+    }
+  }
 </script>
+
+<svelte:window onkeydown={handleWindowKeyDown} />
 
 <!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -81,7 +99,7 @@
       value={sendState.text}
       disabled={sendState.disabled}
       rows={5}
-      placeholder="いま考えていることを書く…（Ctrl / Cmd + Enter で送信、画像はD&Dや貼り付けで追加）"
+      placeholder="いま考えていることを書く…（画像はドロップや貼り付けでも添付可）"
       aria-label="投稿本文"
       oninput={sendState.handleTextInput}
       onkeydown={sendState.handleKeyDown}
@@ -114,21 +132,29 @@
         {#each sendState.items as item, index (item.id)}
           <li class="thumb-card">
             <div class="thumb-media">
-              {#if item.isVideo}
-                <video
-                  src={item.previewUrl}
-                  muted
-                  playsinline
-                  preload="metadata"
-                  aria-label={item.file.name}
-                ></video>
-              {:else}
-                <img
-                  src={item.previewUrl}
-                  alt={item.file.name}
-                  loading="lazy"
-                />
-              {/if}
+              <button
+                type="button"
+                class="transparent thumb-preview-trigger"
+                aria-label={`${item.file.name} を拡大表示`}
+                onclick={() => sendState.openPreview(item.id)}
+              >
+                {#if item.isVideo}
+                  <video
+                    src={item.previewUrl}
+                    muted
+                    playsinline
+                    preload="metadata"
+                    aria-label={item.file.name}
+                  ></video>
+                {:else}
+                  <img
+                    class="responsive"
+                    src={item.previewUrl}
+                    alt={item.file.name}
+                    loading="lazy"
+                  />
+                {/if}
+              </button>
 
               <span class="thumb-index">{index + 1}</span>
               <span class="format-badge" class:is-avif={item.isAvif}>
@@ -144,6 +170,30 @@
               >
                 <i>close</i>
               </button>
+
+              {#if sendState.items.length > 1}
+                <div class="reorder-controls">
+                  <button
+                    type="button"
+                    class="reorder-btn"
+                    aria-label={`${item.file.name} を前へ移動`}
+                    disabled={sendState.disabled || index === 0}
+                    onclick={() => sendState.moveAttachment(item.id, -1)}
+                  >
+                    <i>chevron_left</i>
+                  </button>
+                  <button
+                    type="button"
+                    class="reorder-btn"
+                    aria-label={`${item.file.name} を後ろへ移動`}
+                    disabled={sendState.disabled ||
+                      index === sendState.items.length - 1}
+                    onclick={() => sendState.moveAttachment(item.id, 1)}
+                  >
+                    <i>chevron_right</i>
+                  </button>
+                </div>
+              {/if}
             </div>
 
             <div class="thumb-meta" title={item.file.name}>
@@ -162,7 +212,7 @@
   {/if}
 
   <!-- フッター操作バー -->
-  <nav class="wrap composer-footer">
+  <nav class="composer-footer">
     <div class="row tiny-space footer-left">
       <input
         bind:this={fileInputEl}
@@ -176,7 +226,7 @@
 
       <button
         type="button"
-        class="border small"
+        class="border small attach-button"
         disabled={sendState.disabled || sendState.remainingSlots === 0}
         onclick={openFilePicker}
       >
@@ -196,6 +246,7 @@
       <span class="shortcut-hint">Ctrl+Enter</span>
       <button
         type="button"
+        class="submit-button"
         disabled={!sendState.canSubmit}
         onclick={sendState.triggerSubmit}
       >
@@ -205,6 +256,81 @@
     </div>
   </nav>
 </article>
+
+<!-- 添付メディア拡大プレビューモーダル -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+  class="overlay blur"
+  class:active={sendState.previewItem !== null}
+  onclick={sendState.closePreview}
+></div>
+
+<dialog
+  class="lightbox-dialog"
+  class:active={sendState.previewItem !== null}
+  inert={sendState.previewItem === null}
+  aria-hidden={sendState.previewItem === null}
+  aria-modal="true"
+  aria-label="添付メディアプレビュー"
+>
+  {#if sendState.previewItem}
+    {@const activeItem = sendState.previewItem}
+    <div class="row tiny-space lightbox-head">
+      <span class="format-badge-inline" class:is-avif={activeItem.isAvif}>
+        {activeItem.formatLabel}
+      </span>
+      <span class="max lightbox-title" title={activeItem.file.name}>
+        {activeItem.file.name}
+      </span>
+      <span class="lightbox-size">
+        {sendState.previewIndex + 1} / {sendState.items.length} ・ {activeItem.sizeLabel}
+      </span>
+      <button
+        type="button"
+        class="circle transparent small"
+        aria-label="プレビューを閉じる"
+        onclick={sendState.closePreview}
+      >
+        <i>close</i>
+      </button>
+    </div>
+
+    <div class="lightbox-stage">
+      {#if activeItem.isVideo}
+        <!-- svelte-ignore a11y_media_has_caption -->
+        <video
+          src={activeItem.previewUrl}
+          controls
+          playsinline
+          aria-label={activeItem.file.name}
+        ></video>
+      {:else}
+        <img src={activeItem.previewUrl} alt={activeItem.file.name} />
+      {/if}
+    </div>
+
+    {#if sendState.items.length > 1}
+      <nav class="row lightbox-nav">
+        <button
+          type="button"
+          class="border small"
+          onclick={() => sendState.stepPreview(-1)}
+        >
+          <i>chevron_left</i>
+          <span>前へ</span>
+        </button>
+        <button
+          type="button"
+          class="border small"
+          onclick={() => sendState.stepPreview(1)}
+        >
+          <span>次へ</span>
+          <i>chevron_right</i>
+        </button>
+      </nav>
+    {/if}
+  {/if}
+</dialog>
 
 <style>
   .send-shell {
@@ -271,12 +397,15 @@
   .textarea-wrap {
     width: 100%;
     min-width: 0;
+    border-radius: 0;
   }
 
   .composer-input {
     width: 100%;
     min-height: 128px;
     max-height: 380px;
+    padding: 0.15rem 0.1rem;
+    border-radius: 0;
     resize: none;
     border: none;
     outline: none;
@@ -297,6 +426,7 @@
     flex-direction: column;
     gap: 0.6rem;
     padding-top: 0.75rem;
+    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
   }
 
@@ -310,7 +440,7 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
     gap: 0.6rem;
   }
 
@@ -330,12 +460,30 @@
     border: 1px solid var(--outline-variant);
   }
 
-  .thumb-media img,
-  .thumb-media video {
-    width: 100%;
-    height: 100%;
+  .thumb-preview-trigger {
+    --_padding: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    padding: 0;
+    margin: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    display: block;
+    overflow: hidden;
+  }
+
+  .thumb-preview-trigger img,
+  .thumb-preview-trigger video {
+    inline-size: 100%;
+    block-size: 100%;
+    max-inline-size: none;
+    max-block-size: none;
+    margin: 0;
+    border: 0;
     object-fit: cover;
     display: block;
+    border-radius: 0;
   }
 
   .thumb-index {
@@ -354,6 +502,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    pointer-events: none;
   }
 
   .format-badge {
@@ -365,12 +514,14 @@
     background: rgba(16, 18, 22, 0.78);
     color: #e2e4ea;
     font-family: var(--font-mono);
-    font-size: 0.66rem;
+    font-size: 0.64rem;
     font-weight: 600;
     letter-spacing: 0.03em;
+    pointer-events: none;
   }
 
-  .format-badge.is-avif {
+  .format-badge.is-avif,
+  .format-badge-inline.is-avif {
     background: var(--primary-container);
     color: var(--on-primary-container);
   }
@@ -392,6 +543,32 @@
 
   .remove-button i {
     font-size: 1rem;
+  }
+
+  .reorder-controls {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    display: inline-flex;
+    gap: 2px;
+  }
+
+  .reorder-btn {
+    inline-size: 1.4rem;
+    block-size: 1.4rem;
+    padding: 0;
+    margin: 0;
+    border-radius: 999px;
+    background: rgba(16, 18, 22, 0.78);
+    color: #ffffff;
+  }
+
+  .reorder-btn:disabled {
+    opacity: 0.35;
+  }
+
+  .reorder-btn i {
+    font-size: 0.95rem;
   }
 
   .thumb-meta {
@@ -427,15 +604,24 @@
   }
 
   .composer-footer {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
     padding-top: 0.75rem;
+    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
-    gap: 0.65rem;
+    gap: 0.55rem;
   }
 
   .footer-left,
   .footer-right {
     min-width: 0;
+    align-items: center;
+  }
+
+  .footer-right {
+    margin-left: auto;
   }
 
   .hidden-file-input {
@@ -444,7 +630,7 @@
 
   .count-pill {
     font-family: var(--font-mono);
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     padding: 0.1rem 0.45rem;
     border-radius: 999px;
     background: var(--surface-container-highest);
@@ -455,6 +641,7 @@
     font-family: var(--font-mono);
     font-size: 0.8rem;
     color: var(--on-surface-variant);
+    white-space: nowrap;
   }
 
   .shortcut-hint {
@@ -463,13 +650,87 @@
     color: var(--on-surface-variant);
   }
 
+  .lightbox-dialog {
+    inline-size: min(760px, calc(100vw - 1.5rem));
+    max-block-size: min(90dvh, 840px);
+    padding: 0.9rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+  }
+
+  .lightbox-head {
+    align-items: center;
+    min-width: 0;
+  }
+
+  .format-badge-inline {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.15rem 0.45rem;
+    border-radius: 0.35rem;
+    background: var(--surface-container-highest);
+    color: var(--on-surface);
+    flex-shrink: 0;
+  }
+
+  .lightbox-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+
+  .lightbox-size {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
+    white-space: nowrap;
+  }
+
+  .lightbox-stage {
+    flex: 1;
+    min-height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-container);
+    border-radius: 0.65rem;
+    overflow: hidden;
+    padding: 0.5rem;
+  }
+
+  .lightbox-stage img,
+  .lightbox-stage video {
+    max-inline-size: 100%;
+    max-block-size: min(65dvh, 620px);
+    object-fit: contain;
+    border-radius: 0.4rem;
+  }
+
+  .lightbox-nav {
+    justify-content: space-between;
+  }
+
   @media (max-width: 600px) {
     .shortcut-hint {
       display: none;
     }
 
+    .attach-button {
+      padding-inline: 0.65rem;
+      gap: 0.35rem;
+    }
+
+    .submit-button {
+      padding-inline: 0.95rem;
+    }
+
     .thumb-grid {
-      grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
     }
   }
 </style>

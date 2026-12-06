@@ -162,11 +162,20 @@ export class OnboardingState {
 
     cloned.targets = cloned.targets.map((target) => ({
       ...target,
+      group: target.group ?? "",
       endpoint: target.endpoint ?? "",
       token: target.token ?? "",
       accountHandle: target.accountHandle ?? "",
       xMode:
         target.type === "x" ? settingsService.resolveXMode(target) : undefined,
+      misskeyVisibility:
+        target.type === "misskey"
+          ? settingsService.resolveMisskeyVisibility(target)
+          : undefined,
+      misskeyLocalOnly:
+        target.type === "misskey"
+          ? Boolean(target.misskeyLocalOnly)
+          : undefined,
     }));
 
     this.draft = cloned;

@@ -40,6 +40,9 @@
 <dialog
   class="confirm-dialog"
   class:active={open}
+  inert={!open}
+  aria-hidden={!open}
+  aria-modal="true"
   aria-labelledby="poto-confirm-title"
   aria-describedby="poto-confirm-message"
 >

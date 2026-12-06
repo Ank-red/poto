@@ -4,6 +4,7 @@
 
   interface SettingsModalProps {
     open: boolean;
+    suspendEscape?: boolean;
     settings: AppSettings;
     storagePersisted: boolean;
     xOAuthSession: XOAuthSessionStatus;
@@ -16,6 +17,7 @@
 
   let {
     open,
+    suspendEscape = false,
     settings,
     storagePersisted,
     xOAuthSession,
@@ -33,14 +35,24 @@
     onRefreshXOAuth: () => onRefreshXOAuth(),
   });
 
+  // open が false -> true に変わった瞬間だけドラフトを初期化する（非同期セッション更新による編集消失を防止）
+  let wasOpen = false;
+  $effect(() => {
+    if (open && !wasOpen) {
+      settingsState.openFrom(settings, xOAuthSession);
+    }
+    wasOpen = open;
+  });
+
+  // モーダル開放中の X OAuth セッション更新はドラフトを壊さずセッション情報のみ同期する
   $effect(() => {
     if (open) {
-      settingsState.openFrom(settings, xOAuthSession);
+      settingsState.syncXOAuthSession(xOAuthSession);
     }
   });
 
   function handleWindowKeyDown(event: KeyboardEvent): void {
-    if (open && event.key === "Escape") {
+    if (open && !suspendEscape && event.key === "Escape") {
       event.preventDefault();
       onClose();
     }
@@ -56,33 +68,40 @@
 <dialog
   class="settings-dialog"
   class:active={open}
+  inert={!open}
+  aria-hidden={!open}
+  aria-modal="true"
   aria-labelledby="poto-settings-title"
 >
-  <!-- モーダルヘッダー -->
-  <header class="modal-header">
-    <div class="max header-text">
-      <h5 id="poto-settings-title">設定</h5>
-      <p class="modal-subtitle">
-        APIキー・投稿先設定は端末内の LocalStorage に保存されます（X OAuth
-        のみ暗号化 HttpOnly Cookie）。
-      </p>
+  <!-- 固定モーダルヘッダー -->
+  <div class="modal-header">
+    <div class="row modal-header-top">
+      <h5 id="poto-settings-title" class="max">設定</h5>
+      <button type="button" class="border small" onclick={onOpenOnboarding}>
+        <i>assistant_direction</i>
+        <span>セットアップガイド</span>
+      </button>
+      <button
+        type="button"
+        class="circle transparent small"
+        aria-label="設定を閉じる"
+        onclick={onClose}
+      >
+        <i>close</i>
+      </button>
     </div>
-    <button type="button" class="border small" onclick={onOpenOnboarding}>
-      <i>assistant_direction</i>
-      <span>セットアップガイド</span>
-    </button>
-    <button
-      type="button"
-      class="circle transparent"
-      aria-label="設定を閉じる"
-      onclick={onClose}
-    >
-      <i>close</i>
-    </button>
-  </header>
+    <p class="modal-subtitle">
+      APIキー・投稿先設定は端末内の LocalStorage に保存されます（X OAuth
+      のみ暗号化 HttpOnly Cookie）。
+    </p>
+  </div>
 
-  <!-- 設定入力フォーム -->
-  <form class="modal-form" onsubmit={settingsState.handleSubmit}>
+  <!-- スクロール可能な設定入力フォーム -->
+  <form
+    id="poto-settings-form"
+    class="modal-form"
+    onsubmit={settingsState.handleSubmit}
+  >
     <!-- AI文面フィルタ設定 -->
     <section class="settings-section">
       <div class="row wrap section-heading">
@@ -102,9 +121,10 @@
 
       <div class="field-block">
         <div class="row wrap tiny-space secret-row">
-          <div class="field label border max">
+          <div class="field label border input-grow">
             <input
               id="gemini-api-key"
+              class="active"
               type={settingsState.showGeminiKey ? "text" : "password"}
               autocomplete="off"
               placeholder="AIza..."
@@ -112,27 +132,29 @@
             />
             <label class="active" for="gemini-api-key">Gemini APIキー</label>
           </div>
-          <button
-            type="button"
-            class="border small"
-            onclick={settingsState.toggleGeminiKeyVisibility}
-          >
-            <i>
-              {settingsState.showGeminiKey ? "visibility_off" : "visibility"}
-            </i>
-            <span>{settingsState.showGeminiKey ? "隠す" : "表示"}</span>
-          </button>
-          <button
-            type="button"
-            class="border small"
-            disabled={settingsState.geminiCheck.loading}
-            onclick={() => void settingsState.verifyGeminiApiKey()}
-          >
-            <i>check_circle</i>
-            <span>
-              {settingsState.geminiCheck.loading ? "確認中…" : "接続テスト"}
-            </span>
-          </button>
+          <div class="row tiny-space inline-actions">
+            <button
+              type="button"
+              class="border small"
+              onclick={settingsState.toggleGeminiKeyVisibility}
+            >
+              <i>
+                {settingsState.showGeminiKey ? "visibility_off" : "visibility"}
+              </i>
+              <span>{settingsState.showGeminiKey ? "隠す" : "表示"}</span>
+            </button>
+            <button
+              type="button"
+              class="border small"
+              disabled={settingsState.geminiCheck.loading}
+              onclick={() => void settingsState.verifyGeminiApiKey()}
+            >
+              <i>check_circle</i>
+              <span>
+                {settingsState.geminiCheck.loading ? "確認中…" : "接続テスト"}
+              </span>
+            </button>
+          </div>
         </div>
 
         {#if settingsState.geminiCheck.message}
@@ -158,22 +180,59 @@
         {/if}
       </div>
 
+      <div class="field-block">
+        <span class="mini-label">AI 推論レベル（応答速度と精度のバランス）</span
+        >
+        <nav class="group connected mode-nav" aria-label="AI 推論レベル">
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.aiThinkingLevel === "low"}
+            onclick={() => settingsState.setAiThinkingLevel("low")}
+          >
+            高速（推奨）
+          </button>
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.aiThinkingLevel === "medium"}
+            onclick={() => settingsState.setAiThinkingLevel("medium")}
+          >
+            標準
+          </button>
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.aiThinkingLevel === "high"}
+            onclick={() => settingsState.setAiThinkingLevel("high")}
+          >
+            精密
+          </button>
+        </nav>
+      </div>
+
       <div class="field textarea label border">
         <textarea
           id="custom-prompt"
+          class="active"
           rows={3}
           placeholder="例: 仕事の愚痴や体調のネガティブな独り言は drop 寄りにしてください。技術メモは pass でOK。"
           bind:value={settingsState.draft.customPrompt}></textarea>
-        <label class="active" for="custom-prompt"
-          >カスタム判定方針（任意）</label
-        >
+        <label class="active" for="custom-prompt">
+          カスタム判定方針（任意）
+        </label>
       </div>
     </section>
 
-    <!-- 投稿先ターゲット管理 -->
+    <!-- 投稿先ターゲット管理（並べ替え・グループ化対応） -->
     <section class="settings-section">
       <div class="row wrap section-heading">
-        <h6 class="max">投稿先（PostTarget）</h6>
+        <div class="max">
+          <h6>投稿先アカウント（PostTarget）</h6>
+          <p class="field-hint">
+            上下ボタンで表示・送信順を並べ替えできます。同じグループ名を設定したアカウントは投稿画面のターゲットバーで1つにまとまります。
+          </p>
+        </div>
         <div class="row tiny-space">
           <button
             type="button"
@@ -194,13 +253,19 @@
         </div>
       </div>
 
+      <datalist id="poto-group-suggestions">
+        {#each settingsState.existingGroups as groupName (groupName)}
+          <option value={groupName}></option>
+        {/each}
+      </datalist>
+
       {#if !settingsState.hasTargets}
         <p class="empty-note">
           投稿先がありません。上のボタンから追加してください。
         </p>
       {:else}
         <div class="target-cards">
-          {#each settingsState.draft.targets as target (target.id)}
+          {#each settingsState.draft.targets as target, index (target.id)}
             {@const status = settingsState.metaStatus[target.id]}
             <article class="border round target-card">
               <div class="row wrap tiny-space target-card-head">
@@ -220,33 +285,101 @@
                   <span class="handle-badge">@{target.accountHandle}</span>
                 {/if}
                 <span class="max"></span>
-                <button
-                  type="button"
-                  class="transparent small delete-btn"
-                  onclick={() => settingsState.removeTarget(target.id)}
-                >
-                  <i>delete</i>
-                  <span>削除</span>
-                </button>
+
+                <div class="row tiny-space card-order-actions">
+                  <button
+                    type="button"
+                    class="border small order-btn"
+                    aria-label={`${target.name || target.type} を上へ移動`}
+                    title="上へ移動"
+                    disabled={index === 0}
+                    onclick={() => settingsState.moveTarget(target.id, -1)}
+                  >
+                    <i>arrow_upward</i>
+                  </button>
+                  <button
+                    type="button"
+                    class="border small order-btn"
+                    aria-label={`${target.name || target.type} を下へ移動`}
+                    title="下へ移動"
+                    disabled={index === settingsState.draft.targets.length - 1}
+                    onclick={() => settingsState.moveTarget(target.id, 1)}
+                  >
+                    <i>arrow_downward</i>
+                  </button>
+                  <button
+                    type="button"
+                    class="transparent small delete-btn"
+                    onclick={() => settingsState.removeTarget(target.id)}
+                  >
+                    <i>delete</i>
+                    <span>削除</span>
+                  </button>
+                </div>
               </div>
 
-              <div class="field label border">
-                <input
-                  id={`name-${target.id}`}
-                  type="text"
-                  bind:value={target.name}
-                  placeholder={target.type === "misskey" ? "Misskey.io" : "X"}
-                />
-                <label class="active" for={`name-${target.id}`}>表示名</label>
+              <div class="identity-row">
+                <div class="field label border">
+                  <input
+                    id={`name-${target.id}`}
+                    class="active"
+                    type="text"
+                    bind:value={target.name}
+                    placeholder={target.type === "misskey" ? "Misskey.io" : "X"}
+                  />
+                  <label class="active" for={`name-${target.id}`}>表示名</label>
+                </div>
+
+                <div class="field label border">
+                  <input
+                    id={`group-${target.id}`}
+                    class="active"
+                    type="text"
+                    list="poto-group-suggestions"
+                    bind:value={target.group}
+                    placeholder="例: 活動用 / プライベート（空欄で単体）"
+                  />
+                  <label class="active" for={`group-${target.id}`}>
+                    グループ名（任意）
+                  </label>
+                </div>
               </div>
+
+              {#if settingsState.existingGroups.length > 0}
+                <div class="row wrap tiny-space group-quick-row">
+                  <span class="group-quick-label">既存グループ:</span>
+                  {#each settingsState.existingGroups as groupName (groupName)}
+                    <button
+                      type="button"
+                      class="group-quick-chip"
+                      class:is-selected={target.group?.trim() === groupName}
+                      onclick={() =>
+                        settingsState.setTargetGroup(target.id, groupName)}
+                    >
+                      {groupName}
+                    </button>
+                  {/each}
+                  {#if target.group?.trim()}
+                    <button
+                      type="button"
+                      class="group-quick-chip is-clear"
+                      onclick={() =>
+                        settingsState.setTargetGroup(target.id, "")}
+                    >
+                      グループ解除
+                    </button>
+                  {/if}
+                </div>
+              {/if}
 
               {#if target.type === "misskey"}
-                <!-- Misskey 固有設定（MiAuth + 接続確認 + 手動トークン） -->
+                <!-- Misskey 固有設定（MiAuth + 接続確認 + 手動トークン + 公開範囲） -->
                 <div class="field-block">
                   <div class="row wrap tiny-space endpoint-row">
-                    <div class="field label border max">
+                    <div class="field label border input-grow">
                       <input
                         id={`endpoint-${target.id}`}
+                        class="active"
                         type="url"
                         bind:value={target.endpoint}
                         placeholder="https://misskey.io"
@@ -263,11 +396,9 @@
                         void settingsState.verifyMisskeyTarget(target)}
                     >
                       <i>refresh</i>
-                      <span
-                        >{status?.loading
-                          ? "確認中…"
-                          : "接続確認 / 上限取得"}</span
-                      >
+                      <span>
+                        {status?.loading ? "確認中…" : "接続確認 / 上限取得"}
+                      </span>
                     </button>
                   </div>
 
@@ -298,10 +429,11 @@
                 </div>
 
                 <div class="field-block">
-                  <div class="row tiny-space secret-row">
-                    <div class="field label border max">
+                  <div class="row wrap tiny-space secret-row">
+                    <div class="field label border input-grow">
                       <input
                         id={`token-${target.id}`}
+                        class="active"
                         type={settingsState.visibleTokens[target.id]
                           ? "text"
                           : "password"}
@@ -340,6 +472,65 @@
                     <strong>アカウントの情報を見る</strong>
                     (<code>read:account</code>)。
                   </p>
+                </div>
+
+                <div class="field-block">
+                  <span class="mini-label">ノート公開範囲</span>
+                  <div class="row wrap tiny-space visibility-row">
+                    <nav
+                      class="group connected mode-nav"
+                      aria-label="Misskey公開範囲"
+                    >
+                      <button
+                        type="button"
+                        class="small"
+                        class:active={(target.misskeyVisibility ?? "public") ===
+                          "public"}
+                        onclick={() =>
+                          settingsState.setMisskeyVisibility(
+                            target.id,
+                            "public",
+                          )}
+                      >
+                        パブリック
+                      </button>
+                      <button
+                        type="button"
+                        class="small"
+                        class:active={target.misskeyVisibility === "home"}
+                        onclick={() =>
+                          settingsState.setMisskeyVisibility(target.id, "home")}
+                      >
+                        ホーム
+                      </button>
+                      <button
+                        type="button"
+                        class="small"
+                        class:active={target.misskeyVisibility === "followers"}
+                        onclick={() =>
+                          settingsState.setMisskeyVisibility(
+                            target.id,
+                            "followers",
+                          )}
+                      >
+                        フォロワー
+                      </button>
+                    </nav>
+
+                    <div class="row tiny-space">
+                      <label class="switch">
+                        <input
+                          type="checkbox"
+                          aria-label="連合なし（ローカル限定）で投稿"
+                          bind:checked={target.misskeyLocalOnly}
+                        />
+                        <span></span>
+                      </label>
+                      <span class="switch-caption"
+                        >連合なし（ローカルのみ）</span
+                      >
+                    </div>
+                  </div>
                 </div>
               {:else}
                 <!-- X 固有設定（3モード選択: Web Intent / Workers OAuth / 外部中継URL） -->
@@ -424,6 +615,7 @@
                     <div class="field label border">
                       <input
                         id={`endpoint-${target.id}`}
+                        class="active"
                         type="url"
                         bind:value={target.endpoint}
                         placeholder="https://your-worker.workers.dev/x/post"
@@ -438,10 +630,11 @@
                       <code>{"{ id, url }"}</code> を返す中継プロキシURLを指定します。
                     </p>
 
-                    <div class="row tiny-space secret-row">
-                      <div class="field label border max">
+                    <div class="row wrap tiny-space secret-row">
+                      <div class="field label border input-grow">
                         <input
                           id={`token-${target.id}`}
+                          class="active"
                           type={settingsState.visibleTokens[target.id]
                             ? "text"
                             : "password"}
@@ -479,6 +672,7 @@
                 <div class="field label border">
                   <input
                     id={`max-text-${target.id}`}
+                    class="active"
                     type="number"
                     min={1}
                     bind:value={target.maxTextLength}
@@ -491,6 +685,7 @@
                 <div class="field label border">
                   <input
                     id={`max-files-${target.id}`}
+                    class="active"
                     type="number"
                     min={1}
                     max={20}
@@ -514,33 +709,66 @@
       {/if}
     </section>
 
-    <!-- 永続ストレージ保護ステータス -->
-    <div class="row wrap storage-banner">
-      <span class="max">
-        永続ストレージ保護 (<code>navigator.storage.persist()</code>)
-      </span>
-      <strong class:is-persisted={storagePersisted}>
-        {storagePersisted ? "保護済み (Persisted)" : "未保護（ブラウザ判断）"}
-      </strong>
-    </div>
+    <!-- 外観テーマと永続ストレージ保護ステータス -->
+    <section class="settings-section">
+      <div class="field-block">
+        <span class="mini-label">外観テーマ</span>
+        <nav class="group connected mode-nav" aria-label="外観テーマ選択">
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.themePreference === "auto"}
+            onclick={() => settingsState.setThemePreference("auto")}
+          >
+            システム自動
+          </button>
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.themePreference === "dark"}
+            onclick={() => settingsState.setThemePreference("dark")}
+          >
+            ダーク
+          </button>
+          <button
+            type="button"
+            class="small"
+            class:active={settingsState.draft.themePreference === "light"}
+            onclick={() => settingsState.setThemePreference("light")}
+          >
+            ライト
+          </button>
+        </nav>
+      </div>
 
-    <!-- フッターボタン -->
-    <nav class="right-align tiny-space modal-footer">
-      <button type="button" class="transparent" onclick={onClose}>
-        キャンセル
-      </button>
-      <button type="submit">
-        <i>save</i>
-        <span>設定を保存</span>
-      </button>
-    </nav>
+      <div class="row wrap storage-banner">
+        <span class="max">
+          永続ストレージ保護 (<code>navigator.storage.persist()</code>)
+        </span>
+        <strong class:is-persisted={storagePersisted}>
+          {storagePersisted ? "保護済み (Persisted)" : "未保護（ブラウザ判断）"}
+        </strong>
+      </div>
+    </section>
   </form>
+
+  <!-- モーダル下部に常時固定するフッターボタン -->
+  <div class="row tiny-space modal-footer">
+    <span class="max"></span>
+    <button type="button" class="transparent" onclick={onClose}>
+      キャンセル
+    </button>
+    <button type="submit" form="poto-settings-form">
+      <i>save</i>
+      <span>設定を保存</span>
+    </button>
+  </div>
 </dialog>
 
 <style>
   .settings-dialog {
-    inline-size: min(700px, calc(100vw - 1.5rem));
-    max-block-size: min(88dvh, 860px);
+    inline-size: min(720px, calc(100vw - 1.25rem));
+    max-block-size: min(90dvh, 860px);
     padding: 0;
     display: flex;
     flex-direction: column;
@@ -548,33 +776,39 @@
   }
 
   .modal-header {
+    flex-shrink: 0;
     display: flex;
-    align-items: flex-start;
-    gap: 0.55rem;
-    flex-wrap: wrap;
-    padding: 1.05rem 1.25rem;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.95rem 1.15rem;
+    border-radius: 0;
     border-bottom: 1px solid var(--outline-variant);
     background: var(--surface-container-high);
   }
 
-  .header-text {
+  .modal-header-top {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .modal-header-top h5 {
+    font-size: 1.12rem;
+    font-weight: 700;
     min-width: 0;
   }
 
-  .header-text h5 {
-    font-size: 1.12rem;
-    font-weight: 700;
-  }
-
   .modal-subtitle {
-    margin-top: 0.25rem;
     font-size: 0.78rem;
+    line-height: 1.45;
     color: var(--on-surface-variant);
   }
 
   .modal-form {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    padding: 1.15rem 1.25rem;
+    overflow-x: hidden;
+    padding: 1.1rem 1.15rem;
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
@@ -584,6 +818,12 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .section-heading {
+    align-items: flex-start;
+    gap: 0.5rem;
   }
 
   .section-heading h6 {
@@ -600,6 +840,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
+    min-width: 0;
   }
 
   .mini-label {
@@ -610,13 +851,20 @@
 
   .secret-row,
   .endpoint-row,
-  .auth-row {
+  .auth-row,
+  .visibility-row {
     align-items: center;
+    gap: 0.5rem;
   }
 
-  .secret-row > .field,
-  .endpoint-row > .field {
+  .input-grow {
+    flex: 1 1 240px;
     min-width: 0;
+    inline-size: 100%;
+  }
+
+  .inline-actions {
+    flex-shrink: 0;
   }
 
   .mode-nav {
@@ -636,10 +884,25 @@
     gap: 0.85rem;
     padding: 0.95rem;
     background: var(--surface-container);
+    min-width: 0;
   }
 
   .target-card-head {
     padding-bottom: 0.25rem;
+    align-items: center;
+  }
+
+  .card-order-actions {
+    align-items: center;
+  }
+
+  .order-btn {
+    padding-inline: 0.42rem;
+    min-inline-size: 2rem;
+  }
+
+  .order-btn i {
+    font-size: 1.05rem;
   }
 
   .type-tag {
@@ -665,6 +928,44 @@
     color: var(--error);
   }
 
+  .identity-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .group-quick-row {
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .group-quick-label {
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
+  }
+
+  .group-quick-chip {
+    block-size: 1.65rem;
+    padding: 0 0.6rem;
+    font-size: 0.74rem;
+    border-radius: 999px;
+    background: var(--surface-container-high);
+    color: var(--on-surface-variant);
+    border: 1px solid var(--outline-variant);
+  }
+
+  .group-quick-chip.is-selected {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    border-color: var(--primary);
+  }
+
+  .group-quick-chip.is-clear {
+    background: transparent;
+    color: var(--error);
+    border-color: color-mix(in srgb, var(--error) 40%, transparent);
+  }
+
   .numeric-row {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -675,6 +976,10 @@
     font-size: 0.76rem;
     line-height: 1.5;
     color: var(--on-surface-variant);
+    white-space: normal;
+    min-width: 0;
+    max-inline-size: 100%;
+    word-break: break-word;
   }
 
   .field-hint a {
@@ -709,7 +1014,33 @@
   }
 
   .modal-footer {
-    padding-top: 0.75rem;
+    flex-shrink: 0;
+    padding: 0.75rem 1.15rem;
+    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
+    background: var(--surface-container-high);
+    align-items: center;
+  }
+
+  @media (max-width: 600px) {
+    .modal-header {
+      padding: 0.8rem 0.9rem;
+    }
+
+    .modal-form {
+      padding: 0.9rem;
+    }
+
+    .modal-footer {
+      padding: 0.65rem 0.9rem;
+    }
+
+    .identity-row {
+      grid-template-columns: 1fr;
+    }
+
+    .input-grow {
+      flex-basis: 100%;
+    }
   }
 </style>

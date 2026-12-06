@@ -25,7 +25,11 @@
     activeView={app.activeView}
     privateLogCount={app.privateLogCount}
     enableAiFilter={app.settings.enableAiFilter}
-    onToggleTarget={app.handleToggleTarget}
+    themeIcon={app.themeIcon}
+    themeLabel={app.themeLabel}
+    onToggleChip={app.handleToggleChip}
+    onToggleAiFilter={app.handleToggleAiFilter}
+    onCycleTheme={app.handleCycleTheme}
     onChangeView={app.handleChangeView}
     onOpenSettings={app.openSettings}
   />
@@ -35,12 +39,22 @@
     <!-- 通知バナー -->
     {#if app.noticeBanner}
       <article
-        class="border round row tiny-space notice-banner"
+        class="border round row wrap tiny-space notice-banner"
         class:is-warning={app.noticeBanner.tone === "warning"}
         class:is-success={app.noticeBanner.tone === "success"}
         role="status"
       >
-        <span class="max">{app.noticeBanner.text}</span>
+        <span class="max notice-text">{app.noticeBanner.text}</span>
+        {#if app.noticeBanner.actionLabel && app.noticeBanner.onAction}
+          <button
+            type="button"
+            class="border small notice-action"
+            onclick={app.noticeBanner.onAction}
+          >
+            <i>undo</i>
+            <span>{app.noticeBanner.actionLabel}</span>
+          </button>
+        {/if}
         <button
           type="button"
           class="circle transparent small"
@@ -68,6 +82,7 @@
 <!-- 設定モーダル -->
 <SettingsModal
   open={app.settingsOpen}
+  suspendEscape={app.confirmDialog !== null}
   settings={app.settings}
   storagePersisted={app.storagePersisted}
   xOAuthSession={app.xOAuthSession}
@@ -114,6 +129,14 @@
     padding: 0.55rem 0.75rem 0.55rem 0.95rem;
     font-size: 0.86rem;
     color: var(--on-surface-variant);
+  }
+
+  .notice-text {
+    min-width: 0;
+  }
+
+  .notice-action {
+    flex-shrink: 0;
   }
 
   .notice-banner.is-success {

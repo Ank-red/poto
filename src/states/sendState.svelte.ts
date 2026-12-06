@@ -69,18 +69,21 @@ function isAvifFile(file: File): boolean {
 }
 
 function isVideoFile(file: File): boolean {
-  return file.type.toLowerCase().startsWith("video/");
+  if (file.type.toLowerCase().startsWith("video/")) {
+    return true;
+  }
+  return /\.(mp4|webm|mov|m4v)$/i.test(file.name);
 }
 
 function isAcceptedMedia(file: File): boolean {
-  if (isAvifFile(file)) {
+  if (isAvifFile(file) || isVideoFile(file)) {
     return true;
   }
   const lowerType = file.type.toLowerCase();
-  if (lowerType.startsWith("image/") || lowerType.startsWith("video/")) {
+  if (lowerType.startsWith("image/")) {
     return true;
   }
-  return /\.(avif|webp|png|jpe?g|gif|mp4|webm|mov)$/i.test(file.name);
+  return /\.(avif|webp|png|jpe?g|gif)$/i.test(file.name);
 }
 
 function getFormatLabel(file: File): string {
@@ -131,6 +134,9 @@ export class SendState {
   /** フォーム無効化状態 */
   disabled = $state<boolean>(false);
 
+  /** 拡大プレビューモーダルで表示中の添付アイテムID */
+  previewItemId = $state<string | null>(null);
+
   /** 送信ボタンを有効にできるか */
   readonly canSubmit = $derived(
     !this.disabled && (this.text.trim().length > 0 || this.items.length > 0),
@@ -152,6 +158,22 @@ export class SendState {
 
   /** 現在の添付件数 */
   readonly attachmentCount = $derived(this.items.length);
+
+  /** 拡大プレビュー表示中のアイテム */
+  readonly previewItem = $derived.by<AttachmentItem | null>(() => {
+    if (!this.previewItemId) {
+      return null;
+    }
+    return this.items.find((item) => item.id === this.previewItemId) ?? null;
+  });
+
+  /** 拡大プレビュー表示中のインデックス（0始まり、未表示時は -1） */
+  readonly previewIndex = $derived.by<number>(() => {
+    if (!this.previewItemId) {
+      return -1;
+    }
+    return this.items.findIndex((item) => item.id === this.previewItemId);
+  });
 
   private itemSequence = 0;
   private dragDepth = 0;
@@ -339,9 +361,67 @@ export class SendState {
       URL.revokeObjectURL(target.previewUrl);
     }
 
+    if (this.previewItemId === id) {
+      this.previewItemId = null;
+    }
+
     this.items = this.items.filter((item) => item.id !== id);
     this.limitNotice = "";
     this.emitDraftChange();
+  };
+
+  /**
+   * 指定IDの添付ファイルを前後へ1つ移動し、添付順序を変更する。
+   * @param id 移動対象のアイテムID
+   * @param direction `-1` で前へ、`1` で後ろへ移動
+   */
+  moveAttachment = (id: string, direction: -1 | 1): void => {
+    if (this.disabled) {
+      return;
+    }
+
+    const index = this.items.findIndex((item) => item.id === id);
+    if (index === -1) {
+      return;
+    }
+
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= this.items.length) {
+      return;
+    }
+
+    const reordered = [...this.items];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(nextIndex, 0, moved);
+    this.items = reordered;
+    this.emitDraftChange();
+  };
+
+  /**
+   * 指定IDの添付ファイルを拡大プレビューモーダルで開く。
+   * @param id 表示対象のアイテムID
+   */
+  openPreview = (id: string): void => {
+    this.previewItemId = id;
+  };
+
+  /** 拡大プレビューモーダルを閉じる。 */
+  closePreview = (): void => {
+    this.previewItemId = null;
+  };
+
+  /**
+   * 拡大プレビュー表示中に前後の添付ファイルへ切り替える。
+   * @param delta `-1` で前へ、`1` で次へ移動
+   */
+  stepPreview = (delta: -1 | 1): void => {
+    const currentIndex = this.previewIndex;
+    if (currentIndex === -1 || this.items.length <= 1) {
+      return;
+    }
+    const nextIndex =
+      (currentIndex + delta + this.items.length) % this.items.length;
+    this.previewItemId = this.items[nextIndex].id;
   };
 
   /**
@@ -357,6 +437,7 @@ export class SendState {
     }
 
     this.items = [];
+    this.previewItemId = null;
     this.limitNotice = "";
     this.emitDraftChange();
   };

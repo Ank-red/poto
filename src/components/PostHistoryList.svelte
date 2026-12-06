@@ -4,30 +4,53 @@
 
   interface PostHistoryListProps {
     latestResults: TargetPostResult[] | null;
+    failedRetryCount: number;
+    isDispatching: boolean;
     historyItems: PostHistoryViewModel[];
     totalHistoryCount: number;
     showAllHistory: boolean;
     canToggleHistory: boolean;
+    onRetryFailed: () => void;
     onDismissLatest: () => void;
     onToggleShowAll: () => void;
+    onCopyHistory: (id: string) => void;
+    onReuseHistory: (id: string) => void;
+    onRequestClearHistory: () => void;
   }
 
   let {
     latestResults,
+    failedRetryCount,
+    isDispatching,
     historyItems,
     totalHistoryCount,
     showAllHistory,
     canToggleHistory,
+    onRetryFailed,
     onDismissLatest,
     onToggleShowAll,
+    onCopyHistory,
+    onReuseHistory,
+    onRequestClearHistory,
   }: PostHistoryListProps = $props();
 </script>
 
 <!-- 直近の並列投稿結果バナー -->
 {#if latestResults && latestResults.length > 0}
   <article class="border round latest-banner" aria-live="polite">
-    <div class="row latest-head">
+    <div class="row wrap tiny-space latest-head">
       <strong class="max">最新の送信結果</strong>
+      {#if failedRetryCount > 0}
+        <button
+          type="button"
+          class="small retry-button"
+          disabled={isDispatching}
+          onclick={onRetryFailed}
+        >
+          <i>refresh</i>
+          <span>失敗した投稿先（{failedRetryCount}件）へ再送信</span>
+        </button>
+      {/if}
       <button type="button" class="transparent small" onclick={onDismissLatest}>
         閉じる
       </button>
@@ -78,7 +101,7 @@
 <!-- 最近の投稿履歴リスト -->
 {#if historyItems.length > 0}
   <section class="history-section" aria-label="最近の投稿履歴">
-    <div class="row history-head">
+    <div class="row wrap tiny-space history-head">
       <h6 class="max">最近の投稿履歴 ({totalHistoryCount})</h6>
       {#if canToggleHistory}
         <button
@@ -89,6 +112,14 @@
           {showAllHistory ? "折りたたむ" : `すべて表示 (${totalHistoryCount})`}
         </button>
       {/if}
+      <button
+        type="button"
+        class="transparent small clear-history-btn"
+        onclick={onRequestClearHistory}
+      >
+        <i>delete_sweep</i>
+        <span>履歴クリア</span>
+      </button>
     </div>
 
     <ul class="history-list">
@@ -96,22 +127,70 @@
         <li>
           <article class="border round history-card">
             <div class="row wrap tiny-space history-meta">
-              <time datetime={item.createdAt}>{item.formattedDate}</time>
+              <div class="row tiny-space history-meta-left">
+                <time datetime={item.createdAt}>{item.formattedDate}</time>
+                <span
+                  class="filter-tag"
+                  class:is-pass={item.filterStatus === "pass"}
+                  class:is-revise={item.filterStatus === "revise"}
+                  class:is-drop={item.filterStatus === "drop"}
+                >
+                  {item.filterStatusLabel}
+                </span>
+              </div>
+
               <span class="row wrap tiny-space history-targets">
                 {#each item.results as res (res.targetId)}
-                  <span
-                    class="mini-status"
-                    class:is-ok={res.ok}
-                    class:is-fail={!res.ok}
-                  >
-                    {res.targetName}: {res.ok ? "OK" : "NG"}
-                  </span>
+                  {#if res.postUrl}
+                    <a
+                      class="mini-status is-link"
+                      class:is-ok={res.ok}
+                      class:is-fail={!res.ok}
+                      href={res.postUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={`${res.targetName} の投稿を開く`}
+                    >
+                      <span>{res.targetName}: {res.ok ? "OK" : "NG"}</span>
+                      <i>open_in_new</i>
+                    </a>
+                  {:else}
+                    <span
+                      class="mini-status"
+                      class:is-ok={res.ok}
+                      class:is-fail={!res.ok}
+                    >
+                      {res.targetName}: {res.ok ? "OK" : "NG"}
+                    </span>
+                  {/if}
                 {/each}
               </span>
             </div>
+
             <p class="history-text" class:is-muted={item.isEmptyText}>
               {item.previewText}
             </p>
+
+            {#if !item.isEmptyText}
+              <div class="row tiny-space history-actions">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={() => onCopyHistory(item.id)}
+                >
+                  <i>{item.isCopied ? "check" : "content_copy"}</i>
+                  <span>{item.isCopied ? "コピー済み" : "コピー"}</span>
+                </button>
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={() => onReuseHistory(item.id)}
+                >
+                  <i>edit_note</i>
+                  <span>本文を再利用</span>
+                </button>
+              </div>
+            {/if}
           </article>
         </li>
       {/each}
@@ -128,9 +207,26 @@
     border-radius: 1rem;
   }
 
+  .latest-head {
+    align-items: center;
+  }
+
+  .retry-button {
+    background: var(--poto-amber);
+    color: var(--poto-on-amber);
+  }
+
+  .history-head {
+    align-items: center;
+  }
+
   .history-head h6 {
     font-size: 0.88rem;
     font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+
+  .clear-history-btn {
     color: var(--on-surface-variant);
   }
 
@@ -222,14 +318,44 @@
   .history-card {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 0.45rem;
     padding: 0.75rem 0.9rem;
   }
 
   .history-meta {
     justify-content: space-between;
+    align-items: center;
     font-size: 0.74rem;
     color: var(--on-surface-variant);
+  }
+
+  .history-meta-left {
+    align-items: center;
+  }
+
+  .filter-tag {
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: var(--surface-container-highest);
+    color: var(--on-surface-variant);
+  }
+
+  .filter-tag.is-pass {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  .filter-tag.is-revise {
+    background: color-mix(in srgb, var(--poto-amber) 22%, transparent);
+    color: var(--poto-amber);
+  }
+
+  .filter-tag.is-drop {
+    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
+    color: var(--poto-plum);
   }
 
   .mini-status {
@@ -237,6 +363,15 @@
     font-size: 0.7rem;
     padding: 0.1rem 0.45rem;
     border-radius: 999px;
+    gap: 0.2rem;
+  }
+
+  .mini-status.is-link:hover {
+    text-decoration: underline;
+  }
+
+  .mini-status i {
+    font-size: 0.78rem;
   }
 
   .mini-status.is-ok {
@@ -265,5 +400,13 @@
   .history-text.is-muted {
     font-style: italic;
     opacity: 0.75;
+  }
+
+  .history-actions {
+    justify-content: flex-end;
+    padding-top: 0.2rem;
+    border-radius: 0;
+    border-top: 1px solid
+      color-mix(in srgb, var(--outline-variant) 55%, transparent);
   }
 </style>

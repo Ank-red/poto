@@ -7,7 +7,11 @@
     activeView: ActiveView;
     privateLogCount: number;
     enableAiFilter: boolean;
-    onToggleTarget: (id: string) => void;
+    themeIcon: string;
+    themeLabel: string;
+    onToggleChip: (chip: TargetChipViewModel) => void;
+    onToggleAiFilter: () => void;
+    onCycleTheme: () => void;
     onChangeView: (view: ActiveView) => void;
     onOpenSettings: () => void;
   }
@@ -17,7 +21,11 @@
     activeView,
     privateLogCount,
     enableAiFilter,
-    onToggleTarget,
+    themeIcon,
+    themeLabel,
+    onToggleChip,
+    onToggleAiFilter,
+    onCycleTheme,
     onChangeView,
     onOpenSettings,
   }: TargetBarProps = $props();
@@ -37,19 +45,23 @@
         <span class="brand-sub">Poto Or Tuck Off</span>
       </button>
 
-      <span
-        class="filter-status"
+      <button
+        type="button"
+        class="filter-status-btn"
         class:is-on={enableAiFilter}
+        aria-pressed={enableAiFilter}
         title={enableAiFilter
-          ? "gemini-4-hydrogen 文面フィルタ有効"
-          : "AIフィルタは無効です"}
+          ? "AIフィルタ ON（クリックでOFFに切替）"
+          : "AIフィルタ OFF（クリックでONに切替）"}
+        onclick={onToggleAiFilter}
       >
-        {enableAiFilter ? "AIフィルタ ON" : "AIフィルタ OFF"}
-      </span>
+        <i>{enableAiFilter ? "auto_awesome" : "block"}</i>
+        <span>{enableAiFilter ? "AI ON" : "AI OFF"}</span>
+      </button>
     </div>
 
     <div class="row tiny-space nav-actions">
-      <nav class="group connected" aria-label="画面切り替え">
+      <nav class="group connected view-nav" aria-label="画面切り替え">
         <button
           type="button"
           class="small"
@@ -73,17 +85,27 @@
 
       <button
         type="button"
-        class="border small"
+        class="border small icon-compact-btn"
+        aria-label={`テーマ切替（現在: ${themeLabel}）`}
+        title={`テーマ: ${themeLabel}（クリックで切替）`}
+        onclick={onCycleTheme}
+      >
+        <i>{themeIcon}</i>
+      </button>
+
+      <button
+        type="button"
+        class="border small settings-btn"
         aria-label="設定を開く"
         onclick={onOpenSettings}
       >
         <i>settings</i>
-        <span>設定</span>
+        <span class="settings-label">設定</span>
       </button>
     </div>
   </div>
 
-  <!-- 投稿先ターゲットON/OFFチップ一覧 -->
+  <!-- 投稿先ターゲットON/OFFチップ一覧（グループ集約＋未所属単体表示） -->
   {#if activeView === "compose"}
     <div
       class="row wrap tiny-space targets-row"
@@ -101,16 +123,24 @@
             type="button"
             class="chip"
             class:fill={chip.enabled}
+            class:is-partial={chip.partial}
+            class:is-group={chip.kind === "group"}
             class:is-warning={chip.hasWarning}
-            aria-pressed={chip.enabled}
-            onclick={() => onToggleTarget(chip.id)}
+            aria-pressed={chip.partial ? "mixed" : chip.enabled}
+            title={chip.tooltip}
+            onclick={() => onToggleChip(chip)}
           >
             <span
               class="chip-dot"
               class:is-active={chip.enabled}
+              class:is-partial={chip.partial}
               aria-hidden="true"
             ></span>
-            <span class="chip-type">{chip.typeLabel}</span>
+            {#if chip.kind === "group"}
+              <i class="group-icon" aria-hidden="true">folder</i>
+            {:else if chip.showTypeLabel}
+              <span class="chip-type">{chip.typeLabel}</span>
+            {/if}
             <span class="chip-name">{chip.name}</span>
             <span class="chip-meta">{chip.metaLabel}</span>
           </button>
@@ -124,53 +154,68 @@
   .top-bar {
     display: flex;
     flex-direction: column;
-    gap: 0.7rem;
-    padding: 0 0 0.9rem;
+    gap: 0.6rem;
+    padding: 0 0 0.75rem;
+    min-block-size: auto;
     background: transparent;
+    border-radius: 0;
     border-bottom: 1px solid var(--outline-variant);
   }
 
   .header-row {
     justify-content: space-between;
-    gap: 0.65rem;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .brand-group,
   .nav-actions {
     min-width: 0;
+    align-items: center;
   }
 
   .brand-button {
     padding-inline: 0.25rem;
-    gap: 0.5rem;
+    block-size: auto;
+    gap: 0.45rem;
     color: var(--on-surface);
   }
 
   .brand-mark {
-    font-size: 1.35rem;
+    font-size: 1.3rem;
     font-weight: 700;
     letter-spacing: -0.02em;
   }
 
   .brand-sub {
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     color: var(--on-surface-variant);
   }
 
-  .filter-status {
+  .filter-status-btn {
+    block-size: 1.75rem;
+    padding: 0 0.6rem;
+    gap: 0.25rem;
     font-size: 0.72rem;
     font-weight: 600;
-    padding: 0.2rem 0.55rem;
     border-radius: 999px;
     background: var(--surface-container-high);
     color: var(--on-surface-variant);
     border: 1px solid var(--outline-variant);
   }
 
-  .filter-status.is-on {
+  .filter-status-btn i {
+    font-size: 0.92rem;
+  }
+
+  .filter-status-btn.is-on {
     background: var(--primary-container);
     color: var(--on-primary-container);
     border-color: transparent;
+  }
+
+  .icon-compact-btn {
+    padding-inline: 0.5rem;
   }
 
   .count-badge {
@@ -183,17 +228,28 @@
   }
 
   .targets-row {
-    gap: 0.5rem;
+    gap: 0.45rem;
   }
 
   .targets-row .chip {
-    min-block-size: 2.25rem;
+    min-block-size: 2.15rem;
     border-radius: 999px;
+    gap: 0.35rem;
+    max-inline-size: 100%;
   }
 
   .targets-row .chip.fill {
     background: var(--secondary-container);
     color: var(--on-secondary-container);
+  }
+
+  .targets-row .chip.is-partial {
+    background: color-mix(
+      in srgb,
+      var(--secondary-container) 55%,
+      var(--surface-container)
+    );
+    border: 1px dashed var(--primary);
   }
 
   .targets-row .chip.is-warning {
@@ -203,6 +259,7 @@
   .chip-dot {
     inline-size: 8px;
     block-size: 8px;
+    flex-shrink: 0;
     border-radius: 50%;
     background: var(--outline);
     opacity: 0.55;
@@ -213,8 +270,18 @@
     opacity: 1;
   }
 
+  .chip-dot.is-partial {
+    background: linear-gradient(90deg, var(--primary) 50%, var(--outline) 50%);
+    opacity: 1;
+  }
+
   .chip.is-warning .chip-dot {
     background: var(--poto-amber);
+  }
+
+  .group-icon {
+    font-size: 1rem;
+    color: var(--primary);
   }
 
   .chip-type {
@@ -229,15 +296,47 @@
 
   .chip-name {
     font-weight: 600;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .chip-meta {
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     opacity: 0.85;
   }
 
   .chip.is-warning .chip-meta {
     color: var(--poto-amber);
     opacity: 1;
+  }
+
+  @media (max-width: 600px) {
+    .top-bar {
+      gap: 0.45rem;
+      padding-bottom: 0.65rem;
+    }
+
+    .brand-sub {
+      display: none;
+    }
+
+    .nav-actions {
+      inline-size: 100%;
+      justify-content: space-between;
+    }
+
+    .settings-label {
+      display: none;
+    }
+
+    .settings-btn {
+      padding-inline: 0.55rem;
+    }
+
+    .targets-row .chip {
+      min-block-size: 2rem;
+      padding-inline: 0.65rem;
+    }
   }
 </style>

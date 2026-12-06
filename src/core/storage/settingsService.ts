@@ -1,26 +1,49 @@
 import type {
+  AiThinkingLevel,
   AppSettings,
+  MisskeyVisibility,
   PostTarget,
   SetupIssue,
   TargetType,
+  ThemePreference,
   XAuthMode,
 } from "../types";
 
 const SETTINGS_STORAGE_KEY = "poto:settings:v1";
 
+/** 汎用入力UI (`Send.svelte`) と整合する添付ファイル上限の最大値 */
+export const MAX_TARGET_FILES_LIMIT = 20;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function sanitizePositiveInt(value: unknown, fallback: number): number {
+function sanitizePositiveInt(
+  value: unknown,
+  fallback: number,
+  max?: number,
+): number {
   if (typeof value === "number" && Number.isFinite(value) && value >= 1) {
-    return Math.floor(value);
+    const floored = Math.floor(value);
+    return max !== undefined ? Math.min(floored, max) : floored;
   }
   return fallback;
 }
 
 function isXAuthMode(value: unknown): value is XAuthMode {
   return value === "intent" || value === "oauth" || value === "relay";
+}
+
+function isThemePreference(value: unknown): value is ThemePreference {
+  return value === "auto" || value === "light" || value === "dark";
+}
+
+function isAiThinkingLevel(value: unknown): value is AiThinkingLevel {
+  return value === "low" || value === "medium" || value === "high";
+}
+
+function isMisskeyVisibility(value: unknown): value is MisskeyVisibility {
+  return value === "public" || value === "home" || value === "followers";
 }
 
 /**
@@ -37,6 +60,9 @@ export class SettingsService {
       id: this.generateTargetId("misskey"),
       name: "Misskey.io",
       type: "misskey",
+      group: "",
+      misskeyVisibility: "public",
+      misskeyLocalOnly: false,
       endpoint: "https://misskey.io",
       token: "",
       accountHandle: "",
@@ -56,6 +82,7 @@ export class SettingsService {
       id: this.generateTargetId("x"),
       name: "X",
       type: "x",
+      group: "",
       xMode: "intent",
       endpoint: "",
       token: "",
@@ -75,12 +102,102 @@ export class SettingsService {
       geminiApiKey: "",
       customPrompt: "",
       enableAiFilter: true,
+      aiThinkingLevel: "low",
+      themePreference: "auto",
       setupCompleted: false,
       targets: [
         this.createMisskeyTarget({ id: "misskey-default" }),
         this.createXTarget({ id: "x-default" }),
       ],
     };
+  }
+
+  /**
+   * Misskey ターゲットの公開範囲を安全に解決する（未指定時は `"public"`）。
+   * @param target 対象のターゲット設定
+   */
+  resolveMisskeyVisibility(target: PostTarget): MisskeyVisibility {
+    return isMisskeyVisibility(target.misskeyVisibility)
+      ? target.misskeyVisibility
+      : "public";
+  }
+
+  /**
+   * ターゲットのグループ名を正規化して返す（未設定・空白のみなら空文字）。
+   * @param target 対象のターゲット設定
+   */
+  resolveGroupName(target: PostTarget): string {
+    return target.group?.trim() ?? "";
+  }
+
+  /**
+   * 登録済みターゲットから重複のないグループ名一覧を出現順で抽出する。
+   * @param targets ターゲット配列
+   */
+  collectGroupNames(targets: PostTarget[]): string[] {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const target of targets) {
+      const group = this.resolveGroupName(target);
+      if (group && !seen.has(group)) {
+        seen.add(group);
+        names.push(group);
+      }
+    }
+    return names;
+  }
+
+  /**
+   * 指定IDのターゲットを一覧内で上下へ1つ移動した新しい配列を返す。
+   * @param targets 元のターゲット配列
+   * @param targetId 移動対象のターゲットID
+   * @param direction `-1` で上へ、`1` で下へ移動
+   */
+  moveTargetInList(
+    targets: PostTarget[],
+    targetId: string,
+    direction: -1 | 1,
+  ): PostTarget[] {
+    const index = targets.findIndex((target) => target.id === targetId);
+    if (index === -1) {
+      return targets;
+    }
+    const nextIndex = index + direction;
+    if (nextIndex < 0 || nextIndex >= targets.length) {
+      return targets;
+    }
+
+    const reordered = [...targets];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(nextIndex, 0, moved);
+    return reordered;
+  }
+
+  /**
+   * 指定グループに属する全ターゲットの ON/OFF を一括トグルした新しい配列を返す。
+   * 全員ONなら全員OFF、一部ONまたは全員OFFなら全員ONにする。
+   * @param targets 元のターゲット配列
+   * @param groupName 対象グループ名
+   */
+  toggleGroupTargets(targets: PostTarget[], groupName: string): PostTarget[] {
+    const normalized = groupName.trim();
+    if (!normalized) {
+      return targets;
+    }
+
+    const members = targets.filter(
+      (target) => this.resolveGroupName(target) === normalized,
+    );
+    if (members.length === 0) {
+      return targets;
+    }
+
+    const nextEnabled = !members.every((target) => target.enabled);
+    return targets.map((target) =>
+      this.resolveGroupName(target) === normalized
+        ? { ...target, enabled: nextEnabled }
+        : target,
+    );
   }
 
   /**
@@ -241,6 +358,12 @@ export class SettingsService {
           typeof parsed.enableAiFilter === "boolean"
             ? parsed.enableAiFilter
             : defaults.enableAiFilter,
+        aiThinkingLevel: isAiThinkingLevel(parsed.aiThinkingLevel)
+          ? parsed.aiThinkingLevel
+          : defaults.aiThinkingLevel,
+        themePreference: isThemePreference(parsed.themePreference)
+          ? parsed.themePreference
+          : defaults.themePreference,
         setupCompleted,
         targets,
       };
@@ -258,12 +381,27 @@ export class SettingsService {
       geminiApiKey: settings.geminiApiKey.trim(),
       customPrompt: settings.customPrompt,
       enableAiFilter: settings.enableAiFilter,
+      aiThinkingLevel: isAiThinkingLevel(settings.aiThinkingLevel)
+        ? settings.aiThinkingLevel
+        : "low",
+      themePreference: isThemePreference(settings.themePreference)
+        ? settings.themePreference
+        : "auto",
       setupCompleted: settings.setupCompleted,
       targets: settings.targets.map((target) => ({
         ...target,
         name:
           target.name.trim() || (target.type === "misskey" ? "Misskey" : "X"),
+        group: target.group?.trim() ?? "",
         xMode: target.type === "x" ? this.resolveXMode(target) : undefined,
+        misskeyVisibility:
+          target.type === "misskey"
+            ? this.resolveMisskeyVisibility(target)
+            : undefined,
+        misskeyLocalOnly:
+          target.type === "misskey"
+            ? Boolean(target.misskeyLocalOnly)
+            : undefined,
         endpoint: target.endpoint?.trim() ?? "",
         token: target.token?.trim() ?? "",
         accountHandle: target.accountHandle?.trim() ?? "",
@@ -274,6 +412,7 @@ export class SettingsService {
         maxFiles: sanitizePositiveInt(
           target.maxFiles,
           target.type === "misskey" ? 16 : 20,
+          MAX_TARGET_FILES_LIMIT,
         ),
       })),
     };
@@ -335,7 +474,16 @@ export class SettingsService {
       id,
       name,
       type,
+      group: typeof raw.group === "string" ? raw.group.trim() : "",
       xMode,
+      misskeyVisibility:
+        type === "misskey"
+          ? isMisskeyVisibility(raw.misskeyVisibility)
+            ? raw.misskeyVisibility
+            : "public"
+          : undefined,
+      misskeyLocalOnly:
+        type === "misskey" ? Boolean(raw.misskeyLocalOnly) : undefined,
       endpoint,
       token: typeof raw.token === "string" ? raw.token : "",
       accountHandle:
@@ -344,7 +492,11 @@ export class SettingsService {
         raw.maxTextLength,
         type === "misskey" ? 3000 : 280,
       ),
-      maxFiles: sanitizePositiveInt(raw.maxFiles, type === "misskey" ? 16 : 20),
+      maxFiles: sanitizePositiveInt(
+        raw.maxFiles,
+        type === "misskey" ? 16 : 20,
+        MAX_TARGET_FILES_LIMIT,
+      ),
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
     };
   }

@@ -7,6 +7,15 @@ export type TargetType = "misskey" | "x";
 /** X（旧Twitter）の投稿連携方式 */
 export type XAuthMode = "intent" | "oauth" | "relay";
 
+/** UIカラーテーマ設定 */
+export type ThemePreference = "auto" | "light" | "dark";
+
+/** Gemini 4 Hydrogen の思考レベル設定 */
+export type AiThinkingLevel = "low" | "medium" | "high";
+
+/** Misskey ノートの公開範囲 */
+export type MisskeyVisibility = "public" | "home" | "followers";
+
 /** 投稿先ターゲットの設定情報 */
 export interface PostTarget {
   /** ターゲット識別子 */
@@ -15,8 +24,14 @@ export interface PostTarget {
   name: string;
   /** SNS種別 */
   type: TargetType;
+  /** アカウントをまとめる任意のグループ名（空欄時は単体表示） */
+  group?: string;
   /** Xターゲット時の連携方式（`intent`: 無料Web Intent / `oauth`: Workers OAuth / `relay`: 外部中継URL） */
   xMode?: XAuthMode;
+  /** Misskeyターゲット時のノート公開範囲（既定: `public`） */
+  misskeyVisibility?: MisskeyVisibility;
+  /** Misskeyターゲット時に連合なし（ローカル限定）で投稿するか */
+  misskeyLocalOnly?: boolean;
   /** MisskeyインスタンスURL または X外部中継プロキシURL */
   endpoint?: string;
   /** Misskey APIトークン または X外部中継用Bearerトークン */
@@ -147,6 +162,10 @@ export interface FilterRequest {
   fileCount: number;
   /** ユーザー任意の追加判定方針 */
   customPrompt?: string;
+  /** Gemini 4 Hydrogen の推論レベル（既定: `low`） */
+  thinkingLevel?: AiThinkingLevel;
+  /** リクエスト中断用の AbortSignal */
+  signal?: AbortSignal;
 }
 
 /** IndexedDB の `drafts` ストアに格納する添付ファイル表現 */
@@ -205,6 +224,16 @@ export interface PostHistoryRecord {
   createdAt: string;
 }
 
+/** 非公開ログの JSONL インポート処理結果 */
+export interface ImportPrivateLogsResult {
+  /** 新規に取り込んだ件数 */
+  importedCount: number;
+  /** 既存IDと重複していたためスキップした件数 */
+  skippedCount: number;
+  /** 形式不正のため無視した行数 */
+  invalidLines: number;
+}
+
 /** LocalStorage へ永続化するアプリ設定一式 */
 export interface AppSettings {
   /** Gemini APIキー */
@@ -213,6 +242,10 @@ export interface AppSettings {
   customPrompt: string;
   /** 送信前AIフィルタを有効にするかどうか */
   enableAiFilter: boolean;
+  /** AIフィルタの推論レベル設定（既定: `low`） */
+  aiThinkingLevel: AiThinkingLevel;
+  /** UIカラーテーマ設定（システム自動 / ライト / ダーク） */
+  themePreference: ThemePreference;
   /** 初回セットアップ（オンボーディング）を完了またはスキップ済みか */
   setupCompleted: boolean;
   /** 投稿先ターゲット一覧 */

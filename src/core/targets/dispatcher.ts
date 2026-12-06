@@ -84,12 +84,25 @@ export class PostDispatcherService {
     payload: PostPayload,
   ): Promise<TargetPostResult[]> {
     const enabledTargets = this.getEnabledTargets(targets);
-    if (enabledTargets.length === 0) {
+    return this.dispatchSelected(enabledTargets, payload);
+  }
+
+  /**
+   * 指定されたターゲット配列（失敗ターゲットの再送信等）へ並列投稿する。
+   * @param selectedTargets 送信対象のターゲット一覧
+   * @param payload 投稿本文および添付ファイル一覧
+   * @returns 指定ターゲット分の成否・URL・エラー詳細配列
+   */
+  async dispatchSelected(
+    selectedTargets: PostTarget[],
+    payload: PostPayload,
+  ): Promise<TargetPostResult[]> {
+    if (selectedTargets.length === 0) {
       return [];
     }
 
     const settled = await Promise.allSettled(
-      enabledTargets.map(async (target) => {
+      selectedTargets.map(async (target) => {
         const adapter = this.adapters[target.type];
         const filesForTarget = payload.files.slice(0, target.maxFiles);
         const result = await adapter.post(target, {
@@ -109,7 +122,7 @@ export class PostDispatcherService {
     );
 
     return settled.map((entry, index): TargetPostResult => {
-      const target = enabledTargets[index];
+      const target = selectedTargets[index];
 
       if (entry.status === "fulfilled") {
         return entry.value;

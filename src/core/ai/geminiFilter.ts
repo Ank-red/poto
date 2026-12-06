@@ -1,5 +1,10 @@
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import type { FilterDecision, FilterRequest, FilterStatus } from "../types";
+import { GoogleGenAI, ThinkingLevel, Type, type Schema } from "@google/genai";
+import type {
+  AiThinkingLevel,
+  FilterDecision,
+  FilterRequest,
+  FilterStatus,
+} from "../types";
 
 /** フィルタリングに使用する固定AIモデル名 */
 export const GEMINI_FILTER_MODEL = "gemini-4-hydrogen";
@@ -48,6 +53,27 @@ function isFilterStatus(value: unknown): value is FilterStatus {
   return value === "pass" || value === "revise" || value === "drop";
 }
 
+function resolveSdkThinkingLevel(level?: AiThinkingLevel): ThinkingLevel {
+  if (level === "high") {
+    return ThinkingLevel.HIGH;
+  }
+  if (level === "medium") {
+    return ThinkingLevel.MEDIUM;
+  }
+  return ThinkingLevel.LOW;
+}
+
+/** AbortController によるユーザー中断エラーかどうかを判定する */
+export function isFilterAbortError(error: unknown): boolean {
+  if (error instanceof DOMException && error.name === "AbortError") {
+    return true;
+  }
+  if (error instanceof Error && error.name === "AbortError") {
+    return true;
+  }
+  return false;
+}
+
 /**
  * `@google/genai` SDK (`gemini-4-hydrogen`) の構造化出力を用いて、
  * SNS投稿前の文面を `pass` / `revise` / `drop` の3段階で判定するサービスクラス。
@@ -80,6 +106,7 @@ export class GeminiFilterService {
 
     const ai = new GoogleGenAI({ apiKey });
 
+    // Gemini 4 Hydrogen は既定で high 思考になるため、投稿前フィルタでは低遅延な low を既定にする
     const response = await ai.models.generateContent({
       model: GEMINI_FILTER_MODEL,
       contents: userContent,
@@ -87,7 +114,10 @@ export class GeminiFilterService {
         systemInstruction,
         responseMimeType: "application/json",
         responseSchema: filterResponseSchema,
-        temperature: 0.2,
+        thinkingConfig: {
+          thinkingLevel: resolveSdkThinkingLevel(request.thinkingLevel),
+        },
+        abortSignal: request.signal,
       },
     });
 
@@ -121,7 +151,12 @@ export class GeminiFilterService {
     };
   }
 
-  private parseDecision(rawJson: string, originalText: string): FilterDecision {
+  /**
+   * モデルの構造化 JSON 文字列を検証・正規化して `FilterDecision` を返す。
+   * @param rawJson モデル出力のJSON文字列
+   * @param originalText `revise` 時に修正案が空だった場合のフォールバック原文
+   */
+  parseDecision(rawJson: string, originalText: string): FilterDecision {
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawJson);

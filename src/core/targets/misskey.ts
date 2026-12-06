@@ -2,6 +2,7 @@ import type {
   MisskeyMeta,
   MisskeyMiAuthResult,
   MisskeyVerifyResult,
+  MisskeyVisibility,
   PostPayload,
   PostTarget,
   TargetAdapter,
@@ -305,18 +306,25 @@ export class MisskeyTargetService implements TargetAdapter {
    * @param token Misskey APIトークン
    * @param text ノート本文
    * @param fileIds アップロード済みドライブファイルID配列
+   * @param options 公開範囲（`visibility`）と連合なし（`localOnly`）設定
    */
   async createNote(
     origin: string,
     token: string,
     text: string,
     fileIds: string[],
+    options?: {
+      visibility?: MisskeyVisibility;
+      localOnly?: boolean;
+    },
   ): Promise<{ id: string; url: string }> {
     // Misskeyは本文が空の場合に text を省略しないと画像のみ投稿でバリデーションエラーになる
     const requestBody: {
       i: string;
       text?: string;
       fileIds?: string[];
+      visibility?: MisskeyVisibility;
+      localOnly?: boolean;
     } = { i: token };
 
     if (text.trim().length > 0) {
@@ -325,6 +333,18 @@ export class MisskeyTargetService implements TargetAdapter {
 
     if (fileIds.length > 0) {
       requestBody.fileIds = fileIds;
+    }
+
+    if (
+      options?.visibility === "public" ||
+      options?.visibility === "home" ||
+      options?.visibility === "followers"
+    ) {
+      requestBody.visibility = options.visibility;
+    }
+
+    if (options?.localOnly) {
+      requestBody.localOnly = true;
     }
 
     const response = await fetch(`${origin}/api/notes/create`, {
@@ -413,6 +433,10 @@ export class MisskeyTargetService implements TargetAdapter {
         token,
         payload.text,
         fileIds,
+        {
+          visibility: target.misskeyVisibility ?? "public",
+          localOnly: Boolean(target.misskeyLocalOnly),
+        },
       );
 
       return {
