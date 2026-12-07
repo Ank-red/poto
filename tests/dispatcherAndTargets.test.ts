@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { PostDispatcherService } from "../src/core/targets/dispatcher";
 import { MisskeyTargetService } from "../src/core/targets/misskey";
-import { XTargetService } from "../src/core/targets/x";
+import {
+  countXWeightedLength,
+  X_URL_WEIGHTED_LENGTH,
+  XTargetService,
+} from "../src/core/targets/x";
 import type { PostTarget, TargetAdapter } from "../src/core/types";
 
 const originalFetch = globalThis.fetch;
@@ -177,25 +181,44 @@ describe("MisskeyTargetService", () => {
 });
 
 describe("XTargetService", () => {
-  test("文字数上限超過時は送信せずにエラーを返す", async () => {
+  test("countXWeightedLength が半角1・CJK/絵文字2・URL 23文字換算で正しく計算する", () => {
+    expect(countXWeightedLength("")).toBe(0);
+    expect(countXWeightedLength("hello")).toBe(5);
+    expect(countXWeightedLength("こんにちは")).toBe(10);
+    expect(countXWeightedLength("あ".repeat(140))).toBe(280);
+    expect(countXWeightedLength("あ".repeat(141))).toBe(282);
+    expect(countXWeightedLength("🚀")).toBe(2);
+    expect(
+      countXWeightedLength(
+        "見てね https://example.com/very/long/path/with?query=12345678901234567890",
+      ),
+    ).toBe(6 + 1 + X_URL_WEIGHTED_LENGTH);
+    // URL 直後の日本語句点は URL に含めず 2 ウェイトとして加算される
+    expect(countXWeightedLength("https://a.co。")).toBe(
+      X_URL_WEIGHTED_LENGTH + 2,
+    );
+  });
+
+  test("文字数上限超過時は送信せずにエラーを返す（日本語141文字超過を含む）", async () => {
     const service = new XTargetService();
     const target: PostTarget = {
       id: "x-test",
       name: "X",
       type: "x",
       xMode: "intent",
-      maxTextLength: 10,
-      maxFiles: 20,
+      maxTextLength: 280,
+      maxFiles: 4,
       enabled: true,
     };
 
-    const result = await service.post(target, {
-      text: "12345678901",
+    const overJapanese = await service.post(target, {
+      text: "あ".repeat(141),
       files: [],
     });
 
-    expect(result.ok).toBe(false);
-    expect(result.error).toContain("文字数上限（10文字）");
+    expect(overJapanese.ok).toBe(false);
+    expect(overJapanese.error).toContain("文字数上限（280文字");
+    expect(overJapanese.error).toContain("X換算 282文字");
   });
 
   test("外部中継モードで Bearer トークンと原本ファイルを送信する", async () => {

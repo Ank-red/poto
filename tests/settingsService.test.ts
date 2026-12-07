@@ -19,7 +19,7 @@ describe("SettingsService", () => {
     expect(defaults.targets[0].maxFiles).toBe(16);
     expect(defaults.targets[0].misskeyVisibility).toBe("public");
     expect(defaults.targets[1].type).toBe("x");
-    expect(defaults.targets[1].maxFiles).toBe(20);
+    expect(defaults.targets[1].maxFiles).toBe(4);
     expect(defaults.targets[1].xMode).toBe("intent");
   });
 

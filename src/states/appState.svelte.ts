@@ -6,7 +6,7 @@ import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
 import { misskeyTargetService } from "../core/targets/misskey";
-import { xTargetService } from "../core/targets/x";
+import { countXWeightedLength, xTargetService } from "../core/targets/x";
 import { themeService } from "../core/theme/themeService";
 import type {
   ActiveView,
@@ -180,6 +180,10 @@ interface RetryDispatchContext {
 
 /** 非公開ログの種別フィルタ区分 */
 export type PrivateLogFilterMode = "all" | "drop" | "manual";
+
+function countTargetTextLength(target: PostTarget, text: string): number {
+  return target.type === "x" ? countXWeightedLength(text) : text.length;
+}
 
 function formatFilterStatusLabel(status: StoredFilterStatus): string {
   if (status === "pass") return "PASS";
@@ -383,17 +387,20 @@ export class AppState {
 
   /** 有効ターゲット別の文字数・枚数ステータス一覧（ComposeView表示用） */
   readonly targetMeters = $derived.by<TargetMeterViewModel[]>(() =>
-    this.enabledTargets.map((target) => ({
-      id: target.id,
-      name: target.name,
-      groupName: settingsService.resolveGroupName(target),
-      textLength: this.currentDraftText.length,
-      maxTextLength: target.maxTextLength,
-      textOver: this.currentDraftText.length > target.maxTextLength,
-      fileCount: this.currentDraftFiles.length,
-      maxFiles: target.maxFiles,
-      fileOver: this.currentDraftFiles.length > target.maxFiles,
-    })),
+    this.enabledTargets.map((target) => {
+      const textLength = countTargetTextLength(target, this.currentDraftText);
+      return {
+        id: target.id,
+        name: target.name,
+        groupName: settingsService.resolveGroupName(target),
+        textLength,
+        maxTextLength: target.maxTextLength,
+        textOver: textLength > target.maxTextLength,
+        fileCount: this.currentDraftFiles.length,
+        maxFiles: target.maxFiles,
+        fileOver: this.currentDraftFiles.length > target.maxFiles,
+      };
+    }),
   );
 
   /**
@@ -426,7 +433,9 @@ export class AppState {
           (item) => this.currentDraftFiles.length > item.maxFiles,
         );
         const textOver = enabledMembers.some(
-          (item) => this.currentDraftText.length > item.maxTextLength,
+          (item) =>
+            countTargetTextLength(item, this.currentDraftText) >
+            item.maxTextLength,
         );
         const incomplete = enabledMembers.some(
           (item) =>
@@ -466,7 +475,9 @@ export class AppState {
       const fileOver =
         target.enabled && this.currentDraftFiles.length > target.maxFiles;
       const textOver =
-        target.enabled && this.currentDraftText.length > target.maxTextLength;
+        target.enabled &&
+        countTargetTextLength(target, this.currentDraftText) >
+          target.maxTextLength;
       const incomplete =
         target.enabled &&
         !settingsService.isTargetReady(target, this.xOAuthSession.connected);
@@ -514,7 +525,9 @@ export class AppState {
       this.pendingSubmission?.files.length ?? this.currentDraftFiles.length;
     const revisedLength = this.editableRevisedText.length;
     const revisedOverTargets = this.enabledTargets.filter(
-      (target) => revisedLength > target.maxTextLength,
+      (target) =>
+        countTargetTextLength(target, this.editableRevisedText) >
+        target.maxTextLength,
     );
     const revisedOverLimitLabel =
       revisedOverTargets.length > 0

@@ -7,6 +7,79 @@ import type {
   XOAuthSessionStatus,
 } from "../types";
 
+/** X（t.co）における URL 1件あたりの固定換算文字数 */
+export const X_URL_WEIGHTED_LENGTH = 23;
+
+/** X ターゲットの既定添付ファイル上限 */
+export const X_DEFAULT_MAX_FILES = 4;
+
+const X_URL_PATTERN = /https?:\/\/[^\s\u3000<>"{}|\\^`[\]]+/gi;
+const TRAILING_PUNCTUATION_PATTERN = /[.,!?;:)'"\]}、。！？）」』】]+$/;
+
+function isSingleWeightCodePoint(code: number): boolean {
+  return (
+    (code >= 0x0000 && code <= 0x10ff) ||
+    (code >= 0x2000 && code <= 0x200d) ||
+    (code >= 0x2010 && code <= 0x201f) ||
+    (code >= 0x2032 && code <= 0x2037)
+  );
+}
+
+function countNonUrlSegmentWeight(segment: string): number {
+  let weight = 0;
+  for (const char of segment) {
+    const code = char.codePointAt(0) ?? 0;
+    weight += isSingleWeightCodePoint(code) ? 1 : 2;
+  }
+  return weight;
+}
+
+/**
+ * X（旧Twitter）の加重文字数仕様（CJK・全角・絵文字は 2 ウェイト、URL は長さに関わらず 23 文字換算）で
+ * 投稿本文の換算文字数を計算する。
+ * @param text 計測対象の投稿本文
+ */
+export function countXWeightedLength(text: string): number {
+  if (text.length === 0) {
+    return 0;
+  }
+
+  let total = 0;
+  let lastIndex = 0;
+  X_URL_PATTERN.lastIndex = 0;
+
+  let match: RegExpExecArray | null = X_URL_PATTERN.exec(text);
+  while (match !== null) {
+    const rawUrl = match[0];
+    const start = match.index;
+    const trimmedUrl = rawUrl.replace(TRAILING_PUNCTUATION_PATTERN, "");
+    const trailing = rawUrl.slice(trimmedUrl.length);
+
+    if (start > lastIndex) {
+      total += countNonUrlSegmentWeight(text.slice(lastIndex, start));
+    }
+
+    // プロトコルのみ（例: "https://"）などホスト部が無い文字列は通常テキストとして数える
+    if (/^https?:\/\/[^/.\s]+\.[^/\s]+/i.test(trimmedUrl)) {
+      total += X_URL_WEIGHTED_LENGTH;
+      if (trailing.length > 0) {
+        total += countNonUrlSegmentWeight(trailing);
+      }
+    } else {
+      total += countNonUrlSegmentWeight(rawUrl);
+    }
+
+    lastIndex = start + rawUrl.length;
+    match = X_URL_PATTERN.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    total += countNonUrlSegmentWeight(text.slice(lastIndex));
+  }
+
+  return total;
+}
+
 /**
  * X 中継プロキシ（Cloudflare Workers `/api/x/post` または任意の外部中継URL）の
  * JSON レスポンス形式。
@@ -172,12 +245,13 @@ export class XTargetService implements TargetAdapter {
       targetType: target.type,
     };
 
-    if (payload.text.length > target.maxTextLength) {
+    const weightedLength = countXWeightedLength(payload.text);
+    if (weightedLength > target.maxTextLength) {
       return {
         ...baseResult,
         ok: false,
         uploadedFileCount: 0,
-        error: `文字数上限（${target.maxTextLength}文字）を超えています（現在 ${payload.text.length}文字）。`,
+        error: `文字数上限（${target.maxTextLength}文字・日本語は約${Math.floor(target.maxTextLength / 2)}文字）を超えています（現在 X換算 ${weightedLength}文字）。`,
       };
     }
 

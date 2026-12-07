@@ -74,7 +74,7 @@ export class SettingsService {
   }
 
   /**
-   * X 用の初期ターゲット設定を生成する（デフォルトは無料・設定不要の Web Intent、最大20枚・280文字）。
+   * X 用の初期ターゲット設定を生成する（デフォルトは無料・設定不要の Web Intent、最大4枚・280文字）。
    * @param overrides 上書きする初期プロパティ
    */
   createXTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -88,7 +88,7 @@ export class SettingsService {
       token: "",
       accountHandle: "",
       maxTextLength: 280,
-      maxFiles: 20,
+      maxFiles: 4,
       enabled: false,
       ...overrides,
     };
@@ -411,7 +411,7 @@ export class SettingsService {
         ),
         maxFiles: sanitizePositiveInt(
           target.maxFiles,
-          target.type === "misskey" ? 16 : 20,
+          target.type === "misskey" ? 16 : 4,
           MAX_TARGET_FILES_LIMIT,
         ),
       })),
@@ -494,7 +494,7 @@ export class SettingsService {
       ),
       maxFiles: sanitizePositiveInt(
         raw.maxFiles,
-        type === "misskey" ? 16 : 20,
+        type === "misskey" ? 16 : 4,
         MAX_TARGET_FILES_LIMIT,
       ),
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,

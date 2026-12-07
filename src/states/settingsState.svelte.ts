@@ -187,7 +187,7 @@ export class SettingsState {
     ];
   };
 
-  /** 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大20枚・Web Intent）。 */
+  /** 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大4枚・Web Intent）。 */
   addXTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
