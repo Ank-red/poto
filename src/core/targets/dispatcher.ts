@@ -1,3 +1,8 @@
+import {
+  imageConverterService,
+  type ImageConverterService,
+} from "../media/imageConverter";
+import type { ImageConvertSettings, PreparedMediaItem } from "../media/types";
 import type {
   FileLimitConfirmContent,
   PostPayload,
@@ -16,13 +21,18 @@ import { xTargetService } from "./x";
  */
 export class PostDispatcherService {
   private readonly adapters: Record<TargetType, TargetAdapter>;
+  private readonly converter: ImageConverterService;
 
-  constructor(adapters?: Partial<Record<TargetType, TargetAdapter>>) {
+  constructor(
+    adapters?: Partial<Record<TargetType, TargetAdapter>>,
+    converter?: ImageConverterService,
+  ) {
     this.adapters = {
       misskey: adapters?.misskey ?? misskeyTargetService,
       mastodon: adapters?.mastodon ?? mastodonTargetService,
       x: adapters?.x ?? xTargetService,
     };
+    this.converter = converter ?? imageConverterService;
   }
 
   /**
@@ -146,6 +156,102 @@ export class PostDispatcherService {
             : "投稿処理中に予期しないエラーが発生しました。",
       };
     });
+  }
+
+  /**
+   * 事前エンコード済みメディア（`PreparedMediaItem[]`）を複数 SNS ターゲット間で再利用し、
+   * 送信直前にターゲット別の出力ファイル名 `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて並列投稿する。
+   * @param selectedTargets 送信対象のターゲット一覧
+   * @param text 投稿本文
+   * @param preparedItems 1回だけ WASM エンコード済みのメディア配列
+   * @param convertSettings 画像変換設定
+   * @param timestamp ファイル名に付与する基準日時
+   */
+  async dispatchSelectedPrepared(
+    selectedTargets: PostTarget[],
+    text: string,
+    preparedItems: readonly PreparedMediaItem[],
+    convertSettings: ImageConvertSettings,
+    timestamp: Date = new Date(),
+  ): Promise<TargetPostResult[]> {
+    if (selectedTargets.length === 0) {
+      return [];
+    }
+
+    const fallbackCache = new Map<
+      PreparedMediaItem,
+      { blob: Blob; mimeType: string; extension: string }
+    >();
+
+    const settled = await Promise.allSettled(
+      selectedTargets.map(async (target) => {
+        const adapter = this.adapters[target.type];
+        const filesForTarget = await this.converter.materializeFilesForTarget(
+          preparedItems,
+          target,
+          convertSettings,
+          timestamp,
+          fallbackCache,
+        );
+        const result = await adapter.post(target, {
+          text,
+          files: filesForTarget,
+        });
+
+        if (preparedItems.length > target.maxFiles) {
+          return {
+            ...result,
+            truncatedFromCount: preparedItems.length,
+          };
+        }
+
+        return result;
+      }),
+    );
+
+    return settled.map((entry, index): TargetPostResult => {
+      const target = selectedTargets[index];
+
+      if (entry.status === "fulfilled") {
+        return entry.value;
+      }
+
+      return {
+        targetId: target.id,
+        targetName: target.name,
+        targetType: target.type,
+        ok: false,
+        uploadedFileCount: 0,
+        truncatedFromCount:
+          preparedItems.length > target.maxFiles
+            ? preparedItems.length
+            : undefined,
+        error:
+          entry.reason instanceof Error
+            ? entry.reason.message
+            : "投稿処理中に予期しないエラーが発生しました。",
+      };
+    });
+  }
+
+  /**
+   * 有効な全ターゲットへ事前エンコード済みメディアを共有して並列投稿する。
+   */
+  async dispatchPrepared(
+    targets: PostTarget[],
+    text: string,
+    preparedItems: readonly PreparedMediaItem[],
+    convertSettings: ImageConvertSettings,
+    timestamp: Date = new Date(),
+  ): Promise<TargetPostResult[]> {
+    const enabledTargets = this.getEnabledTargets(targets);
+    return this.dispatchSelectedPrepared(
+      enabledTargets,
+      text,
+      preparedItems,
+      convertSettings,
+      timestamp,
+    );
   }
 }
 

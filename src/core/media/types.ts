@@ -1,0 +1,80 @@
+import type { ImageConvertFormat, ImageConvertSettings } from "../types";
+
+export type { ImageConvertFormat, ImageConvertSettings };
+
+/** 画像変換のスキップ（無変換保護）理由 */
+export type ImageConvertSkipReason =
+  | "none-mode"
+  | "video"
+  | "animated-gif"
+  | "already-avif"
+  | "non-image";
+
+/** 画像形式ごとの UI 表示ラベル・説明文言・傾向メタデータ */
+export interface ImageFormatOptionMeta {
+  /** 形式識別子 */
+  format: ImageConvertFormat;
+  /** 表示タイトル */
+  label: string;
+  /** ユーザー向けの分かりやすい説明文言 */
+  description: string;
+  /** サイズ・画質・互換性・変換時間の傾向サマリー */
+  traits: string;
+}
+
+/** ウィザード・設定画面で共有する画像変換形式の説明定義 */
+export const IMAGE_FORMAT_OPTIONS: readonly ImageFormatOptionMeta[] = [
+  {
+    format: "none",
+    label: "無変換（原本のまま）",
+    description:
+      "元の画像をそのまま送信します。最速で画質劣化がありません（既に軽量な画像やAVIF原本向け）。",
+    traits: "変換時間: 0秒 / 画質: 劣化なし / 互換性: 元ファイルに依存",
+  },
+  {
+    format: "webp",
+    label: "WebP",
+    description:
+      "高画質と軽さのバランスが良く、ほとんどの SNS でそのまま表示できます。ロスレスを選ぶと画質劣化ゼロで圧縮できます。",
+    traits: "サイズ: 小 / 変換時間: 高速 / 互換性: 非常に高い（ほぼ全SNS対応）",
+  },
+  {
+    format: "avif",
+    label: "AVIF",
+    description:
+      "圧倒的にファイルサイズを小さくできる次世代形式です。変換に少し時間がかかります（非対応の SNS 宛ては自動で互換形式に変換されます）。",
+    traits:
+      "サイズ: 最小 / 変換時間: やや長め / 互換性: Misskey等対応・X宛ては自動フォールバック",
+  },
+];
+
+/** 変換進捗コールバックへ渡す進捗情報 */
+export interface ImageConvertProgress {
+  /** 現在処理中のファイル番号（1始まり） */
+  currentIndex: number;
+  /** 処理対象の総ファイル件数 */
+  totalCount: number;
+  /** 現在処理中の元ファイル名 */
+  fileName: string;
+  /** 全体の進捗率（0〜100） */
+  percent: number;
+}
+
+/**
+ * 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。
+ * 送信直前にターゲット別のファイル名 `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて `File` 化する。
+ */
+export interface PreparedMediaItem {
+  /** 元の File オブジェクト（再送信・フォールバック・メタ情報維持用） */
+  originalFile: File;
+  /** 共有するエンコード済みバイナリ（無変換時は原本 File） */
+  blob: Blob;
+  /** エンコード後の MIME タイプ */
+  mimeType: string;
+  /** エンコード後の拡張子（ドットなし小文字、例: `"webp"`, `"avif"`, `"mp4"`） */
+  extension: string;
+  /** WASM 変換が実際に適用されたか */
+  converted: boolean;
+  /** 無変換保護等でスキップされた理由 */
+  skippedReason?: ImageConvertSkipReason;
+}
