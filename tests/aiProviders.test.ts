@@ -132,10 +132,9 @@ describe("ブラウザ組み込み AI の機能検出とプロバイダ動作", 
       }
       return null;
     };
-    const futureDetected = detectBrowserLanguageModel(
-      { FutureFirefoxAi: {} },
-      [customDetector],
-    );
+    const futureDetected = detectBrowserLanguageModel({ FutureFirefoxAi: {} }, [
+      customDetector,
+    ]);
     expect(futureDetected?.engineName).toBe("Firefox Prompt API");
   });
 

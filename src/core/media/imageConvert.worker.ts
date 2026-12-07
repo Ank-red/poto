@@ -58,7 +58,9 @@ async function decodeToImageData(
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      throw new Error("画像デコード用の 2D コンテキストを取得できませんでした。");
+      throw new Error(
+        "画像デコード用の 2D コンテキストを取得できませんでした。",
+      );
     }
     ctx.drawImage(bitmap, 0, 0);
     return ctx.getImageData(0, 0, bitmap.width, bitmap.height);

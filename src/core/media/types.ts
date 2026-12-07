@@ -4,11 +4,7 @@ export type { ImageConvertFormat, ImageConvertSettings };
 
 /** 画像変換のスキップ（無変換保護）理由 */
 export type ImageConvertSkipReason =
-  | "none-mode"
-  | "video"
-  | "animated-gif"
-  | "already-avif"
-  | "non-image";
+  "none-mode" | "video" | "animated-gif" | "already-avif" | "non-image";
 
 /** 画像形式ごとの UI 表示ラベル・説明文言・傾向メタデータ */
 export interface ImageFormatOptionMeta {

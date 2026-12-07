@@ -46,7 +46,10 @@ export interface BrowserLanguageModelHandle {
   availability(options?: Record<string, unknown>): Promise<string>;
   /** 推論セッションを作成する（初回はモデルダウンロードを伴う場合あり） */
   create(options?: {
-    initialPrompts?: Array<{ role: "system" | "user" | "assistant"; content: string }>;
+    initialPrompts?: Array<{
+      role: "system" | "user" | "assistant";
+      content: string;
+    }>;
     temperature?: number;
     topK?: number;
     expectedInputs?: Array<{ type: string; languages?: string[] }>;
@@ -65,9 +68,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function isLanguageModelNamespace(
-  candidate: unknown,
-): candidate is {
+function isLanguageModelNamespace(candidate: unknown): candidate is {
   availability?: (options?: Record<string, unknown>) => Promise<string>;
   capabilities?: () => Promise<{ available?: string }>;
   create: BrowserLanguageModelHandle["create"];
@@ -203,7 +204,8 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
           status: "available",
           ready: true,
           modelLabel: handle.engineName,
-          reason: "ブラウザ内蔵モデルが準備済みです。APIキー不要で即利用できます。",
+          reason:
+            "ブラウザ内蔵モデルが準備済みです。APIキー不要で即利用できます。",
         };
       }
       if (status === "downloadable") {
@@ -221,7 +223,8 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
           status: "downloading",
           ready: false,
           modelLabel: handle.engineName,
-          reason: "ブラウザ内蔵モデルをダウンロード中です。完了までお待ちください。",
+          reason:
+            "ブラウザ内蔵モデルをダウンロード中です。完了までお待ちください。",
         };
       }
 

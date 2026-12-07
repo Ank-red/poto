@@ -191,7 +191,9 @@ describe("ImageConverterService & PostDispatcherService 連携", () => {
     expect(progressSteps[progressSteps.length - 1]).toBe(100);
 
     const receivedFiles = new Map<string, File[]>();
-    const makeAdapter = (type: "misskey" | "mastodon" | "x"): TargetAdapter => ({
+    const makeAdapter = (
+      type: "misskey" | "mastodon" | "x",
+    ): TargetAdapter => ({
       type,
       async post(target, payload) {
         receivedFiles.set(target.id, payload.files);

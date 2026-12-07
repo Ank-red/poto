@@ -395,7 +395,10 @@ export class ImageConverterService {
     target: PostTarget,
     settings: ImageConvertSettings,
     timestamp: Date = new Date(),
-    fallbackCache?: Map<PreparedMediaItem, { blob: Blob; mimeType: string; extension: string }>,
+    fallbackCache?: Map<
+      PreparedMediaItem,
+      { blob: Blob; mimeType: string; extension: string }
+    >,
   ): Promise<File[]> {
     const sliced = preparedItems.slice(0, target.maxFiles);
     const totalCount = sliced.length;
@@ -555,8 +558,7 @@ export class ImageConverterService {
 
     // OffscreenCanvas 非対応ブラウザのみメインスレッドで RGBA デコードして渡す
     let decodedPayload:
-      | { rgbaBuffer: ArrayBuffer; width: number; height: number }
-      | undefined;
+      { rgbaBuffer: ArrayBuffer; width: number; height: number } | undefined;
     if (typeof OffscreenCanvas === "undefined") {
       decodedPayload = await this.decodeOnMainThread(sourceBlob);
     }
@@ -584,7 +586,9 @@ export class ImageConverterService {
           cleanup();
           this.dispose();
           reject(
-            new Error(event.message || "画像変換 Worker でエラーが発生しました。"),
+            new Error(
+              event.message || "画像変換 Worker でエラーが発生しました。",
+            ),
           );
         };
 

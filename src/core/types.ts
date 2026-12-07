@@ -14,7 +14,8 @@ export type ThemePreference = "auto" | "light" | "dark";
 export type AiThinkingLevel = "low" | "medium" | "high";
 
 /** 利用するAI文面フィルタのプロバイダ種別 */
-export type AiProviderId = "browser-builtin" | "gemini" | "local-gemma" | "none";
+export type AiProviderId =
+  "browser-builtin" | "gemini" | "local-gemma" | "none";
 
 /** AI文面フィルタの判定厳格度プリセット */
 export type AiFilterStrictness = "relaxed" | "standard" | "strict";

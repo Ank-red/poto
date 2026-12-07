@@ -67,11 +67,13 @@ function readRuntimeCapabilityEnv(): LocalGemmaCapabilityEnv {
     userAgentData?: { mobile?: boolean };
   };
 
+  const gpu = nav.gpu;
   return {
-    hasGpu: "gpu" in nav && Boolean(nav.gpu),
-    requestAdapter: nav.gpu?.requestAdapter
-      ? () => nav.gpu!.requestAdapter!()
-      : undefined,
+    hasGpu: "gpu" in nav && Boolean(gpu),
+    requestAdapter:
+      gpu && typeof gpu.requestAdapter === "function"
+        ? () => gpu.requestAdapter!()
+        : undefined,
     deviceMemory:
       typeof nav.deviceMemory === "number" ? nav.deviceMemory : undefined,
     userAgent: nav.userAgent ?? "",
@@ -246,8 +248,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
         ready: true,
         modelLabel: "Gemma 4 E2B (q4f16 / WebGPU)",
         estimatedSizeMb: LOCAL_GEMMA_ESTIMATED_SIZE_MB,
-        reason:
-          "WebGPU 対応端末・モデル取得済みです（オフライン推論が可能）。",
+        reason: "WebGPU 対応端末・モデル取得済みです（オフライン推論が可能）。",
       };
     }
 
@@ -377,7 +378,10 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     }
 
     if (request.signal?.aborted) {
-      throw new DOMException("AIフィルタ判定がキャンセルされました。", "AbortError");
+      throw new DOMException(
+        "AIフィルタ判定がキャンセルされました。",
+        "AbortError",
+      );
     }
 
     const systemPrompt = buildFilterSystemPrompt({

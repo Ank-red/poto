@@ -151,56 +151,59 @@ function extractGeneratedText(output: unknown): string {
   return "";
 }
 
-self.addEventListener("message", (event: MessageEvent<WorkerInboundMessage>) => {
-  const payload = event.data;
+self.addEventListener(
+  "message",
+  (event: MessageEvent<WorkerInboundMessage>) => {
+    const payload = event.data;
 
-  void (async () => {
-    try {
-      if (payload.type === "prepare") {
-        await ensureGenerator(payload.requestId);
-        postOutbound({ type: "ready", requestId: payload.requestId });
-        return;
-      }
-
-      if (payload.type === "evaluate") {
-        const generator = await ensureGenerator(payload.requestId);
-        const messages = [
-          { role: "system", content: payload.systemPrompt },
-          { role: "user", content: payload.userPrompt },
-        ];
-
-        const output = await generator(messages, {
-          max_new_tokens: 256,
-          do_sample: false,
-          return_full_text: false,
-        });
-
-        const text = extractGeneratedText(output).trim();
-        postOutbound({
-          type: "result",
-          requestId: payload.requestId,
-          text,
-        });
-        return;
-      }
-
-      if (payload.type === "dispose") {
-        if (generatorInstance) {
-          await generatorInstance.dispose();
-          generatorInstance = null;
+    void (async () => {
+      try {
+        if (payload.type === "prepare") {
+          await ensureGenerator(payload.requestId);
+          postOutbound({ type: "ready", requestId: payload.requestId });
+          return;
         }
-        loadingPromise = null;
-        postOutbound({ type: "disposed", requestId: payload.requestId });
+
+        if (payload.type === "evaluate") {
+          const generator = await ensureGenerator(payload.requestId);
+          const messages = [
+            { role: "system", content: payload.systemPrompt },
+            { role: "user", content: payload.userPrompt },
+          ];
+
+          const output = await generator(messages, {
+            max_new_tokens: 256,
+            do_sample: false,
+            return_full_text: false,
+          });
+
+          const text = extractGeneratedText(output).trim();
+          postOutbound({
+            type: "result",
+            requestId: payload.requestId,
+            text,
+          });
+          return;
+        }
+
+        if (payload.type === "dispose") {
+          if (generatorInstance) {
+            await generatorInstance.dispose();
+            generatorInstance = null;
+          }
+          loadingPromise = null;
+          postOutbound({ type: "disposed", requestId: payload.requestId });
+        }
+      } catch (error: unknown) {
+        postOutbound({
+          type: "error",
+          requestId: payload.requestId,
+          message:
+            error instanceof Error
+              ? error.message
+              : "ローカル LLM (Gemma 4 E2B) の処理中にエラーが発生しました。",
+        });
       }
-    } catch (error: unknown) {
-      postOutbound({
-        type: "error",
-        requestId: payload.requestId,
-        message:
-          error instanceof Error
-            ? error.message
-            : "ローカル LLM (Gemma 4 E2B) の処理中にエラーが発生しました。",
-      });
-    }
-  })();
-});
+    })();
+  },
+);

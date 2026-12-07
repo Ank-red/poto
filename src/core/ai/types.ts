@@ -9,10 +9,7 @@ export type { AiFilterStrictness, AiProviderId };
 
 /** プロバイダの現在利用可否ステータス */
 export type AiProviderAvailabilityStatus =
-  | "available"
-  | "downloadable"
-  | "downloading"
-  | "unavailable";
+  "available" | "downloadable" | "downloading" | "unavailable";
 
 /** AIプロバイダごとの利用可否・推奨情報 */
 export interface AiProviderAvailability {

@@ -261,7 +261,9 @@ export class NgWordService {
     }
 
     if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error("購読 URL は https:// または http:// で指定してください。");
+      throw new Error(
+        "購読 URL は https:// または http:// で指定してください。",
+      );
     }
 
     return parsed.toString();
