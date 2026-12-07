@@ -2,6 +2,11 @@
 
 本プロジェクトにおけるコード品質・一貫性・保守性を維持し、UIデザインと裏方ロジックの編集を互いに妨げないための規約を定める。
 
+## 適用する共通規約
+
+- 全プロジェクト共通規約: [`../ankred-handler-one/standards/common.md`](../ankred-handler-one/standards/common.md)
+- Svelte 5 / TypeScript 規約: [`../ankred-handler-one/standards/stack-svelte-ts.md`](../ankred-handler-one/standards/stack-svelte-ts.md)
+
 ---
 
 ## 1. ディレクトリ構成と責務の分離
