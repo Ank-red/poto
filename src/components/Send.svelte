@@ -27,6 +27,17 @@
 
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
   let fileInputEl = $state<HTMLInputElement | null>(null);
+  let lightboxEl = $state<HTMLDialogElement | null>(null);
+  let lightboxOverlayEl = $state<HTMLDivElement | null>(null);
+
+  const LIGHTBOX_FOCUSABLE_SELECTOR = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled]):not([type='hidden'])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    "[tabindex]:not([tabindex='-1'])",
+  ].join(", ");
 
   $effect(() => {
     sendState.syncProps({ maxFiles, disabled, onDraftChange, onSubmit });
@@ -35,6 +46,102 @@
   $effect(() => {
     void sendState.text;
     sendState.resizeTextarea(textareaEl);
+  });
+
+  // ライトボックス開放時のフォーカス移動・背景 inert 化・Tab トラップ・閉時フォーカス復帰（Send.svelte 内で疎結合完結）
+  $effect(() => {
+    const isPreviewOpen = sendState.previewItem !== null;
+    const dialog = lightboxEl;
+    if (!isPreviewOpen || !dialog) {
+      return;
+    }
+
+    const previousFocused =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+
+    const inertSnapshots: Array<{ el: HTMLElement; prevInert: boolean }> = [];
+    let current: HTMLElement | null = dialog;
+    while (current && current.parentElement && current !== document.body) {
+      const parent: HTMLElement = current.parentElement;
+      for (const sibling of Array.from(parent.children)) {
+        if (
+          sibling instanceof HTMLElement &&
+          sibling !== current &&
+          sibling !== lightboxOverlayEl
+        ) {
+          inertSnapshots.push({ el: sibling, prevInert: sibling.inert });
+          sibling.inert = true;
+        }
+      }
+      current = parent;
+    }
+
+    const getFocusables = (): HTMLElement[] =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(LIGHTBOX_FOCUSABLE_SELECTOR),
+      ).filter((el) => {
+        if (el.hasAttribute("disabled") || el.closest("[inert]")) {
+          return false;
+        }
+        const style = window.getComputedStyle(el);
+        return style.display !== "none" && style.visibility !== "hidden";
+      });
+
+    let cancelled = false;
+    const frameId = requestAnimationFrame(() => {
+      if (cancelled || dialog.inert) {
+        return;
+      }
+      const focusables = getFocusables();
+      (focusables[0] ?? dialog).focus({ preventScroll: true });
+    });
+
+    const handleTabTrap = (event: KeyboardEvent): void => {
+      if (event.key !== "Tab" || dialog.inert) {
+        return;
+      }
+      const focusables = getFocusables();
+      if (focusables.length === 0) {
+        event.preventDefault();
+        dialog.focus({ preventScroll: true });
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (event.shiftKey) {
+        if (!active || active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (!active || active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleTabTrap);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frameId);
+      document.removeEventListener("keydown", handleTabTrap);
+      for (const snap of inertSnapshots) {
+        snap.el.inert = snap.prevInert;
+      }
+      if (previousFocused?.isConnected) {
+        requestAnimationFrame(() => {
+          if (
+            previousFocused.isConnected &&
+            !previousFocused.closest("[inert]")
+          ) {
+            previousFocused.focus({ preventScroll: true });
+          }
+        });
+      }
+    };
   });
 
   onDestroy(sendState.destroy);
@@ -68,7 +175,7 @@
 <!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
-  class="border round send-shell"
+  class="border send-shell poto-stack"
   class:is-dragging={sendState.isDragging}
   class:is-disabled={sendState.disabled}
   aria-label="投稿作成フォーム"
@@ -80,7 +187,7 @@
   <!-- ドラッグ＆ドロップ案内オーバーレイ -->
   {#if sendState.isDragging}
     <div class="drop-overlay" aria-hidden="true">
-      <div class="drop-overlay-card">
+      <div class="drop-overlay-card poto-stack">
         <i>upload_file</i>
         <span class="drop-title">ここにドロップして添付</span>
         <span class="drop-sub">
@@ -108,7 +215,7 @@
 
   <!-- 添付サムネイル一覧 -->
   {#if sendState.hasAttachments}
-    <div class="attachments-area">
+    <div class="attachments-area poto-stack">
       <div class="row attachments-header">
         <span class="max">
           添付メディア <strong
@@ -130,7 +237,7 @@
 
       <ul class="thumb-grid" aria-label="添付ファイル一覧">
         {#each sendState.items as item, index (item.id)}
-          <li class="thumb-card">
+          <li class="thumb-card poto-stack">
             <div class="thumb-media">
               <button
                 type="button"
@@ -260,13 +367,16 @@
 <!-- 添付メディア拡大プレビューモーダル -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
+  bind:this={lightboxOverlayEl}
   class="overlay blur"
   class:active={sendState.previewItem !== null}
   onclick={sendState.closePreview}
 ></div>
 
 <dialog
-  class="lightbox-dialog"
+  bind:this={lightboxEl}
+  tabindex={-1}
+  class="lightbox-dialog poto-stack"
   class:active={sendState.previewItem !== null}
   inert={sendState.previewItem === null}
   aria-hidden={sendState.previewItem === null}
@@ -541,6 +651,10 @@
     color: var(--on-error);
   }
 
+  .remove-button:active {
+    border-radius: 50% !important;
+  }
+
   .remove-button i {
     font-size: 1rem;
   }
@@ -565,6 +679,10 @@
 
   .reorder-btn:disabled {
     opacity: 0.35;
+  }
+
+  .reorder-btn:active {
+    border-radius: 999px !important;
   }
 
   .reorder-btn i {
@@ -651,12 +769,23 @@
   }
 
   .lightbox-dialog {
+    inset: 50% auto auto 50%;
     inline-size: min(760px, calc(100vw - 1.5rem));
-    max-block-size: min(90dvh, 840px);
+    max-block-size: min(
+      calc(
+        100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      ),
+      840px
+    );
+    transform: translate(-50%, calc(-50% - 1.5rem));
     padding: 0.9rem 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.7rem;
+  }
+
+  .lightbox-dialog.active {
+    transform: translate(-50%, -50%);
   }
 
   .lightbox-head {

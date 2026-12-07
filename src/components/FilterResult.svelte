@@ -31,7 +31,7 @@
 <!-- AI文面フィルタ判定結果・修正比較・退避確認パネル -->
 {#if view.mode !== "hidden"}
   <article
-    class="border round filter-panel"
+    class="border filter-panel poto-stack"
     class:is-pass={view.mode === "pass"}
     class:is-revise={view.mode === "revise"}
     class:is-drop={view.mode === "drop"}
@@ -102,12 +102,12 @@
     <!-- revise: 元文面と修正案の比較・選択UI -->
     {#if view.mode === "revise"}
       <div class="compare-grid">
-        <div class="compare-box">
+        <div class="compare-box poto-stack">
           <span class="compare-label">元の文面</span>
           <p class="original-preview">{view.originalText}</p>
         </div>
 
-        <div class="compare-box is-suggested">
+        <div class="compare-box is-suggested poto-stack">
           <div class="field textarea label border">
             <textarea
               id="poto-revised-text"
@@ -159,7 +159,7 @@
 
     <!-- drop: 非公開ログへ退避 または 強制投稿 -->
     {#if view.mode === "drop"}
-      <div class="compare-box">
+      <div class="compare-box poto-stack">
         <span class="compare-label">対象テキスト</span>
         <p class="original-preview">{view.originalText}</p>
       </div>

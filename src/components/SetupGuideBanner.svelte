@@ -21,7 +21,7 @@
 <!-- 未設定の必須項目・投稿先不備を知らせるガイドカード -->
 {#if issues.length > 0}
   <article
-    class="border round guide-banner"
+    class="border guide-banner poto-stack"
     class:is-collapsed={collapsed}
     role="status"
     aria-live="polite"
@@ -45,7 +45,7 @@
     </div>
 
     {#if !collapsed}
-      <ul class="issue-list">
+      <ul class="issue-list poto-stack">
         {#each issues as issue (issue.id)}
           <li>{issue.message}</li>
         {/each}

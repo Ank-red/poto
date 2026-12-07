@@ -30,3 +30,51 @@ code {
   font-family: var(--font-mono);
   font-size: 0.88em;
 }
+
+/* BeerCSS reset.css の `* { border-radius: inherit; }` によるカード・モーダル子要素への角丸伝播を抑止 */
+:where(article, dialog)
+  > :where(div, p, ul, ol, nav, section, form, header, footer) {
+  border-radius: 0;
+}
+
+/* Flexbox 縦コンテナ（gap 指定済み）内で BeerCSS reset.css:54 の margin-block-start: 1rem や p マージンが二重加算されるのを防ぐ */
+.poto-stack > :not([class*="margin"]) {
+  margin-block: 0 !important;
+}
+
+/* スイッチ横キャプションを <label class="switch"> 内に包含した際の整列・折り返し対応 */
+label.switch.poto-switch {
+  white-space: normal;
+  align-items: center;
+  min-block-size: 2rem;
+}
+
+label.switch.poto-switch > input {
+  flex-shrink: 0;
+}
+
+label.switch.poto-switch > span {
+  padding-inline-start: 0.55rem;
+  line-height: 1.4;
+  color: var(--on-surface-variant);
+}
+
+/* 狭幅コンテナで BeerCSS フローティングラベルが右端からはみ出すのを防止 */
+.field.label > label {
+  max-inline-size: calc(100% - 1.5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* BeerCSS 5.0.3 の :active 時四角化（border-radius: 0.5rem !important）を円形ボタンで抑制 */
+:is(button, .button).circle:active,
+:is(button, .button).circle.active {
+  border-radius: 50% !important;
+}
+
+/* アプリ全体で prefers-reduced-motion を尊重 */
+@media (prefers-reduced-motion: reduce) {
+  dialog {
+    transition: none !important;
+  }
+}

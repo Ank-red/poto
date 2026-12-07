@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { activateModalFocus } from "../core/ui/modalFocus";
+
   interface ConfirmDialogProps {
     open: boolean;
     title: string;
@@ -23,6 +25,15 @@
     onCancel,
   }: ConfirmDialogProps = $props();
 
+  let dialogEl = $state<HTMLDialogElement | null>(null);
+
+  $effect(() => {
+    if (!open || !dialogEl) {
+      return;
+    }
+    return activateModalFocus(dialogEl);
+  });
+
   function handleWindowKeyDown(event: KeyboardEvent): void {
     if (open && event.key === "Escape") {
       event.preventDefault();
@@ -38,7 +49,9 @@
 <div class="overlay blur" class:active={open} onclick={onCancel}></div>
 
 <dialog
-  class="confirm-dialog"
+  bind:this={dialogEl}
+  tabindex={-1}
+  class="confirm-dialog poto-stack"
   class:active={open}
   inert={!open}
   aria-hidden={!open}
@@ -50,7 +63,7 @@
   <p id="poto-confirm-message" class="dialog-message">{message}</p>
 
   {#if details.length > 0}
-    <ul class="detail-list">
+    <ul class="detail-list poto-stack">
       {#each details as detail, index (index)}
         <li>{detail}</li>
       {/each}
@@ -74,10 +87,22 @@
 
 <style>
   .confirm-dialog {
+    inset: 50% auto auto 50%;
     inline-size: min(440px, calc(100vw - 2rem));
+    max-block-size: min(
+      calc(
+        100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+      ),
+      640px
+    );
+    transform: translate(-50%, calc(-50% - 1.5rem));
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
+  }
+
+  .confirm-dialog.active {
+    transform: translate(-50%, -50%);
   }
 
   .dialog-title {

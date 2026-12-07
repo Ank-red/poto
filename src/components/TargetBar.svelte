@@ -32,7 +32,7 @@
 </script>
 
 <!-- ヘッダー・画面切替ナビゲーション・投稿先トグルバー -->
-<header class="top-bar">
+<header class="top-bar poto-stack">
   <!-- ブランド表示と画面アクション -->
   <div class="row wrap header-row">
     <div class="row tiny-space brand-group">
@@ -212,6 +212,10 @@
     background: var(--primary-container);
     color: var(--on-primary-container);
     border-color: transparent;
+  }
+
+  .filter-status-btn:active {
+    border-radius: 999px !important;
   }
 
   .icon-compact-btn {

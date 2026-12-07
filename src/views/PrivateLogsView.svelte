@@ -23,10 +23,10 @@
 </script>
 
 <!-- 非公開ログ（Tuck Off）一覧画面 -->
-<section class="logs-section" aria-label="非公開ログ一覧">
+<section class="logs-section poto-stack" aria-label="非公開ログ一覧">
   <!-- 画面ヘッダーとJSONLインポート・エクスポート操作 -->
   <div class="row wrap logs-header">
-    <div class="max header-text">
+    <div class="max header-text poto-stack">
       <h5>非公開ログ（Tuck Off）</h5>
       <p class="logs-sub">
         AIフィルタでカットされた文面や手元にしまったメモが IndexedDB (<code
@@ -118,7 +118,7 @@
 
   <!-- 空状態・絞り込み0件・ログカード一覧 -->
   {#if app.privateLogCount === 0}
-    <article class="border round empty-state">
+    <article class="border empty-state poto-stack">
       <i>inventory_2</i>
       <p>まだ非公開ログはありません。</p>
       <span>
@@ -126,7 +126,7 @@
       </span>
     </article>
   {:else if app.privateLogItems.length === 0}
-    <article class="border round empty-state">
+    <article class="border empty-state poto-stack">
       <i>search_off</i>
       <p>条件に一致する非公開ログが見つかりませんでした。</p>
       {#if app.hasActiveLogFilter}
@@ -140,10 +140,10 @@
       {/if}
     </article>
   {:else}
-    <ul class="log-list">
+    <ul class="log-list poto-stack">
       {#each app.privateLogItems as item (item.id)}
         <li>
-          <article class="border round log-card">
+          <article class="border log-card poto-stack">
             <div class="row wrap tiny-space log-meta">
               <span class="status-tag" class:is-drop={item.isDrop}>
                 {item.statusLabel}
@@ -209,6 +209,9 @@
   }
 
   .header-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
     min-width: 0;
   }
 
@@ -218,7 +221,6 @@
   }
 
   .logs-sub {
-    margin-top: 0.25rem;
     font-size: 0.84rem;
     color: var(--on-surface-variant);
   }
@@ -260,6 +262,7 @@
     align-items: center;
     gap: 0.5rem;
     padding: 2.25rem 1.25rem;
+    border-radius: 1rem;
     text-align: center;
     border-style: dashed;
     color: var(--on-surface-variant);
@@ -286,6 +289,7 @@
     flex-direction: column;
     gap: 0.55rem;
     padding: 0.95rem 1rem;
+    border-radius: 0.95rem;
   }
 
   .log-meta {

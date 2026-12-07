@@ -37,7 +37,7 @@
 
 <!-- 直近の並列投稿結果バナー -->
 {#if latestResults && latestResults.length > 0}
-  <article class="border round latest-banner" aria-live="polite">
+  <article class="border latest-banner poto-stack" aria-live="polite">
     <div class="row wrap tiny-space latest-head">
       <strong class="max">最新の送信結果</strong>
       {#if failedRetryCount > 0}
@@ -56,10 +56,10 @@
       </button>
     </div>
 
-    <ul class="result-list">
+    <ul class="result-list poto-stack">
       {#each latestResults as result (result.targetId)}
         <li
-          class="result-item"
+          class="result-item poto-stack"
           class:is-ok={result.ok}
           class:is-fail={!result.ok}
         >
@@ -100,7 +100,7 @@
 
 <!-- 最近の投稿履歴リスト -->
 {#if historyItems.length > 0}
-  <section class="history-section" aria-label="最近の投稿履歴">
+  <section class="history-section poto-stack" aria-label="最近の投稿履歴">
     <div class="row wrap tiny-space history-head">
       <h6 class="max">最近の投稿履歴 ({totalHistoryCount})</h6>
       {#if canToggleHistory}
@@ -122,10 +122,10 @@
       </button>
     </div>
 
-    <ul class="history-list">
+    <ul class="history-list poto-stack">
       {#each historyItems as item (item.id)}
         <li>
-          <article class="border round history-card">
+          <article class="border history-card poto-stack">
             <div class="row wrap tiny-space history-meta">
               <div class="row tiny-space history-meta-left">
                 <time datetime={item.createdAt}>{item.formattedDate}</time>
@@ -320,6 +320,7 @@
     flex-direction: column;
     gap: 0.45rem;
     padding: 0.75rem 0.9rem;
+    border-radius: 0.85rem;
   }
 
   .history-meta {
