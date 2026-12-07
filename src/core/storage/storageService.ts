@@ -1,4 +1,5 @@
 import type {
+  CachedNgWordList,
   ImportPrivateLogsResult,
   PostHistoryRecord,
   PrivateLogRecord,
@@ -9,12 +10,13 @@ import type {
 /** IndexedDB データベース名 */
 export const DB_NAME = "poto-db";
 
-/** IndexedDB スキーマバージョン */
-export const DB_VERSION = 1;
+/** IndexedDB スキーマバージョン（v2: `ng_word_lists` ストア追加） */
+export const DB_VERSION = 2;
 
 const STORE_DRAFTS = "drafts";
 const STORE_PRIVATE_LOGS = "private_logs";
 const STORE_POST_HISTORY = "post_history";
+const STORE_NG_WORD_LISTS = "ng_word_lists";
 const CURRENT_DRAFT_ID = "current";
 
 interface StoredDraftRecord {
@@ -422,6 +424,62 @@ export class StorageService {
     await this.waitForTransaction(transaction);
   }
 
+  /**
+   * 取得した公開NGワード辞書キャッシュを `ng_word_lists` ストアへ保存する。
+   * @param record 保存する辞書キャッシュレコード
+   */
+  async saveNgWordList(record: CachedNgWordList): Promise<void> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
+    const store = transaction.objectStore(STORE_NG_WORD_LISTS);
+    store.put({
+      id: record.id,
+      url: record.url,
+      words: [...record.words],
+      fetchedAt: record.fetchedAt,
+      etag: record.etag,
+    });
+    await this.waitForTransaction(transaction);
+  }
+
+  /**
+   * `ng_word_lists` ストアからキャッシュ済みNGワード辞書を全件読み込む。
+   */
+  async loadNgWordLists(): Promise<CachedNgWordList[]> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
+    const store = transaction.objectStore(STORE_NG_WORD_LISTS);
+    return this.waitForRequest<CachedNgWordList[]>(
+      store.getAll() as IDBRequest<CachedNgWordList[]>,
+    );
+  }
+
+  /**
+   * 指定IDのNGワード辞書キャッシュを1件読み込む。
+   * @param id 購読エントリID
+   */
+  async loadNgWordList(id: string): Promise<CachedNgWordList | null> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
+    const store = transaction.objectStore(STORE_NG_WORD_LISTS);
+    const raw = await this.waitForRequest<CachedNgWordList | undefined>(
+      store.get(id) as IDBRequest<CachedNgWordList | undefined>,
+    );
+    return raw ?? null;
+  }
+
+  /**
+   * 指定IDのNGワード辞書キャッシュを `ng_word_lists` ストアから削除する。
+   * @param id 削除対象の購読エントリID
+   */
+  async removeNgWordList(id: string): Promise<void> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
+    const store = transaction.objectStore(STORE_NG_WORD_LISTS);
+    store.delete(id);
+    await this.waitForTransaction(transaction);
+  }
+
   private generateId(): string {
     if (
       typeof crypto !== "undefined" &&
@@ -464,6 +522,10 @@ export class StorageService {
             keyPath: "id",
           });
           historyStore.createIndex("by-createdAt", "createdAt");
+        }
+
+        if (!db.objectStoreNames.contains(STORE_NG_WORD_LISTS)) {
+          db.createObjectStore(STORE_NG_WORD_LISTS, { keyPath: "id" });
         }
       };
 

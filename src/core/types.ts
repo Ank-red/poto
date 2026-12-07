@@ -13,6 +13,107 @@ export type ThemePreference = "auto" | "light" | "dark";
 /** Gemini 4 Hydrogen の思考レベル設定 */
 export type AiThinkingLevel = "low" | "medium" | "high";
 
+/** 利用するAI文面フィルタのプロバイダ種別 */
+export type AiProviderId = "browser-builtin" | "gemini" | "local-gemma" | "none";
+
+/** AI文面フィルタの判定厳格度プリセット */
+export type AiFilterStrictness = "relaxed" | "standard" | "strict";
+
+/** 共有NGワード辞書の購読エントリ */
+export interface NgWordSubscription {
+  /** 購読エントリID */
+  id: string;
+  /** 表示名 */
+  name: string;
+  /** 辞書ファイルの取得先URL（rawテキストまたはJSON） */
+  url: string;
+  /** ライセンス表記（例: `"MIT"` / `"Unlicense"`） */
+  license?: string;
+  /** この購読リストを有効にするか */
+  enabled: boolean;
+  /** 既定プリセット由来かどうか */
+  isPreset?: boolean;
+}
+
+/** LocalStorage へ保存するNGワードフィルタ設定 */
+export interface NgWordSettings {
+  /** 前段ローカルNGワードフィルタを有効にするか（既定: `true`） */
+  enabled: boolean;
+  /** 購読中の公開辞書リスト一覧 */
+  subscriptions: NgWordSubscription[];
+  /** ユーザー独自の追加NGワード一覧 */
+  customWords: string[];
+  /** 辞書ヒットから除外するホワイトリスト語一覧 */
+  excludedWords: string[];
+}
+
+/** IndexedDB (`ng_word_lists` ストア) にキャッシュする公開辞書データ */
+export interface CachedNgWordList {
+  /** 購読エントリID（keyPath） */
+  id: string;
+  /** 取得元URL */
+  url: string;
+  /** 正規化前の辞書ワード配列 */
+  words: string[];
+  /** 最終取得日時（ISO 8601） */
+  fetchedAt: string;
+  /** 条件付きリクエスト用 ETag */
+  etag?: string;
+}
+
+/** NGワード照合でヒットした個別箇所情報 */
+export interface NgWordMatch {
+  /** ヒットした辞書ワード（正規化済み） */
+  word: string;
+  /** 原文中で該当した部分文字列 */
+  matchedText: string;
+  /** 原文中の開始位置 */
+  start: number;
+  /** 原文中の終了位置（排他） */
+  end: number;
+  /** 該当ワードの由来リスト名一覧 */
+  sources: string[];
+}
+
+/** NGワードハイライト表示用の分割セグメント */
+export interface NgWordHighlightSegment {
+  /** 表示テキスト断片 */
+  text: string;
+  /** NGワードに該当した箇所か */
+  matched: boolean;
+  /** 該当した辞書ワード */
+  word?: string;
+}
+
+/** 前段ローカルNGワードフィルタの照合結果 */
+export interface NgWordCheckResult {
+  /** 1件以上ヒットしたか */
+  hit: boolean;
+  /** ヒット箇所一覧（原文位置昇順） */
+  matches: NgWordMatch[];
+  /** 重複除去済みのヒットワード一覧 */
+  matchedWords: string[];
+  /** 原文をハイライト用に分割したセグメント配列 */
+  segments: NgWordHighlightSegment[];
+}
+
+/** 送信前の画像変換出力形式 */
+export type ImageConvertFormat = "none" | "webp" | "avif";
+
+/** LocalStorage へ保存する画像変換オプション設定 */
+export interface ImageConvertSettings {
+  /** 変換先フォーマット（`none`: 無変換 / `webp`: WebP / `avif`: AVIF） */
+  format: ImageConvertFormat;
+  /** WebP 変換時にロスレス（無劣化）圧縮を行うか */
+  webpLossless: boolean;
+  /** WebP 非ロスレス時の品質（1〜100） */
+  webpQuality: number;
+  /** AVIF 変換時の品質（1〜100） */
+  avifQuality: number;
+  /** AVIF 変換時の速度プリセット（0: 最高圧縮/低速 〜 10: 最速） */
+  avifSpeed: number;
+}
+
 /** Misskey ノートの公開範囲 */
 export type MisskeyVisibility = "public" | "home" | "followers";
 
@@ -215,6 +316,8 @@ export interface FilterRequest {
   fileCount: number;
   /** ユーザー任意の追加判定方針 */
   customPrompt?: string;
+  /** AIフィルタの判定厳格度プリセット（既定: `standard`） */
+  strictness?: AiFilterStrictness;
   /** Gemini 4 Hydrogen の推論レベル（既定: `low`） */
   thinkingLevel?: AiThinkingLevel;
   /** リクエスト中断用の AbortSignal */
@@ -289,6 +392,10 @@ export interface ImportPrivateLogsResult {
 
 /** LocalStorage へ永続化するアプリ設定一式 */
 export interface AppSettings {
+  /** 選択中のAIフィルタプロバイダ（`browser-builtin` / `gemini` / `local-gemma` / `none`） */
+  aiProvider: AiProviderId;
+  /** AIフィルタの判定厳格度プリセット（緩め / 標準 / 厳しめ） */
+  aiFilterStrictness: AiFilterStrictness;
   /** Gemini APIキー */
   geminiApiKey: string;
   /** AIフィルタリング用のカスタムプロンプト */
@@ -297,6 +404,10 @@ export interface AppSettings {
   enableAiFilter: boolean;
   /** AIフィルタの推論レベル設定（既定: `low`） */
   aiThinkingLevel: AiThinkingLevel;
+  /** 前段ローカルNGワード辞書設定 */
+  ngWords: NgWordSettings;
+  /** 送信前の画像変換オプション設定 */
+  imageConvert: ImageConvertSettings;
   /** UIカラーテーマ設定（システム自動 / ライト / ダーク） */
   themePreference: ThemePreference;
   /** ウィザード等の画面遷移アニメーションを抑える（無効化する）か */

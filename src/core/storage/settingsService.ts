@@ -1,8 +1,19 @@
+import {
+  createDefaultNgWordSettings,
+  DEFAULT_NG_WORD_PRESETS,
+  sanitizeWordList,
+} from "../filter/ngWordService";
 import type {
+  AiFilterStrictness,
+  AiProviderId,
   AiThinkingLevel,
   AppSettings,
+  ImageConvertFormat,
+  ImageConvertSettings,
   MastodonVisibility,
   MisskeyVisibility,
+  NgWordSettings,
+  NgWordSubscription,
   PostTarget,
   SetupIssue,
   TargetType,
@@ -41,6 +52,141 @@ function isThemePreference(value: unknown): value is ThemePreference {
 
 function isAiThinkingLevel(value: unknown): value is AiThinkingLevel {
   return value === "low" || value === "medium" || value === "high";
+}
+
+function isAiProviderId(value: unknown): value is AiProviderId {
+  return (
+    value === "browser-builtin" ||
+    value === "gemini" ||
+    value === "local-gemma" ||
+    value === "none"
+  );
+}
+
+function isAiFilterStrictness(value: unknown): value is AiFilterStrictness {
+  return value === "relaxed" || value === "standard" || value === "strict";
+}
+
+function isImageConvertFormat(value: unknown): value is ImageConvertFormat {
+  return value === "none" || value === "webp" || value === "avif";
+}
+
+function clampInt(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Math.min(max, Math.max(min, Math.round(value)));
+  }
+  return fallback;
+}
+
+function createDefaultImageConvertSettings(): ImageConvertSettings {
+  return {
+    format: "none",
+    webpLossless: false,
+    webpQuality: 82,
+    avifQuality: 65,
+    avifSpeed: 6,
+  };
+}
+
+function normalizeNgWordSubscriptions(raw: unknown): NgWordSubscription[] {
+  const defaults = DEFAULT_NG_WORD_PRESETS.map((preset) => ({ ...preset }));
+  if (!Array.isArray(raw)) {
+    return defaults;
+  }
+
+  const parsedMap = new Map<string, NgWordSubscription>();
+  const customList: NgWordSubscription[] = [];
+
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    const url = typeof item.url === "string" ? item.url.trim() : "";
+    if (!id || !url) {
+      continue;
+    }
+    const entry: NgWordSubscription = {
+      id,
+      name:
+        typeof item.name === "string" && item.name.trim().length > 0
+          ? item.name.trim()
+          : url,
+      url,
+      license:
+        typeof item.license === "string" && item.license.trim().length > 0
+          ? item.license.trim()
+          : undefined,
+      enabled: typeof item.enabled === "boolean" ? item.enabled : true,
+      isPreset: Boolean(item.isPreset),
+    };
+
+    if (DEFAULT_NG_WORD_PRESETS.some((preset) => preset.id === id)) {
+      parsedMap.set(id, entry);
+    } else {
+      customList.push(entry);
+    }
+  }
+
+  const mergedPresets = defaults.map((preset) => {
+    const saved = parsedMap.get(preset.id);
+    return saved
+      ? {
+          ...preset,
+          enabled: saved.enabled,
+        }
+      : preset;
+  });
+
+  return [...mergedPresets, ...customList];
+}
+
+function normalizeNgWordSettings(raw: unknown): NgWordSettings {
+  const defaults = createDefaultNgWordSettings();
+  if (!isRecord(raw)) {
+    return defaults;
+  }
+
+  const customWords = Array.isArray(raw.customWords)
+    ? sanitizeWordList(
+        raw.customWords.filter((w): w is string => typeof w === "string"),
+      )
+    : [];
+  const excludedWords = Array.isArray(raw.excludedWords)
+    ? sanitizeWordList(
+        raw.excludedWords.filter((w): w is string => typeof w === "string"),
+      )
+    : [];
+
+  return {
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : defaults.enabled,
+    subscriptions: normalizeNgWordSubscriptions(raw.subscriptions),
+    customWords,
+    excludedWords,
+  };
+}
+
+function normalizeImageConvertSettings(raw: unknown): ImageConvertSettings {
+  const defaults = createDefaultImageConvertSettings();
+  if (!isRecord(raw)) {
+    return defaults;
+  }
+
+  return {
+    format: isImageConvertFormat(raw.format) ? raw.format : defaults.format,
+    webpLossless:
+      typeof raw.webpLossless === "boolean"
+        ? raw.webpLossless
+        : defaults.webpLossless,
+    webpQuality: clampInt(raw.webpQuality, 1, 100, defaults.webpQuality),
+    avifQuality: clampInt(raw.avifQuality, 1, 100, defaults.avifQuality),
+    avifSpeed: clampInt(raw.avifSpeed, 0, 10, defaults.avifSpeed),
+  };
 }
 
 function isMisskeyVisibility(value: unknown): value is MisskeyVisibility {
@@ -158,10 +304,14 @@ export class SettingsService {
    */
   createDefaultSettings(): AppSettings {
     return {
+      aiProvider: "gemini",
+      aiFilterStrictness: "standard",
       geminiApiKey: "",
       customPrompt: "",
       enableAiFilter: true,
       aiThinkingLevel: "low",
+      ngWords: createDefaultNgWordSettings(),
+      imageConvert: createDefaultImageConvertSettings(),
       themePreference: "auto",
       reduceMotion: false,
       setupCompleted: false,
@@ -310,11 +460,15 @@ export class SettingsService {
   getSetupIssues(settings: AppSettings, xOAuthConnected = false): SetupIssue[] {
     const issues: SetupIssue[] = [];
 
-    if (settings.enableAiFilter && settings.geminiApiKey.trim().length === 0) {
+    if (
+      settings.enableAiFilter &&
+      settings.aiProvider === "gemini" &&
+      settings.geminiApiKey.trim().length === 0
+    ) {
       issues.push({
         id: "missing-gemini-key",
         message:
-          "AI文面フィルタがONですが、Gemini APIキーが未設定です（フィルタを使わない場合は設定でOFFにできます）。",
+          "AI文面フィルタ（Gemini API）が有効ですが、Gemini APIキーが未設定です（ブラウザ組み込みAIへ切り替えるか、設定でOFFにできます）。",
         severity: "warning",
       });
     }
@@ -447,17 +601,30 @@ export class SettingsService {
           ? parsed.setupCompleted
           : hasLegacyCredential;
 
+      const enableAiFilter =
+        typeof parsed.enableAiFilter === "boolean"
+          ? parsed.enableAiFilter
+          : defaults.enableAiFilter;
+      const aiProvider: AiProviderId = isAiProviderId(parsed.aiProvider)
+        ? parsed.aiProvider
+        : enableAiFilter
+          ? "gemini"
+          : "none";
+
       return {
+        aiProvider,
+        aiFilterStrictness: isAiFilterStrictness(parsed.aiFilterStrictness)
+          ? parsed.aiFilterStrictness
+          : defaults.aiFilterStrictness,
         geminiApiKey,
         customPrompt:
           typeof parsed.customPrompt === "string" ? parsed.customPrompt : "",
-        enableAiFilter:
-          typeof parsed.enableAiFilter === "boolean"
-            ? parsed.enableAiFilter
-            : defaults.enableAiFilter,
+        enableAiFilter: aiProvider === "none" ? false : enableAiFilter,
         aiThinkingLevel: isAiThinkingLevel(parsed.aiThinkingLevel)
           ? parsed.aiThinkingLevel
           : defaults.aiThinkingLevel,
+        ngWords: normalizeNgWordSettings(parsed.ngWords),
+        imageConvert: normalizeImageConvertSettings(parsed.imageConvert),
         themePreference: isThemePreference(parsed.themePreference)
           ? parsed.themePreference
           : defaults.themePreference,
@@ -478,13 +645,25 @@ export class SettingsService {
    * @param settings 入力フォームから受け取った設定
    */
   sanitizeSettings(settings: AppSettings): AppSettings {
+    const aiProvider: AiProviderId = isAiProviderId(settings.aiProvider)
+      ? settings.aiProvider
+      : "gemini";
+    const enableAiFilter =
+      aiProvider === "none" ? false : Boolean(settings.enableAiFilter);
+
     return {
+      aiProvider,
+      aiFilterStrictness: isAiFilterStrictness(settings.aiFilterStrictness)
+        ? settings.aiFilterStrictness
+        : "standard",
       geminiApiKey: settings.geminiApiKey.trim(),
       customPrompt: settings.customPrompt,
-      enableAiFilter: settings.enableAiFilter,
+      enableAiFilter,
       aiThinkingLevel: isAiThinkingLevel(settings.aiThinkingLevel)
         ? settings.aiThinkingLevel
         : "low",
+      ngWords: normalizeNgWordSettings(settings.ngWords),
+      imageConvert: normalizeImageConvertSettings(settings.imageConvert),
       themePreference: isThemePreference(settings.themePreference)
         ? settings.themePreference
         : "auto",
