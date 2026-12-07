@@ -212,7 +212,13 @@ export function parseFilterDecisionJson(
     throw new Error("AIフィルタのJSONレスポンスを解析できませんでした。");
   }
 
-  if (!isRecord(parsed) || !isFilterStatus(parsed.status)) {
+  if (!isRecord(parsed)) {
+    throw new Error("AIフィルタから不正な形式のレスポンスが返却されました。");
+  }
+
+  const normalizedStatus =
+    typeof parsed.status === "string" ? parsed.status.trim().toLowerCase() : "";
+  if (!isFilterStatus(normalizedStatus)) {
     throw new Error("AIフィルタから不正な判定ステータスが返却されました。");
   }
 
@@ -221,12 +227,15 @@ export function parseFilterDecisionJson(
       ? parsed.reason.trim()
       : "判定理由は取得できませんでした。";
 
-  if (parsed.status === "revise") {
+  if (normalizedStatus === "revise") {
+    const rawRevised =
+      typeof parsed.revisedText === "string"
+        ? parsed.revisedText
+        : typeof parsed.revised_text === "string"
+          ? parsed.revised_text
+          : "";
     const candidate =
-      typeof parsed.revisedText === "string" &&
-      parsed.revisedText.trim().length > 0
-        ? parsed.revisedText.trim()
-        : originalText;
+      rawRevised.trim().length > 0 ? rawRevised.trim() : originalText;
     return {
       status: "revise",
       reason,
@@ -235,7 +244,7 @@ export function parseFilterDecisionJson(
   }
 
   return {
-    status: parsed.status,
+    status: normalizedStatus,
     reason,
   };
 }

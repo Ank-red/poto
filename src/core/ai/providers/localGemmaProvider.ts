@@ -208,6 +208,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
   private worker: Worker | null = null;
   private isLoadedInWorker = false;
   private isPreparing = false;
+  private readonly pendingRejectors = new Set<(error: Error) => void>();
   private readonly capabilityChecker: () => Promise<LocalGemmaCapabilityResult>;
 
   constructor(capabilityChecker?: () => Promise<LocalGemmaCapabilityResult>) {
@@ -290,7 +291,13 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
 
     try {
       await new Promise<void>((resolve, reject) => {
+        const rejectPending = (err: Error): void => {
+          cleanup();
+          reject(err);
+        };
+
         const cleanup = (): void => {
+          this.pendingRejectors.delete(rejectPending);
           worker.removeEventListener("message", onMessage);
           worker.removeEventListener("error", onError);
           signal?.removeEventListener("abort", onAbort);
@@ -352,6 +359,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
           }
         };
 
+        this.pendingRejectors.add(rejectPending);
         worker.addEventListener("message", onMessage);
         worker.addEventListener("error", onError);
         signal?.addEventListener("abort", onAbort, { once: true });
@@ -394,7 +402,13 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     const requestId = this.createRequestId();
 
     const rawText = await new Promise<string>((resolve, reject) => {
+      const rejectPending = (err: Error): void => {
+        cleanup();
+        reject(err);
+      };
+
       const cleanup = (): void => {
+        this.pendingRejectors.delete(rejectPending);
         worker.removeEventListener("message", onMessage);
         worker.removeEventListener("error", onError);
         request.signal?.removeEventListener("abort", onAbort);
@@ -438,6 +452,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
         }
       };
 
+      this.pendingRejectors.add(rejectPending);
       worker.addEventListener("message", onMessage);
       worker.addEventListener("error", onError);
       request.signal?.addEventListener("abort", onAbort, { once: true });
@@ -479,6 +494,15 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
   }
 
   private terminateWorker(): void {
+    const abortError = new DOMException(
+      "ローカル LLM Worker が破棄されました。",
+      "AbortError",
+    );
+    for (const rejectPending of Array.from(this.pendingRejectors)) {
+      rejectPending(abortError);
+    }
+    this.pendingRejectors.clear();
+
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;

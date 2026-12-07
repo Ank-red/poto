@@ -158,6 +158,32 @@ export function normalizeBrowserAvailability(
   return "unavailable";
 }
 
+function shouldSkipBrowserOptionFallback(
+  error: unknown,
+  signal?: AbortSignal,
+): boolean {
+  if (signal?.aborted) {
+    return true;
+  }
+  if (
+    error instanceof DOMException &&
+    (error.name === "AbortError" ||
+      error.name === "NotAllowedError" ||
+      error.name === "QuotaExceededError")
+  ) {
+    return true;
+  }
+  if (
+    error instanceof Error &&
+    (error.name === "AbortError" ||
+      error.name === "NotAllowedError" ||
+      error.name === "QuotaExceededError")
+  ) {
+    return true;
+  }
+  return false;
+}
+
 const EXPECTED_LANGUAGE_OPTIONS = {
   expectedInputs: [{ type: "text", languages: ["ja", "en"] }],
   expectedOutputs: [{ type: "text", languages: ["ja"] }],
@@ -294,7 +320,7 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
     try {
       session = await createWithMonitor(true);
     } catch (error: unknown) {
-      if (signal?.aborted) {
+      if (shouldSkipBrowserOptionFallback(error, signal)) {
         throw error;
       }
       session = await createWithMonitor(false);
@@ -311,6 +337,13 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
   }
 
   async evaluate(request: AiEvaluateRequest): Promise<FilterDecision> {
+    if (request.signal?.aborted) {
+      throw new DOMException(
+        "ブラウザ組み込み AI の判定がキャンセルされました。",
+        "AbortError",
+      );
+    }
+
     const handle = this.resolveHandle();
     if (!handle) {
       throw new Error(
@@ -333,7 +366,7 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
         signal: request.signal,
       });
     } catch (error: unknown) {
-      if (request.signal?.aborted) {
+      if (shouldSkipBrowserOptionFallback(error, request.signal)) {
         throw error;
       }
       session = await handle.create({
@@ -344,6 +377,13 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
     }
 
     try {
+      if (request.signal?.aborted) {
+        throw new DOMException(
+          "ブラウザ組み込み AI の判定がキャンセルされました。",
+          "AbortError",
+        );
+      }
+
       let rawOutput: string;
       try {
         rawOutput = await session.prompt(userPrompt, {
@@ -351,7 +391,7 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
           signal: request.signal,
         });
       } catch (error: unknown) {
-        if (request.signal?.aborted) {
+        if (shouldSkipBrowserOptionFallback(error, request.signal)) {
           throw error;
         }
         // responseConstraint 未対応の旧ビルド向けフォールバック

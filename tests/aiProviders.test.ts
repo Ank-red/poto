@@ -16,6 +16,7 @@ import {
 import {
   describeGeminiResponseIssue,
   GEMINI_SAFETY_SETTINGS,
+  GeminiFilterProvider,
 } from "../src/core/ai/providers/geminiProvider";
 import {
   checkLocalGemmaCapability,
@@ -272,5 +273,68 @@ describe("ローカル LLM (Gemma 4 E2B WebGPU) の非対応端末切り捨て�
     expect(noBrowserRegistry.resolveRecommendedProvider(noBrowserAvail)).toBe(
       "gemini",
     );
+  });
+
+  test("AiProviderRegistry.checkAllAvailability が単一プロバイダ例外を隔離し、abort/NotAllowedError・JSON揺れを安全に処理する", async () => {
+    // 1. JSON 大文字 status や revised_text スネークケースを許容する
+    expect(
+      parseFilterDecisionJson(
+        '{"status":"REVISE","reason":"柔らかく表現","revised_text":"修正済み文"}',
+        "原文",
+      ),
+    ).toEqual({
+      status: "revise",
+      reason: "柔らかく表現",
+      revisedText: "修正済み文",
+    });
+
+    // 2. checkAllAvailability で1プロバイダが reject しても他プロバイダの状態は維持される
+    const registry = new AiProviderRegistry({
+      "browser-builtin": {
+        id: "browser-builtin",
+        label: "broken",
+        description: "broken",
+        async checkAvailability() {
+          throw new Error("Chrome API crashed");
+        },
+        async evaluate() {
+          return { status: "pass", reason: "ok" };
+        },
+      },
+    });
+    const allAvail = await registry.checkAllAvailability();
+    expect(allAvail["browser-builtin"].status).toBe("unavailable");
+    expect(allAvail["browser-builtin"].reason).toContain("Chrome API crashed");
+    expect(allAvail.gemini.status).toBe("available");
+
+    // 3. BrowserAiFilterProvider で NotAllowedError 時にはフォールバック再試行しない
+    let createCallCount = 0;
+    const gestureRequiredProvider = new BrowserAiFilterProvider(() => ({
+      engineName: "Mock Gesture",
+      async availability() {
+        return "downloadable";
+      },
+      async create() {
+        createCallCount += 1;
+        throw new DOMException("User gesture required", "NotAllowedError");
+      },
+    }));
+    await expect(gestureRequiredProvider.prepare()).rejects.toThrow(
+      "User gesture required",
+    );
+    expect(createCallCount).toBe(1);
+
+    // 4. 事前 abort 済み signal なら通信・セッション作成前に AbortError で即中断する
+    const abortedController = new AbortController();
+    abortedController.abort();
+    const gemini = new GeminiFilterProvider();
+    await expect(
+      gemini.evaluate({
+        apiKey: "dummy-key",
+        text: "hello",
+        fileCount: 0,
+        signal: abortedController.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 });

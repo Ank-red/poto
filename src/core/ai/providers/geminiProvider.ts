@@ -143,6 +143,13 @@ export class GeminiFilterProvider implements AiFilterProvider {
   }
 
   async evaluate(request: AiEvaluateRequest): Promise<FilterDecision> {
+    if (request.signal?.aborted) {
+      throw new DOMException(
+        "AIフィルタ判定がキャンセルされました。",
+        "AbortError",
+      );
+    }
+
     const apiKey = request.apiKey?.trim() ?? "";
     if (!apiKey) {
       throw new Error(

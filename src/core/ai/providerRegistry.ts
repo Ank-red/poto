@@ -68,14 +68,26 @@ export class AiProviderRegistry {
     return AI_PROVIDER_ORDER.map((id) => this.providers[id]);
   }
 
-  /** 全プロバイダの利用可否を並列チェックしてマップで返す */
+  /** 全プロバイダの利用可否を並列チェックしてマップで返す（単一プロバイダ例外時は unavailable に隔離） */
   async checkAllAvailability(): Promise<
     Record<AiProviderId, AiProviderAvailability>
   > {
     const entries = await Promise.all(
       AI_PROVIDER_ORDER.map(async (id) => {
-        const availability = await this.providers[id].checkAvailability();
-        return [id, availability] as const;
+        try {
+          const availability = await this.providers[id].checkAvailability();
+          return [id, availability] as const;
+        } catch (error: unknown) {
+          const fallback: AiProviderAvailability = {
+            status: "unavailable",
+            ready: false,
+            reason:
+              error instanceof Error
+                ? `利用可否の確認に失敗しました: ${error.message}`
+                : "利用可否の確認中に予期しないエラーが発生しました。",
+          };
+          return [id, fallback] as const;
+        }
       }),
     );
 
