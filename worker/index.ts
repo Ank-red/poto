@@ -5,8 +5,8 @@
  *
  * 必要な Cloudflare Workers Secrets:
  * - `X_CLIENT_ID`（必須: X Developer Portal の OAuth 2.0 Client ID）
- * - `X_CLIENT_SECRET`（Confidential Client の場合に設定）
- * - `X_SESSION_SECRET`（任意: Cookie 暗号化専用キー。未設定時は X_CLIENT_SECRET / X_CLIENT_ID から導出）
+ * - `X_CLIENT_SECRET`（Confidential Client の場合に設定。16文字以上なら Cookie 暗号化にも利用可）
+ * - `X_SESSION_SECRET`（Cookie 暗号化専用キー。最小 16 文字以上必須。`X_CLIENT_SECRET` 未設定時は必須）
  */
 
 interface AssetsBinding {
@@ -77,6 +77,19 @@ const COOKIE_X_SESSION = "poto_x_session";
 const X_OAUTH_SCOPES =
   "tweet.read tweet.write users.read media.write offline.access";
 
+/** Cookie 暗号化シークレットの最小許可文字数 */
+export const MIN_COOKIE_SECRET_LENGTH = 16;
+
+/** フロントエンドからの CSRF 防御用カスタムヘッダ名・値 */
+export const POTO_REQUEST_HEADER_NAME = "X-Poto-Request";
+export const POTO_REQUEST_HEADER_VALUE = "1";
+
+/** Worker 側で強制する X メディア添付の上限値 */
+export const X_MAX_UPLOAD_FILES = 4;
+export const X_MAX_SINGLE_FILE_BYTES = 5 * 1024 * 1024;
+export const X_MAX_TOTAL_UPLOAD_BYTES = 20 * 1024 * 1024;
+const MAX_MULTIPART_BODY_BYTES = X_MAX_TOTAL_UPLOAD_BYTES + 1024 * 1024;
+
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
@@ -118,13 +131,25 @@ async function createPkceChallenge(verifier: string): Promise<string> {
   return toBase64Url(new Uint8Array(digest));
 }
 
-function getCookieSecretMaterial(env: WorkerEnv): string {
-  return (
-    env.X_SESSION_SECRET?.trim() ||
-    env.X_CLIENT_SECRET?.trim() ||
-    env.X_CLIENT_ID?.trim() ||
-    ""
-  );
+/**
+ * Cookie 暗号化用のシークレット材料を解決する。
+ * 公開値である `X_CLIENT_ID` へのフォールバックは禁止し、
+ * `X_SESSION_SECRET` または `X_CLIENT_SECRET`（最小 16 文字以上）のみ許可する。
+ */
+export function getCookieSecretMaterial(env: WorkerEnv): string | null {
+  const sessionSecret = env.X_SESSION_SECRET?.trim() ?? "";
+  if (sessionSecret.length > 0) {
+    return sessionSecret.length >= MIN_COOKIE_SECRET_LENGTH
+      ? sessionSecret
+      : null;
+  }
+
+  const clientSecret = env.X_CLIENT_SECRET?.trim() ?? "";
+  if (clientSecret.length >= MIN_COOKIE_SECRET_LENGTH) {
+    return clientSecret;
+  }
+
+  return null;
 }
 
 async function deriveAesKey(secretMaterial: string): Promise<CryptoKey> {
@@ -374,22 +399,89 @@ export function isSessionUsable(
   return true;
 }
 
-/** 状態変更を行う POST リクエストが同一オリジン由来であることを検証する */
+function extractOrigin(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.origin === "null" ? null : parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 状態変更を行う POST リクエストが同一オリジン由来かつカスタムヘッダ付きであることを検証する。
+ * - `Origin` が存在する場合は `url.origin` と厳密一致必須。
+ * - `Origin` 欠落時は `Referer` のオリジン一致を必須とし、両方欠落は拒否する。
+ * - `Sec-Fetch-Site` が付与されている場合は `"same-origin"` のみ許可する。
+ * - カスタムヘッダ `X-Poto-Request: 1` を必須検証する。
+ */
 export function isSameOriginPost(request: Request, url: URL): boolean {
   const origin = request.headers.get("Origin");
-  if (origin && origin !== url.origin) {
+  if (origin !== null) {
+    if (origin === "null" || origin !== url.origin) {
+      return false;
+    }
+  } else {
+    const referer = request.headers.get("Referer");
+    if (!referer) {
+      return false;
+    }
+    const refererOrigin = extractOrigin(referer);
+    if (!refererOrigin || refererOrigin !== url.origin) {
+      return false;
+    }
+  }
+
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite !== null && fetchSite !== "same-origin") {
     return false;
   }
-  const fetchSite = request.headers.get("Sec-Fetch-Site");
+
   if (
-    fetchSite &&
-    fetchSite !== "same-origin" &&
-    fetchSite !== "same-site" &&
-    fetchSite !== "none"
+    request.headers.get(POTO_REQUEST_HEADER_NAME) !== POTO_REQUEST_HEADER_VALUE
   ) {
     return false;
   }
+
   return true;
+}
+
+/**
+ * Worker 側で添付ファイルの枚数・単一サイズ・合計サイズの上限を検証する。
+ * @param files アップロードされた添付ファイル一覧
+ */
+export function validateXUploadFiles(
+  files: readonly File[],
+): { ok: true } | { ok: false; status: 400 | 413; error: string } {
+  if (files.length > X_MAX_UPLOAD_FILES) {
+    return {
+      ok: false,
+      status: 400,
+      error: `X へ一度に添付できるメディアは最大 ${X_MAX_UPLOAD_FILES} 枚までです（現在 ${files.length} 枚）。`,
+    };
+  }
+
+  let totalBytes = 0;
+  for (const file of files) {
+    if (file.size > X_MAX_SINGLE_FILE_BYTES) {
+      return {
+        ok: false,
+        status: 413,
+        error: `添付ファイル「${file.name}」のサイズが単一ファイル上限（5MB）を超えています。`,
+      };
+    }
+    totalBytes += file.size;
+  }
+
+  if (totalBytes > X_MAX_TOTAL_UPLOAD_BYTES) {
+    return {
+      ok: false,
+      status: 413,
+      error: "添付ファイルの合計サイズが上限（20MB）を超えています。",
+    };
+  }
+
+  return { ok: true };
 }
 
 async function handleSession(
@@ -398,7 +490,21 @@ async function handleSession(
 ): Promise<Response> {
   const configured = Boolean(env.X_CLIENT_ID?.trim());
   const secret = getCookieSecretMaterial(env);
-  if (!configured || !secret) {
+  if (!configured && !secret) {
+    return jsonResponse({ configured: false, connected: false });
+  }
+  if (!secret) {
+    return jsonResponse(
+      {
+        configured: false,
+        connected: false,
+        error:
+          "Cloudflare Workers に有効な Cookie 暗号化シークレット（X_SESSION_SECRET または X_CLIENT_SECRET、最小 16 文字以上）が設定されていません。",
+      },
+      500,
+    );
+  }
+  if (!configured) {
     return jsonResponse({ configured: false, connected: false });
   }
 
@@ -426,11 +532,14 @@ async function handleAuthStart(url: URL, env: WorkerEnv): Promise<Response> {
   const targetId = url.searchParams.get("targetId") ?? "";
   const returnTo = sanitizeReturnTo(url.searchParams.get("returnTo"));
 
-  if (!clientId || !secret) {
-    return redirectToApp(url.origin, {
-      x_oauth_error: "X_CLIENT_ID が Cloudflare Workers に未設定です。",
-      returnTo,
-    });
+  if (!secret || !clientId) {
+    return jsonResponse(
+      {
+        error:
+          "X OAuth のサーバー構成が不完全です（X_CLIENT_ID および 16 文字以上の X_SESSION_SECRET / X_CLIENT_SECRET が必要です）。",
+      },
+      500,
+    );
   }
 
   const state = randomBase64Url(24);
@@ -475,6 +584,15 @@ async function handleAuthCallback(
   env: WorkerEnv,
 ): Promise<Response> {
   const secret = getCookieSecretMaterial(env);
+  if (!secret || !env.X_CLIENT_ID?.trim()) {
+    return jsonResponse(
+      {
+        error:
+          "X OAuth のサーバー構成が不完全です（X_CLIENT_ID および 16 文字以上の X_SESSION_SECRET / X_CLIENT_SECRET が必要です）。",
+      },
+      500,
+    );
+  }
   const isSecure = url.protocol === "https:";
   const clearOAuthCookie = buildCookieHeader(COOKIE_OAUTH_STATE, "", {
     maxAge: 0,
@@ -603,9 +721,9 @@ async function handlePost(
     return jsonResponse(
       {
         error:
-          "Cloudflare Workers に X_CLIENT_ID が設定されていません。設定ガイドを確認してください。",
+          "Cloudflare Workers に X_CLIENT_ID または有効な Cookie 暗号化シークレット（X_SESSION_SECRET / X_CLIENT_SECRET、最小 16 文字以上）が設定されていません。",
       },
-      503,
+      500,
     );
   }
 
@@ -665,6 +783,21 @@ async function handlePost(
     }
   }
 
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_MULTIPART_BODY_BYTES
+    ) {
+      return jsonResponse(
+        { error: "送信データの合計サイズが上限（20MB）を超えています。" },
+        413,
+        responseHeaders,
+      );
+    }
+  }
+
   let formData: FormData;
   try {
     formData = await request.formData();
@@ -686,6 +819,15 @@ async function handlePost(
     return jsonResponse(
       { error: "投稿する本文または添付ファイルがありません。" },
       400,
+      responseHeaders,
+    );
+  }
+
+  const fileValidation = validateXUploadFiles(files);
+  if (!fileValidation.ok) {
+    return jsonResponse(
+      { error: fileValidation.error },
+      fileValidation.status,
       responseHeaders,
     );
   }

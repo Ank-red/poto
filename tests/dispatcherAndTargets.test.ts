@@ -3,6 +3,8 @@ import { PostDispatcherService } from "../src/core/targets/dispatcher";
 import { MisskeyTargetService } from "../src/core/targets/misskey";
 import {
   countXWeightedLength,
+  POTO_REQUEST_HEADER_NAME,
+  POTO_REQUEST_HEADER_VALUE,
   X_URL_WEIGHTED_LENGTH,
   XTargetService,
 } from "../src/core/targets/x";
@@ -293,5 +295,51 @@ describe("XTargetService", () => {
     expect(result.postUrl).toBe("https://x.com/u/status/tw-1");
     expect(capturedAuth).toBe("Bearer my-bearer");
     expect(capturedText).toBe("hello relay");
+  });
+
+  test("OAuth モードの全 /api/x/* POST リクエストへ X-Poto-Request: 1 ヘッダを付与する", async () => {
+    const service = new XTargetService();
+    const sentRequests: Array<{ url: string; header: string | null }> = [];
+
+    globalThis.fetch = (async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      const headers = new Headers(init?.headers);
+      sentRequests.push({
+        url: String(input),
+        header: headers.get(POTO_REQUEST_HEADER_NAME),
+      });
+      return new Response(
+        JSON.stringify({ id: "tw-2", url: "https://x.com/u/status/tw-2" }),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+    }) as typeof fetch;
+
+    const target: PostTarget = {
+      id: "x-oauth",
+      name: "X",
+      type: "x",
+      xMode: "oauth",
+      maxTextLength: 280,
+      maxFiles: 4,
+      enabled: true,
+    };
+
+    const postResult = await service.post(target, {
+      text: "oauth post",
+      files: [],
+    });
+    expect(postResult.ok).toBe(true);
+
+    await service.logoutOAuth();
+
+    expect(sentRequests).toEqual([
+      { url: "/api/x/post", header: POTO_REQUEST_HEADER_VALUE },
+      { url: "/api/x/logout", header: POTO_REQUEST_HEADER_VALUE },
+    ]);
   });
 });

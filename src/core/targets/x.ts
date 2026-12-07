@@ -13,6 +13,10 @@ export const X_URL_WEIGHTED_LENGTH = 23;
 /** X ターゲットの既定添付ファイル上限 */
 export const X_DEFAULT_MAX_FILES = 4;
 
+/** Worker `/api/x/*` 状態変更 POST リクエストへ必須付与する CSRF 防御ヘッダ */
+export const POTO_REQUEST_HEADER_NAME = "X-Poto-Request";
+export const POTO_REQUEST_HEADER_VALUE = "1";
+
 const X_URL_PATTERN = /https?:\/\/[^\s\u3000<>"{}|\\^`[\]]+/gi;
 const TRAILING_PUNCTUATION_PATTERN = /[.,!?;:)'"\]}、。！？）」』】]+$/;
 
@@ -227,6 +231,9 @@ export class XTargetService implements TargetAdapter {
     await fetch("/api/x/logout", {
       method: "POST",
       credentials: "same-origin",
+      headers: {
+        [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+      },
     });
   }
 
@@ -343,6 +350,9 @@ export class XTargetService implements TargetAdapter {
       const response = await fetch("/api/x/post", {
         method: "POST",
         credentials: "same-origin",
+        headers: {
+          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+        },
         body: formData,
       });
 

@@ -88,8 +88,8 @@ X API はブラウザ直叩きの CORS 制約および従量課金仕様があ�
    - 要求する OAuth 2.0 スコープ（`poto` が自動付与）: `tweet.read tweet.write users.read media.write offline.access`
 2. 発行された **Client ID**（と Confidential Client の場合は **Client Secret**）を、Cloudflare ダッシュボード（**Workers & Pages → `poto` → Settings → Variables and Secrets**）または Wrangler CLI で登録します。
    - `X_CLIENT_ID`（必須）
-   - `X_CLIENT_SECRET`（Confidential Client の場合に設定）
-   - `X_SESSION_SECRET`（任意: セッションCookie暗号化用のランダム文字列）
+   - `X_CLIENT_SECRET`（Confidential Client の場合に設定。16文字以上なら Cookie 暗号化にも利用）
+   - `X_SESSION_SECRET`（Cookie 暗号化用のランダム文字列・最小 16 文字以上必須。`X_CLIENT_SECRET` 未設定時は必須）
 3. 設定後、`poto` の初回セットアップ画面（Step 3）または設定画面で **「OAuth 自動投稿」** を選び、**「X でログインして連携（OAuth 2.0）」** をクリックするだけで連携が完了します。
    - アクセストークン・リフレッシュトークンはブラウザの JS には露出せず、AES-GCM 暗号化された `HttpOnly` Cookie で管理され、期限切れ前に自動更新されます。
    - **AVIF 画像の扱い**: Misskey には AVIF を無変換でアップロードしますが、X API v2（`/2/media/upload`）は AVIF 非対応のため、X OAuth 送信時のみ X 宛ての別コピーを JPEG へ自動変換して送信します。
