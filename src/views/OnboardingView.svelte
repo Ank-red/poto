@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import AiFilterSettingsSection from "../components/settings/AiFilterSettingsSection.svelte";
+  import ImageConvertSettingsSection from "../components/settings/ImageConvertSettingsSection.svelte";
+  import NgWordSettingsSection from "../components/settings/NgWordSettingsSection.svelte";
   import type { AppState } from "../states/appState.svelte.ts";
   import {
     OnboardingState,
@@ -16,6 +20,7 @@
     onPersistDraft: (draft) => app.handlePersistSettingsSilently(draft),
     onComplete: (finalSettings) => app.handleCompleteOnboarding(finalSettings),
     onRefreshXOAuth: () => app.refreshXOAuthSession(),
+    onNgWordCachesUpdated: (caches) => app.handleNgWordCachesUpdated(caches),
   });
 
   // svelte-ignore state_referenced_locally
@@ -25,9 +30,11 @@
   $effect(() => {
     onboarding.syncXOAuthSession(app.xOAuthSession);
   });
+
+  onDestroy(onboarding.destroy);
 </script>
 
-<!-- 初回セットアップ（5ステップ・個別スキップ対応オンボーディング）画面 -->
+<!-- 初回セットアップ（6ステップ・個別スキップ対応オンボーディング）画面 -->
 <section
   class="onboarding-shell poto-stack"
   aria-label="初回セットアップガイド"
@@ -38,8 +45,9 @@
       <div class="max header-text poto-stack">
         <h5>poto へようこそ</h5>
         <p class="intro-sub">
-          使い始める前に、AI文面フィルタと投稿先（Misskey / Mastodon /
-          X）を設定しましょう。各ステップは個別にスキップして後から設定できます。
+          使い始める前に、AI文面フィルタ・共有NGワード辞書・投稿先（Misskey /
+          Mastodon /
+          X）・画像変換を設定しましょう。各ステップは個別にスキップして後から設定できます。
         </p>
       </div>
       <button
@@ -76,108 +84,34 @@
         class:is-backward={onboarding.transitionDirection === -1}
         class:is-reduced-motion={onboarding.draft.reduceMotion}
       >
-        <!-- Step 1: Gemini AIフィルタ設定 -->
+        <!-- Step 1: AI文面フィルタのプロバイダ選択 -->
         {#if onboarding.step === "ai"}
           <article class="border step-card poto-stack">
             <div class="step-title-block poto-stack">
               <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>AI文面フィルタ（Gemini APIキー）</h6>
+              <h6>AI文面フィルタの選択</h6>
               <p class="guide-text">
-                投稿前に <code>gemini-4-hydrogen</code> が文面を確認し、<strong
-                  >pass（そのまま投稿）</strong
+                投稿前に文面を確認し、<strong>pass（そのまま投稿）</strong
                 >・<strong>revise（表現を和らげる提案）</strong>・<strong
                   >drop（非公開ログへ退避）</strong
-                >を判定します。APIキーはブラウザの LocalStorage
-                にのみ保存されます。
+                >を判定します。まず利用する AI
+                方式を選んでください（ブラウザ組み込み AI
+                対応端末ではAPIキー不要で利用できます）。
               </p>
             </div>
 
-            <label class="switch poto-switch">
-              <input
-                type="checkbox"
-                bind:checked={onboarding.draft.enableAiFilter}
-              />
-              <span>送信前AIフィルタを有効にする</span>
-            </label>
-
-            {#if onboarding.draft.enableAiFilter}
-              <div class="guide-box">
-                <strong>取得先:</strong>
-                <a
-                  href="https://aistudio.google.com/apikey"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Google AI Studio（APIキー作成画面） ↗
-                </a>
-                で「Create API key」をクリックし、<code>AIza...</code> から始まるキーをコピーして貼り付けます。
-              </div>
-
-              <div class="row wrap tiny-space input-action-row">
-                <div class="field label border input-grow">
-                  <input
-                    id="onb-gemini-key"
-                    class="active"
-                    type={onboarding.showGeminiKey ? "text" : "password"}
-                    autocomplete="off"
-                    placeholder="AIza..."
-                    bind:value={onboarding.draft.geminiApiKey}
-                  />
-                  <label class="active" for="onb-gemini-key">
-                    Gemini APIキー
-                  </label>
-                </div>
-                <div class="row tiny-space inline-actions">
-                  <button
-                    type="button"
-                    class="border small"
-                    onclick={onboarding.toggleGeminiKeyVisibility}
-                  >
-                    <i>
-                      {onboarding.showGeminiKey
-                        ? "visibility_off"
-                        : "visibility"}
-                    </i>
-                    <span>{onboarding.showGeminiKey ? "隠す" : "表示"}</span>
-                  </button>
-                  <button
-                    type="button"
-                    class="border small"
-                    disabled={onboarding.geminiCheck.loading}
-                    onclick={() => void onboarding.verifyGeminiKey()}
-                  >
-                    <i>check_circle</i>
-                    <span>
-                      {onboarding.geminiCheck.loading
-                        ? "確認中…"
-                        : "接続テスト"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {#if onboarding.geminiCheck.message}
-                <p
-                  class="status-msg"
-                  class:is-error={onboarding.geminiCheck.isError}
-                  class:is-ok={!onboarding.geminiCheck.isError}
-                >
-                  {onboarding.geminiCheck.message}
-                </p>
-              {/if}
-
-              <div class="field textarea label border">
-                <textarea
-                  id="onb-custom-prompt"
-                  class="active"
-                  rows={2}
-                  placeholder="例: 仕事の愚痴は drop 寄り、制作進捗や技術メモは pass でOK"
-                  bind:value={onboarding.draft.customPrompt}></textarea>
-                <label class="active" for="onb-custom-prompt">
-                  カスタム判定方針（任意）
-                </label>
-              </div>
-            {/if}
+            <AiFilterSettingsSection
+              draft={onboarding.draft}
+              aiConfig={onboarding.aiConfig}
+              showGeminiKey={onboarding.showGeminiKey}
+              geminiCheck={onboarding.geminiCheck}
+              idPrefix="onb-ai"
+              onSelectProvider={onboarding.selectAiProvider}
+              onSelectStrictness={onboarding.setAiStrictness}
+              onSelectThinkingLevel={onboarding.setAiThinkingLevel}
+              onToggleGeminiKeyVisibility={onboarding.toggleGeminiKeyVisibility}
+              onVerifyGeminiKey={() => void onboarding.verifyGeminiKey()}
+            />
 
             <nav class="wrap step-footer">
               <button
@@ -191,6 +125,56 @@
                 <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
                 <i>arrow_forward</i>
               </button>
+            </nav>
+          </article>
+        {/if}
+
+        <!-- Step 2: 前段ローカル共有 NG ワード辞書 -->
+        {#if onboarding.step === "ngwords"}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>共有 NG ワード辞書（AI判定の前段・オフライン動作）</h6>
+              <p class="guide-text">
+                AI
+                判定より前に端末内で即時照合し、不適切表現や避けたい語句のうっかり投稿を防ぎます。既定の公開辞書（MIT
+                / Unlicense）はデフォルト ON で IndexedDB にキャッシュされます。
+              </p>
+            </div>
+
+            <NgWordSettingsSection
+              ngWords={onboarding.draft.ngWords}
+              ngConfig={onboarding.ngConfig}
+              idPrefix="onb-ng"
+              compact={true}
+            />
+
+            <nav class="wrap step-footer">
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.prevStep}
+              >
+                <i>arrow_back</i>
+                <span>戻る</span>
+              </button>
+              <div class="row wrap tiny-space">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={onboarding.nextStep}
+                >
+                  スキップして次へ
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  onclick={onboarding.nextStep}
+                >
+                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
+                  <i>arrow_forward</i>
+                </button>
+              </div>
             </nav>
           </article>
         {/if}
@@ -737,31 +721,31 @@
           </article>
         {/if}
 
-        <!-- Step 5: 完了サマリー -->
-        {#if onboarding.step === "summary"}
+        <!-- Step 6: 画像変換オプション ＆ 完了サマリー -->
+        {#if onboarding.step === "media"}
           <article class="border step-card poto-stack">
             <div class="step-title-block poto-stack">
               <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>セットアップ内容の確認</h6>
+              <h6>画像変換オプション ＆ セットアップ完了</h6>
               <p class="guide-text">
-                以下の設定で poto
-                を開始します。後からいつでも上部の「設定」モーダルやターゲットバーから変更・アカウント追加できます。
+                送信前の画像変換（無変換 / WebP /
+                AVIF）を選択し、設定内容を確認して poto
+                を開始します。すべて後から「設定」モーダルで変更できます。
               </p>
             </div>
+
+            <ImageConvertSettingsSection
+              imageConvert={onboarding.draft.imageConvert}
+              idPrefix="onb-media"
+              onSelectFormat={onboarding.selectImageConvertFormat}
+            />
 
             <div class="summary-box poto-stack">
               <strong>現在のセットアップ内容</strong>
               <ul class="poto-stack">
-                <li>
-                  AI文面フィルタ:
-                  {#if !onboarding.draft.enableAiFilter}
-                    OFF（フィルタなしで投稿）
-                  {:else if onboarding.draft.geminiApiKey.trim()}
-                    ON（Gemini APIキー入力済み）
-                  {:else}
-                    ON（APIキー未入力・後から設定可能）
-                  {/if}
-                </li>
+                <li>AI文面フィルタ: {onboarding.aiSummaryLabel}</li>
+                <li>共有 NG ワード辞書: {onboarding.ngWordSummaryLabel}</li>
+                <li>画像変換: {onboarding.imageConvertSummaryLabel}</li>
                 <li>
                   有効な投稿先:
                   {onboarding.enabledTargetSummaries.length > 0
@@ -947,11 +931,6 @@
     color: var(--on-surface-variant);
   }
 
-  .guide-box a {
-    color: var(--primary);
-    text-decoration: underline;
-  }
-
   .visibility-block {
     display: flex;
     flex-direction: column;
@@ -973,10 +952,6 @@
     flex: 1 1 240px;
     min-width: 0;
     inline-size: 100%;
-  }
-
-  .inline-actions {
-    flex-shrink: 0;
   }
 
   .linked-banner {

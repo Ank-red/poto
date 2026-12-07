@@ -1,15 +1,25 @@
 import { geminiFilterService } from "../core/ai/geminiFilter";
+import { IMAGE_FORMAT_OPTIONS } from "../core/media/types";
 import { settingsService } from "../core/storage/settingsService";
 import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
 import type {
+  AiFilterStrictness,
+  AiProviderId,
+  AiThinkingLevel,
   AppSettings,
+  CachedNgWordList,
+  ImageConvertFormat,
   MastodonVisibility,
   PostTarget,
   XAuthMode,
   XOAuthSessionStatus,
 } from "../core/types";
+import {
+  AiConfigController,
+  NgWordConfigController,
+} from "./featureConfigState.svelte.ts";
 
 /** 接続テスト・検証処理の表示状態 */
 export interface CheckStatus {
@@ -59,8 +69,9 @@ export const PENDING_MIAUTH_KEY = "poto:miauth:pending";
 /** sessionStorage で共有する Mastodon OAuth 一時保存キー */
 export const PENDING_MASTODON_OAUTH_KEY = "poto:mastodon:oauth:pending";
 
-/** 初回セットアップの各ステップ識別子（Part 2 で NGワード・画像変換ステップ等を追加しやすい拡張構造） */
-export type OnboardingStepId = "ai" | "misskey" | "mastodon" | "x" | "summary";
+/** 初回セットアップの各ステップ識別子（全6ステップ） */
+export type OnboardingStepId =
+  "ai" | "ngwords" | "misskey" | "mastodon" | "x" | "media";
 
 /** ウィザードステップ定義メタ情報 */
 export interface OnboardingStepDef {
@@ -76,13 +87,19 @@ export interface OnboardingStepDef {
 
 /**
  * 初回セットアップウィザードのステップ一覧定義。
- * ステップ追加時はこの配列へ定義を差し込むことで、番号・インジケータ・前後遷移が連動する。
+ * 1. AI フィルタ選択 → 2. 共有 NG ワード辞書 → 3. Misskey → 4. Mastodon → 5. X → 6. 画像変換 ＆ 完了サマリー
  */
 export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   {
     id: "ai",
     shortLabel: "AIフィルタ",
-    label: "AI文面フィルタ",
+    label: "AI文面フィルタ選択",
+    skippable: true,
+  },
+  {
+    id: "ngwords",
+    shortLabel: "NGワード",
+    label: "共有NGワード辞書",
     skippable: true,
   },
   {
@@ -99,9 +116,9 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   },
   { id: "x", shortLabel: "X", label: "X連携", skippable: true },
   {
-    id: "summary",
-    shortLabel: "完了",
-    label: "完了サマリー",
+    id: "media",
+    shortLabel: "画像変換・完了",
+    label: "画像変換オプション ＆ 完了",
     skippable: false,
   },
 ];
@@ -163,6 +180,12 @@ export class OnboardingState {
     connected: false,
   });
 
+  /** AI プロバイダ可用性診断・モデルダウンロード制御 */
+  readonly aiConfig = new AiConfigController();
+
+  /** 共有 NG ワード辞書キャッシュ・購読管理制御 */
+  readonly ngConfig: NgWordConfigController;
+
   /** 定義済みステップ一覧 */
   readonly steps = ONBOARDING_STEPS;
 
@@ -213,6 +236,57 @@ export class OnboardingState {
     this.xTarget ? settingsService.resolveXMode(this.xTarget) : "intent",
   );
 
+  /** 完了サマリー用の AI フィルタ表示文字列 */
+  readonly aiSummaryLabel = $derived.by<string>(() => {
+    if (!this.draft.enableAiFilter || this.draft.aiProvider === "none") {
+      return "OFF（AIフィルタなしで投稿）";
+    }
+    if (this.draft.aiProvider === "browser-builtin") {
+      const status = this.aiConfig.availabilities["browser-builtin"].status;
+      return status === "available"
+        ? "ブラウザ組み込み AI（利用可能）"
+        : "ブラウザ組み込み AI（モデル要ダウンロード）";
+    }
+    if (this.draft.aiProvider === "local-gemma") {
+      const status = this.aiConfig.availabilities["local-gemma"].status;
+      return status === "available"
+        ? "ローカル LLM: Gemma 4 E2B（準備済み）"
+        : "ローカル LLM: Gemma 4 E2B（要ダウンロード）";
+    }
+    return this.draft.geminiApiKey.trim()
+      ? "Gemini API（APIキー入力済み）"
+      : "Gemini API（APIキー未入力・後から設定可能）";
+  });
+
+  /** 完了サマリー用の NG ワード辞書表示文字列 */
+  readonly ngWordSummaryLabel = $derived.by<string>(() => {
+    if (!this.draft.ngWords.enabled) {
+      return "OFF";
+    }
+    const enabledSubs = this.draft.ngWords.subscriptions.filter(
+      (s) => s.enabled,
+    ).length;
+    const customCount = this.draft.ngWords.customWords.length;
+    return `ON（公開辞書 ${enabledSubs} 件・カスタム ${customCount} 語）`;
+  });
+
+  /** 完了サマリー用の画像変換設定表示文字列 */
+  readonly imageConvertSummaryLabel = $derived.by<string>(() => {
+    const meta = IMAGE_FORMAT_OPTIONS.find(
+      (opt) => opt.format === this.draft.imageConvert.format,
+    );
+    if (this.draft.imageConvert.format === "webp") {
+      const detail = this.draft.imageConvert.webpLossless
+        ? "ロスレス"
+        : `品質 ${this.draft.imageConvert.webpQuality}`;
+      return `${meta?.label ?? "WebP"}（${detail}）`;
+    }
+    if (this.draft.imageConvert.format === "avif") {
+      return `${meta?.label ?? "AVIF"}（品質 ${this.draft.imageConvert.avifQuality} / 速度 ${this.draft.imageConvert.avifSpeed}）`;
+    }
+    return meta?.label ?? "無変換（原本のまま）";
+  });
+
   /** 完了サマリー用の有効ターゲット名一覧 */
   readonly enabledTargetSummaries = $derived.by<string[]>(() =>
     this.draft.targets
@@ -250,11 +324,20 @@ export class OnboardingState {
     onPersistDraft: (draft: AppSettings) => void;
     onComplete: (finalSettings: AppSettings) => void;
     onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
+    onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
   }) {
     this.onPersistDraft = options.onPersistDraft;
     this.onComplete = options.onComplete;
     this.onRefreshXOAuth = options.onRefreshXOAuth;
+    this.ngConfig = new NgWordConfigController({
+      onCachesUpdated: options.onNgWordCachesUpdated,
+    });
   }
+
+  /** ウィザード破棄時に進行中のモデルダウンロード等を中断する */
+  destroy = (): void => {
+    this.aiConfig.dispose();
+  };
 
   /**
    * 現在の設定と X OAuth セッション状態からセットアップ画面を初期化する。
@@ -324,7 +407,48 @@ export class OnboardingState {
     this.showMastodonManualToken = Boolean(
       this.mastodonTarget?.token?.trim() && !this.mastodonTarget?.accountHandle,
     );
+
+    void this.ngConfig.loadCaches();
+    void this.aiConfig.refreshAvailability().then((availabilities) => {
+      // 初回未設定時のみ、ブラウザ組み込み AI が利用可能ならデフォルト推奨として優先選択する
+      if (
+        !source.setupCompleted &&
+        !this.draft.geminiApiKey.trim() &&
+        this.draft.aiProvider === "gemini"
+      ) {
+        const recommended =
+          availabilities["browser-builtin"].status === "available" ||
+          availabilities["browser-builtin"].status === "downloadable"
+            ? "browser-builtin"
+            : "gemini";
+        if (recommended === "browser-builtin") {
+          this.draft.aiProvider = "browser-builtin";
+          this.draft.enableAiFilter = true;
+        }
+      }
+    });
   }
+
+  /** AI プロバイダを選択し、`enableAiFilter` との整合を維持する。 */
+  selectAiProvider = (provider: AiProviderId): void => {
+    this.draft.aiProvider = provider;
+    this.draft.enableAiFilter = provider !== "none";
+  };
+
+  /** AI 判定厳格度プリセットを切り替える。 */
+  setAiStrictness = (strictness: AiFilterStrictness): void => {
+    this.draft.aiFilterStrictness = strictness;
+  };
+
+  /** Gemini 推論レベルを切り替える。 */
+  setAiThinkingLevel = (level: AiThinkingLevel): void => {
+    this.draft.aiThinkingLevel = level;
+  };
+
+  /** 送信前の画像変換フォーマットを切り替える。 */
+  selectImageConvertFormat = (format: ImageConvertFormat): void => {
+    this.draft.imageConvert.format = format;
+  };
 
   /**
    * 初期化後に非同期解決された X OAuth セッション状態をドラフトを壊さず同期する。

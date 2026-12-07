@@ -1,5 +1,6 @@
 <script lang="ts">
   import FilterResult from "../components/FilterResult.svelte";
+  import NgWordAlert from "../components/NgWordAlert.svelte";
   import PostHistoryList from "../components/PostHistoryList.svelte";
   import Send from "../components/Send.svelte";
   import SetupGuideBanner from "../components/SetupGuideBanner.svelte";
@@ -21,6 +22,16 @@
   onOpenOnboarding={() => app.openOnboarding("ai")}
 />
 
+<!-- 前段ローカルNGワード辞書ヒット時の確認パネル -->
+<NgWordAlert
+  result={app.ngWordCheckResult}
+  disabled={app.isBusy}
+  hasAiStepNext={app.isAiFilterEffectivelyEnabled}
+  onTuckOff={() => void app.handleTuckOffFromNgWord()}
+  onContinue={() => void app.handleContinueAfterNgWord()}
+  onBackToEdit={app.handleDismissNgWordAlert}
+/>
+
 <!-- AI判定結果・修正比較・退避確認エリア -->
 <FilterResult
   view={app.filterView}
@@ -34,6 +45,36 @@
   onOpenSettings={app.openSettings}
   onDismiss={app.handleDismissFilter}
 />
+
+<!-- 画像変換（WASM+WebWorker）中の進捗プログレスバー -->
+{#if app.isConvertingMedia && app.mediaConvertProgress}
+  {@const progress = app.mediaConvertProgress}
+  <article
+    class="border poto-stack converting-bar"
+    aria-live="polite"
+    aria-label="画像を変換中"
+  >
+    <div class="row tiny-space wrap converting-head">
+      <strong class="max">
+        画像を {app.settings.imageConvert.format.toUpperCase()} へ変換中…（{progress.currentIndex}
+        / {progress.totalCount} 件）
+      </strong>
+      <span class="converting-percent">{progress.percent}%</span>
+      <button
+        type="button"
+        class="border small"
+        onclick={app.handleCancelMediaConvert}
+      >
+        <i>close</i>
+        <span>キャンセル</span>
+      </button>
+    </div>
+    <progress value={progress.percent} max={100}></progress>
+    <span class="converting-file" title={progress.fileName}>
+      処理中: {progress.fileName}
+    </span>
+  </article>
+{/if}
 
 <!-- 並列送信中の進捗インジケータ -->
 {#if app.isDispatching}
@@ -123,6 +164,49 @@
 />
 
 <style>
+  .converting-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.8rem 1rem;
+    border-radius: 0.9rem;
+    border-color: var(--primary);
+    background: color-mix(
+      in srgb,
+      var(--primary-container) 24%,
+      var(--surface-container-low)
+    );
+    font-size: 0.86rem;
+  }
+
+  .converting-head {
+    align-items: center;
+  }
+
+  .converting-head strong {
+    min-width: 0;
+  }
+
+  .converting-percent {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--primary);
+  }
+
+  .converting-bar progress {
+    inline-size: 100%;
+  }
+
+  .converting-file {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--on-surface-variant);
+  }
+
   .dispatching-bar {
     padding: 0.75rem 1rem;
     border-radius: 0.9rem;

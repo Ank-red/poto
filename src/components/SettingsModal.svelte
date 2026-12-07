@@ -1,7 +1,15 @@
 <script lang="ts">
-  import type { AppSettings, XOAuthSessionStatus } from "../core/types";
+  import { onDestroy } from "svelte";
+  import type {
+    AppSettings,
+    CachedNgWordList,
+    XOAuthSessionStatus,
+  } from "../core/types";
   import { activateModalFocus } from "../core/ui/modalFocus";
   import { SettingsState } from "../states/settingsState.svelte.ts";
+  import AiFilterSettingsSection from "./settings/AiFilterSettingsSection.svelte";
+  import ImageConvertSettingsSection from "./settings/ImageConvertSettingsSection.svelte";
+  import NgWordSettingsSection from "./settings/NgWordSettingsSection.svelte";
 
   interface SettingsModalProps {
     open: boolean;
@@ -12,6 +20,7 @@
     onSave: (nextSettings: AppSettings) => void;
     onPersistSilently: (nextSettings: AppSettings) => void;
     onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
+    onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
     onOpenOnboarding: () => void;
     onRequestClose: (isDirty: boolean) => void;
     onClose: () => void;
@@ -26,6 +35,7 @@
     onSave,
     onPersistSilently,
     onRefreshXOAuth,
+    onNgWordCachesUpdated,
     onOpenOnboarding,
     onRequestClose,
     onClose,
@@ -38,7 +48,10 @@
     onPersistSilently: (next) => onPersistSilently(next),
     onClose: () => onClose(),
     onRefreshXOAuth: () => onRefreshXOAuth(),
+    onNgWordCachesUpdated: (caches) => onNgWordCachesUpdated?.(caches),
   });
+
+  onDestroy(settingsState.destroy);
 
   // open が false -> true に変わった瞬間だけドラフトを初期化する（非同期セッション更新による編集消失を防止）
   let wasOpen = false;
@@ -121,122 +134,71 @@
     class="modal-form poto-stack"
     onsubmit={settingsState.handleSubmit}
   >
-    <!-- AI文面フィルタ設定 -->
+    <!-- AI文面フィルタ設定（プロバイダ抽象化・選択UI） -->
     <section class="settings-section poto-stack">
       <div class="row wrap section-heading">
-        <h6 class="max">AI文面フィルタ（gemini-4-hydrogen）</h6>
-        <label class="switch poto-switch">
-          <input
-            type="checkbox"
-            bind:checked={settingsState.draft.enableAiFilter}
-          />
-          <span>送信前フィルタを有効にする</span>
-        </label>
-      </div>
-
-      <div class="field-block poto-stack">
-        <div class="row wrap tiny-space secret-row">
-          <div class="field label border input-grow">
+        <h6 class="max">AI文面フィルタ</h6>
+        {#if settingsState.draft.aiProvider !== "none"}
+          <label class="switch poto-switch">
             <input
-              id="gemini-api-key"
-              class="active"
-              type={settingsState.showGeminiKey ? "text" : "password"}
-              autocomplete="off"
-              placeholder="AIza..."
-              bind:value={settingsState.draft.geminiApiKey}
+              type="checkbox"
+              bind:checked={settingsState.draft.enableAiFilter}
             />
-            <label class="active" for="gemini-api-key">Gemini APIキー</label>
-          </div>
-          <div class="row tiny-space inline-actions">
-            <button
-              type="button"
-              class="border small"
-              onclick={settingsState.toggleGeminiKeyVisibility}
-            >
-              <i>
-                {settingsState.showGeminiKey ? "visibility_off" : "visibility"}
-              </i>
-              <span>{settingsState.showGeminiKey ? "隠す" : "表示"}</span>
-            </button>
-            <button
-              type="button"
-              class="border small"
-              disabled={settingsState.geminiCheck.loading}
-              onclick={() => void settingsState.verifyGeminiApiKey()}
-            >
-              <i>check_circle</i>
-              <span>
-                {settingsState.geminiCheck.loading ? "確認中…" : "接続テスト"}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {#if settingsState.geminiCheck.message}
-          <p
-            class="field-hint"
-            class:is-error={settingsState.geminiCheck.isError}
-            class:is-ok={!settingsState.geminiCheck.isError}
-          >
-            {settingsState.geminiCheck.message}
-          </p>
-        {:else}
-          <p class="field-hint">
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Google AI Studio ↗
-            </a>
-            で発行した APIキー（<code>AIza...</code
-            >）を入力します。「接続テスト」はトークンを消費せず有効性を確認します。
-          </p>
+            <span>送信前フィルタを有効にする</span>
+          </label>
         {/if}
       </div>
 
-      <div class="field-block poto-stack">
-        <span class="mini-label">AI 推論レベル（応答速度と精度のバランス）</span
-        >
-        <nav class="group connected mode-nav" aria-label="AI 推論レベル">
-          <button
-            type="button"
-            class="small"
-            class:active={settingsState.draft.aiThinkingLevel === "low"}
-            onclick={() => settingsState.setAiThinkingLevel("low")}
-          >
-            高速（推奨）
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={settingsState.draft.aiThinkingLevel === "medium"}
-            onclick={() => settingsState.setAiThinkingLevel("medium")}
-          >
-            標準
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={settingsState.draft.aiThinkingLevel === "high"}
-            onclick={() => settingsState.setAiThinkingLevel("high")}
-          >
-            精密
-          </button>
-        </nav>
+      <AiFilterSettingsSection
+        draft={settingsState.draft}
+        aiConfig={settingsState.aiConfig}
+        showGeminiKey={settingsState.showGeminiKey}
+        geminiCheck={settingsState.geminiCheck}
+        idPrefix="settings-ai"
+        onSelectProvider={settingsState.selectAiProvider}
+        onSelectStrictness={settingsState.setAiStrictness}
+        onSelectThinkingLevel={settingsState.setAiThinkingLevel}
+        onToggleGeminiKeyVisibility={settingsState.toggleGeminiKeyVisibility}
+        onVerifyGeminiKey={() => void settingsState.verifyGeminiApiKey()}
+      />
+    </section>
+
+    <!-- 前段ローカル共有 NG ワード辞書 -->
+    <section class="settings-section poto-stack">
+      <div class="row wrap section-heading">
+        <div class="max heading-text poto-stack">
+          <h6>前段ローカル NG ワード辞書</h6>
+          <p class="field-hint">
+            AI
+            判定より前に端末内で同期・オフライン照合します（NFKC＋大小文字正規化）。
+          </p>
+        </div>
       </div>
 
-      <div class="field textarea label border">
-        <textarea
-          id="custom-prompt"
-          class="active"
-          rows={3}
-          placeholder="例: 仕事の愚痴や体調のネガティブな独り言は drop 寄りにしてください。技術メモは pass でOK。"
-          bind:value={settingsState.draft.customPrompt}></textarea>
-        <label class="active" for="custom-prompt">
-          カスタム判定方針（任意）
-        </label>
+      <NgWordSettingsSection
+        ngWords={settingsState.draft.ngWords}
+        ngConfig={settingsState.ngConfig}
+        idPrefix="settings-ng"
+      />
+    </section>
+
+    <!-- 送信前の画像変換オプション（WASM + Web Worker） -->
+    <section class="settings-section poto-stack">
+      <div class="row wrap section-heading">
+        <div class="max heading-text poto-stack">
+          <h6>画像変換オプション</h6>
+          <p class="field-hint">
+            ブラウザ内の WASM + Web Worker で送信前に WebP / AVIF
+            へ変換できます。
+          </p>
+        </div>
       </div>
+
+      <ImageConvertSettingsSection
+        imageConvert={settingsState.draft.imageConvert}
+        idPrefix="settings-media"
+        onSelectFormat={settingsState.selectImageConvertFormat}
+      />
     </section>
 
     <!-- 投稿先ターゲット管理（並べ替え・グループ化対応） -->
@@ -1094,10 +1056,6 @@
     inline-size: 100%;
   }
 
-  .inline-actions {
-    flex-shrink: 0;
-  }
-
   .mode-nav {
     display: flex;
     flex-wrap: wrap;
@@ -1216,11 +1174,6 @@
     min-width: 0;
     max-inline-size: 100%;
     word-break: break-word;
-  }
-
-  .field-hint a {
-    color: var(--primary);
-    text-decoration: underline;
   }
 
   .field-hint.is-ok {

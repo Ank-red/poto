@@ -10,8 +10,19 @@ describe("SettingsService", () => {
   test("デフォルト設定が仕様通りの初期値を持つ", () => {
     const defaults = service.createDefaultSettings();
 
+    expect(defaults.aiProvider).toBe("gemini");
+    expect(defaults.aiFilterStrictness).toBe("standard");
     expect(defaults.enableAiFilter).toBe(true);
     expect(defaults.aiThinkingLevel).toBe("low");
+    expect(defaults.ngWords.enabled).toBe(true);
+    expect(defaults.ngWords.subscriptions.length).toBeGreaterThanOrEqual(3);
+    expect(defaults.imageConvert).toEqual({
+      format: "none",
+      webpLossless: false,
+      webpQuality: 82,
+      avifQuality: 65,
+      avifSpeed: 6,
+    });
     expect(defaults.themePreference).toBe("auto");
     expect(defaults.reduceMotion).toBe(false);
     expect(defaults.setupCompleted).toBe(false);
@@ -175,5 +186,47 @@ describe("SettingsService", () => {
     expect(service.isTargetReady(settings.targets[1], false)).toBe(false);
     settings.targets[1].token = "md-tok";
     expect(service.isTargetReady(settings.targets[1], false)).toBe(true);
+
+    // ブラウザ組み込み AI 選択時は Gemini API キー未設定でも警告にならない
+    settings.aiProvider = "browser-builtin";
+    const browserAiIssues = service.getSetupIssues(settings, false);
+    expect(browserAiIssues.some((i) => i.id === "missing-gemini-key")).toBe(
+      false,
+    );
+  });
+
+  test("sanitizeSettings が画像変換パラメータ・NGワード重複・aiProvider=none整合を正規化する", () => {
+    const defaults = service.createDefaultSettings();
+    const sanitized = service.sanitizeSettings({
+      ...defaults,
+      aiProvider: "none",
+      enableAiFilter: true,
+      aiFilterStrictness: "relaxed",
+      ngWords: {
+        ...defaults.ngWords,
+        customWords: ["  暴言 ", "暴言", ""],
+        excludedWords: [" テスト ", "ﾃｽﾄ"],
+      },
+      imageConvert: {
+        format: "avif",
+        webpLossless: true,
+        webpQuality: 150,
+        avifQuality: 0,
+        avifSpeed: 20,
+      },
+    });
+
+    expect(sanitized.aiProvider).toBe("none");
+    expect(sanitized.enableAiFilter).toBe(false);
+    expect(sanitized.aiFilterStrictness).toBe("relaxed");
+    expect(sanitized.ngWords.customWords).toEqual(["暴言"]);
+    expect(sanitized.ngWords.excludedWords).toEqual(["テスト"]);
+    expect(sanitized.imageConvert).toEqual({
+      format: "avif",
+      webpLossless: true,
+      webpQuality: 100,
+      avifQuality: 1,
+      avifSpeed: 10,
+    });
   });
 });

@@ -27,7 +27,7 @@
     chips={app.targetChips}
     activeView={app.activeView}
     privateLogCount={app.privateLogCount}
-    enableAiFilter={app.settings.enableAiFilter}
+    enableAiFilter={app.isAiFilterEffectivelyEnabled}
     themeIcon={app.themeIcon}
     themeLabel={app.themeLabel}
     onToggleChip={app.handleToggleChip}
@@ -92,6 +92,7 @@
   onSave={app.handleSaveSettings}
   onPersistSilently={app.handlePersistSettingsSilently}
   onRefreshXOAuth={app.refreshXOAuthSession}
+  onNgWordCachesUpdated={app.handleNgWordCachesUpdated}
   onOpenOnboarding={() => app.openOnboarding("ai")}
   onRequestClose={app.requestCloseSettings}
   onClose={app.closeSettings}

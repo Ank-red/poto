@@ -1,7 +1,11 @@
+import { isFilterAbortError } from "../core/ai/promptBuilder";
+import { aiProviderRegistry } from "../core/ai/providerRegistry";
+import { ngWordService } from "../core/filter/ngWordService";
 import {
-  geminiFilterService,
-  isFilterAbortError,
-} from "../core/ai/geminiFilter";
+  imageConverterService,
+  isImageConvertAbortError,
+} from "../core/media/imageConverter";
+import type { ImageConvertProgress } from "../core/media/types";
 import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
@@ -11,8 +15,11 @@ import { countXWeightedLength, xTargetService } from "../core/targets/x";
 import { themeService } from "../core/theme/themeService";
 import type {
   ActiveView,
+  AiProviderId,
   AppSettings,
+  CachedNgWordList,
   FilterDecision,
+  NgWordCheckResult,
   PostHistoryRecord,
   PostTarget,
   PrivateLogRecord,
@@ -280,8 +287,20 @@ export class AppState {
   /** AI文面フィルタ実行中フラグ */
   isFiltering = $state<boolean>(false);
 
+  /** 送信前画像変換（WASM+Worker）実行中フラグ */
+  isConvertingMedia = $state<boolean>(false);
+
+  /** 送信前画像変換のリアルタイム進捗情報 */
+  mediaConvertProgress = $state<ImageConvertProgress | null>(null);
+
   /** SNS並列送信実行中フラグ */
   isDispatching = $state<boolean>(false);
+
+  /** IndexedDB から読み込んだ共有NGワード辞書キャッシュ（`id -> CachedNgWordList`） */
+  ngWordCaches = $state<Record<string, CachedNgWordList>>({});
+
+  /** 前段ローカルNGワード辞書でヒットした際の確認UI表示データ */
+  ngWordCheckResult = $state<NgWordCheckResult | null>(null);
 
   /** AIフィルタ実行エラーメッセージ */
   filterError = $state<string | null>(null);
@@ -331,8 +350,15 @@ export class AppState {
   /** 表示中の確認ダイアログ状態 */
   confirmDialog = $state<ConfirmDialogState | null>(null);
 
-  /** フィルタリングまたは送信処理が進行中かどうか */
-  readonly isBusy = $derived(this.isFiltering || this.isDispatching);
+  /** フィルタリング・画像変換・送信処理のいずれかが進行中かどうか */
+  readonly isBusy = $derived(
+    this.isFiltering || this.isConvertingMedia || this.isDispatching,
+  );
+
+  /** 現在の設定で送信前 AI フィルタが実効 ON かどうか */
+  readonly isAiFilterEffectivelyEnabled = $derived(
+    this.settings.enableAiFilter && this.settings.aiProvider !== "none",
+  );
 
   /** 有効な投稿先ターゲット一覧 */
   readonly enabledTargets = $derived.by(() =>
@@ -543,10 +569,16 @@ export class AppState {
         : "";
 
     if (this.isFiltering) {
+      const providerHeadline =
+        this.settings.aiProvider === "browser-builtin"
+          ? "ブラウザ組み込み AI で文面を確認中…"
+          : this.settings.aiProvider === "local-gemma"
+            ? "ローカル LLM（Gemma 4 E2B）で文面を確認中…"
+            : "AIフィルタ（gemini-4-hydrogen）で文面を確認中…";
       return {
         mode: "loading",
         pillLabel: "ANALYZING",
-        headline: "AIフィルタ（gemini-4-hydrogen）で文面を確認中…",
+        headline: providerHeadline,
         description: "公開してよい内容か、表現を和らげるべきか判定しています。",
         originalText,
         revisedLength,
@@ -691,24 +723,40 @@ export class AppState {
   private historyCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
   private noticeAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
   private filterAbortController: AbortController | null = null;
+  private mediaConvertAbortController: AbortController | null = null;
 
   /**
    * 起動時の初期化を行う。永続ストレージ要求、OAuth/MiAuth 復帰処理、
-   * 下書き・ログ・履歴の読み込み、および未セットアップ時のオンボーディング遷移を行う。
+   * 下書き・ログ・履歴・NGワード辞書キャッシュの読み込み、および未セットアップ時のオンボーディング遷移を行う。
    */
   initialize = async (): Promise<void> => {
     this.storagePersisted = await storageService.requestPersistentStorage();
 
-    const [draftResult, logsResult, historyResult, xSessionResult] =
-      await Promise.allSettled([
-        storageService.loadDraft(),
-        storageService.loadPrivateLogs(),
-        storageService.loadPostHistory(),
-        xTargetService.fetchOAuthSession(),
-      ]);
+    const [
+      draftResult,
+      logsResult,
+      historyResult,
+      xSessionResult,
+      ngCacheResult,
+    ] = await Promise.allSettled([
+      storageService.loadDraft(),
+      storageService.loadPrivateLogs(),
+      storageService.loadPostHistory(),
+      xTargetService.fetchOAuthSession(),
+      storageService.loadNgWordLists(),
+    ]);
 
     if (xSessionResult.status === "fulfilled") {
       this.xOAuthSession = xSessionResult.value;
+    }
+
+    if (ngCacheResult.status === "fulfilled") {
+      const map: Record<string, CachedNgWordList> = {};
+      for (const item of ngCacheResult.value) {
+        map[item.id] = item;
+      }
+      this.ngWordCaches = map;
+      this.syncMissingNgWordPresetsInBackground();
     }
 
     if (draftResult.status === "fulfilled" && draftResult.value) {
@@ -781,6 +829,19 @@ export class AppState {
       this.filterAbortController.abort();
       this.filterAbortController = null;
     }
+    if (this.mediaConvertAbortController) {
+      this.mediaConvertAbortController.abort();
+      this.mediaConvertAbortController = null;
+    }
+    aiProviderRegistry.disposeAll();
+    imageConverterService.dispose();
+  };
+
+  /** 設定モーダルやウィザードで更新された NG ワードキャッシュを即座に反映する。 */
+  handleNgWordCachesUpdated = (
+    nextCaches: Record<string, CachedNgWordList>,
+  ): void => {
+    this.ngWordCaches = { ...nextCaches };
   };
 
   /** Cloudflare Workers の X OAuth セッション状態を再取得する。 */
@@ -805,10 +866,15 @@ export class AppState {
 
   /** ヘッダーからワンタップで AI フィルタの ON/OFF を切り替える。 */
   handleToggleAiFilter = (): void => {
-    const nextEnabled = !this.settings.enableAiFilter;
+    const nextEnabled = !this.isAiFilterEffectivelyEnabled;
+    const nextProvider: AiProviderId =
+      nextEnabled && this.settings.aiProvider === "none"
+        ? "gemini"
+        : this.settings.aiProvider;
     const nextSettings: AppSettings = {
       ...this.settings,
       enableAiFilter: nextEnabled,
+      aiProvider: nextProvider,
     };
     this.settings = nextSettings;
     settingsService.saveSettings(nextSettings);
@@ -816,7 +882,7 @@ export class AppState {
       tone: "info",
       text: nextEnabled
         ? "AI文面フィルタを ON にしました。"
-        : "AI文面フィルタを OFF にしました（フィルタなしで送信されます）。",
+        : "AI文面フィルタを OFF にしました（AIフィルタなしで送信されます）。",
     });
   };
 
@@ -943,14 +1009,16 @@ export class AppState {
     this.currentDraftFiles = payload.files;
     this.scheduleDraftSave(payload);
 
-    // 入力内容が変化したら、古い判定パネルおよび前回の再送信コンテキストをクリアし新下書き消失を防止する
+    // 入力内容が変化したら、古い判定パネル・NGワード警告・前回の再送信コンテキストをクリアし新下書き消失を防止する
     if (
       this.pendingSubmission ||
+      this.ngWordCheckResult ||
       this.filterError ||
       this.filterDecision ||
       this.retryContext
     ) {
       this.pendingSubmission = null;
+      this.ngWordCheckResult = null;
       this.filterError = null;
       this.filterDecision = null;
       this.retryContext = null;
@@ -958,7 +1026,8 @@ export class AppState {
   };
 
   /**
-   * `Send.svelte` の送信イベントを受け、事前チェック → AIフィルタ → 上限確認 → 並列送信を開始する。
+   * `Send.svelte` の送信イベントを受け、
+   * 前段ローカルNGワード辞書（同期・オフライン）→ AIフィルタ → 上限確認 → 画像変換 → 並列送信を実行する。
    * @param payload 送信された本文および添付ファイル一覧
    */
   handleSendSubmit = async (payload: SendPayload): Promise<void> => {
@@ -969,6 +1038,9 @@ export class AppState {
     this.setNotice(null);
     this.latestResults = null;
     this.retryContext = null;
+    this.ngWordCheckResult = null;
+    this.filterDecision = null;
+    this.filterError = null;
 
     if (this.enabledTargets.length === 0) {
       this.setNotice({
@@ -980,8 +1052,84 @@ export class AppState {
 
     this.pendingSubmission = payload;
 
-    // テキストがあり、AIフィルタ有効時のみ gemini-4-hydrogen を呼び出す
-    if (this.settings.enableAiFilter && payload.text.trim().length > 0) {
+    // 1. 最前段: ローカル共有 NG ワード辞書フィルタ（同期・オフライン・0ms）
+    if (this.settings.ngWords.enabled && payload.text.trim().length > 0) {
+      const ngResult = ngWordService.checkText(
+        payload.text,
+        this.settings.ngWords,
+        this.ngWordCaches,
+      );
+      if (ngResult.hit) {
+        this.ngWordCheckResult = ngResult;
+        return;
+      }
+    }
+
+    // 2. AI フィルタ判定（またはスキップして上限確認・画像変換・送信へ）
+    await this.runAiFilterOrDispatch(payload);
+  };
+
+  /** NG ワード確認パネルから「このまま続行」を選んだ際に AI 判定／送信パイプラインを再開する。 */
+  handleContinueAfterNgWord = async (): Promise<void> => {
+    if (this.isBusy || !this.pendingSubmission) {
+      return;
+    }
+    const payload = this.pendingSubmission;
+    this.ngWordCheckResult = null;
+    await this.runAiFilterOrDispatch(payload);
+  };
+
+  /** NG ワード確認パネルから「非公開ログへ退避」を選んだ際に `private_logs` へ保存して終了する。 */
+  handleTuckOffFromNgWord = async (): Promise<void> => {
+    if (!this.pendingSubmission || !this.ngWordCheckResult) {
+      return;
+    }
+
+    const wordsLabel = this.ngWordCheckResult.matchedWords.join("・");
+    try {
+      await storageService.savePrivateLog({
+        text: this.pendingSubmission.text,
+        reason: `ローカルNGワード辞書ヒット（${wordsLabel}）により非公開ログへ退避しました。`,
+        status: "drop",
+        fileNames: this.pendingSubmission.files.map((file) => file.name),
+      });
+
+      await this.refreshPrivateLogs();
+      await this.resetComposerAndDraft();
+
+      this.pendingSubmission = null;
+      this.ngWordCheckResult = null;
+      this.filterDecision = null;
+      this.filterError = null;
+      this.retryContext = null;
+      this.setNotice({
+        tone: "info",
+        text: "NGワード検出文面を投稿せず、非公開ログへしまいました。",
+      });
+    } catch (error: unknown) {
+      this.setNotice({
+        tone: "warning",
+        text:
+          error instanceof Error
+            ? `非公開ログの保存に失敗しました: ${error.message}`
+            : "非公開ログの保存に失敗しました。",
+      });
+    }
+  };
+
+  /** NG ワード確認パネルを閉じて編集画面へ戻る。 */
+  handleDismissNgWordAlert = (): void => {
+    this.pendingSubmission = null;
+    this.ngWordCheckResult = null;
+  };
+
+  /** 進行中の送信前画像変換（WASM+Worker）をキャンセルする。 */
+  handleCancelMediaConvert = (): void => {
+    this.mediaConvertAbortController?.abort();
+  };
+
+  private async runAiFilterOrDispatch(payload: SendPayload): Promise<void> {
+    if (this.isAiFilterEffectivelyEnabled && payload.text.trim().length > 0) {
       this.isFiltering = true;
       this.filterError = null;
       this.filterDecision = null;
@@ -990,11 +1138,13 @@ export class AppState {
       this.filterAbortController = controller;
 
       try {
-        const decision = await geminiFilterService.evaluate({
+        const provider = aiProviderRegistry.get(this.settings.aiProvider);
+        const decision = await provider.evaluate({
           apiKey: this.settings.geminiApiKey,
           text: payload.text,
           fileCount: payload.files.length,
           customPrompt: this.settings.customPrompt,
+          strictness: this.settings.aiFilterStrictness,
           thinkingLevel: this.settings.aiThinkingLevel,
           signal: controller.signal,
         });
@@ -1038,7 +1188,7 @@ export class AppState {
     this.filterDecision = null;
     this.filterError = null;
     this.startDispatchWithLimitCheck(payload.text, payload.files, "skipped");
-  };
+  }
 
   /** 実行中の AI フィルタリクエストを中断する。 */
   handleCancelFilter = (): void => {
@@ -1198,14 +1348,71 @@ export class AppState {
       return;
     }
 
-    this.isDispatching = true;
     this.setNotice(null);
 
+    const convertSettings = this.settings.imageConvert;
+    let preparedMedia = null;
+    if (context.files.length > 0 && convertSettings.format !== "none") {
+      this.isConvertingMedia = true;
+      this.mediaConvertProgress = {
+        currentIndex: 1,
+        totalCount: context.files.length,
+        fileName: context.files[0].name,
+        percent: 0,
+      };
+      const controller = new AbortController();
+      this.mediaConvertAbortController = controller;
+
+      try {
+        preparedMedia = await imageConverterService.prepareBatch(
+          context.files,
+          convertSettings,
+          {
+            onProgress: (progress) => {
+              this.mediaConvertProgress = progress;
+            },
+            signal: controller.signal,
+          },
+        );
+      } catch (error: unknown) {
+        if (isImageConvertAbortError(error)) {
+          this.setNotice({
+            tone: "info",
+            text: "画像変換をキャンセルしました（再送信は行われていません）。",
+          });
+        } else {
+          this.setNotice({
+            tone: "warning",
+            text:
+              error instanceof Error
+                ? `画像変換に失敗しました: ${error.message}`
+                : "画像変換中にエラーが発生しました。",
+          });
+        }
+        return;
+      } finally {
+        if (this.mediaConvertAbortController === controller) {
+          this.mediaConvertAbortController = null;
+        }
+        this.isConvertingMedia = false;
+        this.mediaConvertProgress = null;
+      }
+    }
+
+    this.isDispatching = true;
+
     try {
-      const retryResults = await postDispatcherService.dispatchSelected(
-        retryTargets,
-        { text: context.text, files: context.files },
-      );
+      const retryResults = preparedMedia
+        ? await postDispatcherService.dispatchSelectedPrepared(
+            retryTargets,
+            context.text,
+            preparedMedia,
+            convertSettings,
+          )
+        : await postDispatcherService.dispatchSelected(retryTargets, {
+            text: context.text,
+            files: context.files,
+          });
 
       // 既存の最新結果へ再送信結果を取り込む
       const retryMap = new Map(
@@ -2035,24 +2242,102 @@ export class AppState {
     void this.executeDispatch(text, files, filterStatus, filterReason);
   }
 
+  private syncMissingNgWordPresetsInBackground(): void {
+    if (!this.settings.ngWords.enabled) {
+      return;
+    }
+    const missingIds = this.settings.ngWords.subscriptions
+      .filter((sub) => sub.enabled && !this.ngWordCaches[sub.id])
+      .map((sub) => sub.id);
+    if (missingIds.length === 0) {
+      return;
+    }
+
+    void ngWordService
+      .syncSubscriptions(this.settings.ngWords, storageService, missingIds)
+      .then(({ caches }) => {
+        this.ngWordCaches = caches;
+      })
+      .catch(() => {
+        // 初回オフライン時は静かにスキップし、次回または手動最新化時に取得する
+      });
+  }
+
   private async executeDispatch(
     text: string,
     files: File[],
     filterStatus: StoredFilterStatus,
     filterReason?: string,
   ): Promise<void> {
-    if (this.isDispatching) {
+    if (this.isDispatching || this.isConvertingMedia) {
       return;
     }
 
-    this.isDispatching = true;
     this.setNotice(null);
 
+    const convertSettings = this.settings.imageConvert;
+    let preparedMedia = null;
+    if (files.length > 0 && convertSettings.format !== "none") {
+      this.isConvertingMedia = true;
+      this.mediaConvertProgress = {
+        currentIndex: 1,
+        totalCount: files.length,
+        fileName: files[0].name,
+        percent: 0,
+      };
+      const controller = new AbortController();
+      this.mediaConvertAbortController = controller;
+
+      try {
+        preparedMedia = await imageConverterService.prepareBatch(
+          files,
+          convertSettings,
+          {
+            onProgress: (progress) => {
+              this.mediaConvertProgress = progress;
+            },
+            signal: controller.signal,
+          },
+        );
+      } catch (error: unknown) {
+        if (isImageConvertAbortError(error)) {
+          this.setNotice({
+            tone: "info",
+            text: "画像変換をキャンセルしました（投稿は送信されていません）。",
+          });
+        } else {
+          this.setNotice({
+            tone: "warning",
+            text:
+              error instanceof Error
+                ? `画像変換に失敗しました: ${error.message}`
+                : "画像変換中にエラーが発生しました。",
+          });
+        }
+        return;
+      } finally {
+        if (this.mediaConvertAbortController === controller) {
+          this.mediaConvertAbortController = null;
+        }
+        this.isConvertingMedia = false;
+        this.mediaConvertProgress = null;
+      }
+    }
+
+    this.isDispatching = true;
+
     try {
-      const results = await postDispatcherService.dispatch(
-        this.settings.targets,
-        { text, files },
-      );
+      const results = preparedMedia
+        ? await postDispatcherService.dispatchPrepared(
+            this.settings.targets,
+            text,
+            preparedMedia,
+            convertSettings,
+          )
+        : await postDispatcherService.dispatch(this.settings.targets, {
+            text,
+            files,
+          });
       this.latestResults = results;
 
       await storageService.savePostHistory({

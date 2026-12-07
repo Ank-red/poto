@@ -4,8 +4,12 @@ import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
 import type {
+  AiFilterStrictness,
+  AiProviderId,
   AiThinkingLevel,
   AppSettings,
+  CachedNgWordList,
+  ImageConvertFormat,
   MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
@@ -13,6 +17,10 @@ import type {
   XAuthMode,
   XOAuthSessionStatus,
 } from "../core/types";
+import {
+  AiConfigController,
+  NgWordConfigController,
+} from "./featureConfigState.svelte.ts";
 import {
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
@@ -60,6 +68,12 @@ export class SettingsState {
     connected: false,
   });
 
+  /** AI プロバイダ可用性診断・モデルダウンロード制御 */
+  readonly aiConfig = new AiConfigController();
+
+  /** 共有 NG ワード辞書キャッシュ・購読管理制御 */
+  readonly ngConfig: NgWordConfigController;
+
   /** モーダルを開いた直後のドラフトシリアライズ表現（未保存変更判定用） */
   private initialDraftJson = $state<string>("");
 
@@ -91,12 +105,21 @@ export class SettingsState {
     onPersistSilently: (nextSettings: AppSettings) => void;
     onClose: () => void;
     onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
+    onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
   }) {
     this.onSaveCallback = options.onSave;
     this.onPersistSilently = options.onPersistSilently;
     this.onCloseCallback = options.onClose;
     this.onRefreshXOAuth = options.onRefreshXOAuth;
+    this.ngConfig = new NgWordConfigController({
+      onCachesUpdated: options.onNgWordCachesUpdated,
+    });
   }
+
+  /** モーダル破棄時に進行中のダウンロード等を安全に中断する */
+  destroy = (): void => {
+    this.aiConfig.dispose();
+  };
 
   /**
    * モーダルを開いた際、現在の設定を `$state.snapshot()` と `structuredClone()` で
@@ -133,7 +156,25 @@ export class SettingsState {
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
     this.mastodonOAuthLoading = {};
+    void this.aiConfig.refreshAvailability();
+    void this.ngConfig.loadCaches();
   }
+
+  /** AI プロバイダを切り替え、`enableAiFilter` との整合を維持する。 */
+  selectAiProvider = (provider: AiProviderId): void => {
+    this.draft.aiProvider = provider;
+    this.draft.enableAiFilter = provider !== "none";
+  };
+
+  /** AI 判定厳格度プリセットを切り替える。 */
+  setAiStrictness = (strictness: AiFilterStrictness): void => {
+    this.draft.aiFilterStrictness = strictness;
+  };
+
+  /** 送信前の画像変換フォーマットを切り替える。 */
+  selectImageConvertFormat = (format: ImageConvertFormat): void => {
+    this.draft.imageConvert.format = format;
+  };
 
   /**
    * 編集中の設定ドラフトを壊さずに、非同期取得された X OAuth セッション状態だけを同期する。
