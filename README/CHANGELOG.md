@@ -1,5 +1,19 @@
 # 更新履歴
 
+## [0.1.1-pre.2] - 2026-12-07
+
+### ✨ 追加
+
+- ab-av1 相当の YCbCr SSIM 自動品質探索と最大サイズ調整機能を実装 ([`47f3a10`](https://github.com/Ank-red/poto/commit/47f3a10))
+- 設定画面にストレージ使用量表示（estimate）とキャッシュ削除導線を追加 ([`f4925e8`](https://github.com/Ank-red/poto/commit/f4925e8))
+- Aho-Corasick 照合エンジンと NG ワード購読の SSRF・サイズ・語数制限を実装 ([`0e0f27c`](https://github.com/Ank-red/poto/commit/0e0f27c))
+
+### 🐛 修正
+
+- オンボーディング画面のステップナビを6列グリッドに修正 ([`5337f23`](https://github.com/Ank-red/poto/commit/5337f23))
+- AI フィルタプロバイダの可用性エラー隔離・Abort 処理・JSON 揺れ耐性を強化 ([`bdc6ce4`](https://github.com/Ank-red/poto/commit/bdc6ce4))
+- Cloudflare Worker の Cookie 秘密鍵フォールバック廃止・CSRF 検証厳格化・添付サイズ上限を実装 ([`eabca27`](https://github.com/Ank-red/poto/commit/eabca27))
+
 ## [0.1.1-pre.1] - 2026-12-07
 
 ### ✨ 追加
