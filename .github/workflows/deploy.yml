@@ -35,6 +35,9 @@ jobs:
       - name: Type check & Format check
         run: bun run check:ci
 
+      - name: Run unit tests
+        run: bun test
+
       - name: Build PWA
         run: bun run build
 

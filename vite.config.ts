@@ -1,8 +1,15 @@
-import { defineConfig } from "vite";
+import { createAppDefines } from "@ankred/toolkit-dev/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
+import packageJson from "./package.json";
 
 export default defineConfig({
+  define: createAppDefines({
+    packageJson,
+    includeChangelog: true,
+    changelogFormat: "releases",
+  }),
   build: {
     rollupOptions: {
       output: {
