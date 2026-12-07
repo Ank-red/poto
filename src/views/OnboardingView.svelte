@@ -827,7 +827,7 @@
 
   .step-nav {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 0.2rem;
     inline-size: 100%;
   }
