@@ -18,6 +18,9 @@ describe("SettingsService", () => {
     expect(defaults.ngWords.subscriptions.length).toBeGreaterThanOrEqual(3);
     expect(defaults.imageConvert).toEqual({
       format: "none",
+      qualityMode: "manual",
+      targetSsim: 0.95,
+      maxFileSizeKb: 0,
       webpLossless: false,
       webpQuality: 82,
       avifQuality: 65,
@@ -209,6 +212,9 @@ describe("SettingsService", () => {
       },
       imageConvert: {
         format: "avif",
+        qualityMode: "auto",
+        targetSsim: 1.5,
+        maxFileSizeKb: -100,
         webpLossless: true,
         webpQuality: 150,
         avifQuality: 0,
@@ -223,10 +229,26 @@ describe("SettingsService", () => {
     expect(sanitized.ngWords.excludedWords).toEqual(["テスト"]);
     expect(sanitized.imageConvert).toEqual({
       format: "avif",
+      qualityMode: "auto",
+      targetSsim: 0.99,
+      maxFileSizeKb: 0,
       webpLossless: true,
       webpQuality: 100,
       avifQuality: 1,
       avifSpeed: 10,
     });
+
+    const boundedSize = service.sanitizeSettings({
+      ...defaults,
+      imageConvert: {
+        ...defaults.imageConvert,
+        format: "webp",
+        qualityMode: "auto",
+        targetSsim: 0.4,
+        maxFileSizeKb: 2048.6,
+      },
+    });
+    expect(boundedSize.imageConvert.targetSsim).toBe(0.75);
+    expect(boundedSize.imageConvert.maxFileSizeKb).toBe(2049);
   });
 });

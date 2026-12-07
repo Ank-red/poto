@@ -1,6 +1,14 @@
-import type { ImageConvertFormat, ImageConvertSettings } from "../types";
+import type {
+  ImageConvertFormat,
+  ImageConvertQualityMode,
+  ImageConvertSettings,
+} from "../types";
 
-export type { ImageConvertFormat, ImageConvertSettings };
+export type {
+  ImageConvertFormat,
+  ImageConvertQualityMode,
+  ImageConvertSettings,
+};
 
 /** 画像変換のスキップ（無変換保護）理由 */
 export type ImageConvertSkipReason =
@@ -73,4 +81,8 @@ export interface PreparedMediaItem {
   converted: boolean;
   /** 無変換保護等でスキップされた理由 */
   skippedReason?: ImageConvertSkipReason;
+  /** 自動品質探索で選択された品質（取得できた場合） */
+  selectedQuality?: number;
+  /** 自動品質探索プロキシで計測された SSIM（取得できた場合） */
+  estimatedSsim?: number;
 }

@@ -11,6 +11,7 @@ import type {
   AppSettings,
   CachedNgWordList,
   ImageConvertFormat,
+  ImageConvertQualityMode,
   MastodonVisibility,
   PostTarget,
   XAuthMode,
@@ -272,17 +273,24 @@ export class OnboardingState {
 
   /** 完了サマリー用の画像変換設定表示文字列 */
   readonly imageConvertSummaryLabel = $derived.by<string>(() => {
-    const meta = IMAGE_FORMAT_OPTIONS.find(
-      (opt) => opt.format === this.draft.imageConvert.format,
-    );
-    if (this.draft.imageConvert.format === "webp") {
-      const detail = this.draft.imageConvert.webpLossless
-        ? "ロスレス"
-        : `品質 ${this.draft.imageConvert.webpQuality}`;
+    const ic = this.draft.imageConvert;
+    const meta = IMAGE_FORMAT_OPTIONS.find((opt) => opt.format === ic.format);
+    if (ic.format === "webp" || ic.format === "avif") {
+      if (
+        ic.qualityMode === "auto" &&
+        !(ic.format === "webp" && ic.webpLossless)
+      ) {
+        const sizeNote =
+          ic.maxFileSizeKb > 0 ? ` / 上限 ${ic.maxFileSizeKb}KB` : "";
+        return `${meta?.label ?? ic.format.toUpperCase()}（自動探索: 目標SSIM ${ic.targetSsim.toFixed(2)}${sizeNote}）`;
+      }
+    }
+    if (ic.format === "webp") {
+      const detail = ic.webpLossless ? "ロスレス" : `品質 ${ic.webpQuality}`;
       return `${meta?.label ?? "WebP"}（${detail}）`;
     }
-    if (this.draft.imageConvert.format === "avif") {
-      return `${meta?.label ?? "AVIF"}（品質 ${this.draft.imageConvert.avifQuality} / 速度 ${this.draft.imageConvert.avifSpeed}）`;
+    if (ic.format === "avif") {
+      return `${meta?.label ?? "AVIF"}（品質 ${ic.avifQuality} / 速度 ${ic.avifSpeed}）`;
     }
     return meta?.label ?? "無変換（原本のまま）";
   });
@@ -448,6 +456,14 @@ export class OnboardingState {
   /** 送信前の画像変換フォーマットを切り替える。 */
   selectImageConvertFormat = (format: ImageConvertFormat): void => {
     this.draft.imageConvert.format = format;
+  };
+
+  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える。 */
+  selectImageQualityMode = (mode: ImageConvertQualityMode): void => {
+    this.draft.imageConvert.qualityMode = mode;
+    if (mode === "auto") {
+      this.draft.imageConvert.webpLossless = false;
+    }
   };
 
   /**

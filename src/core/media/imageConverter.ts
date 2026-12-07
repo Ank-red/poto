@@ -266,6 +266,8 @@ type WorkerEncodeResponse =
       buffer: ArrayBuffer;
       mimeType: string;
       extension: string;
+      selectedQuality?: number;
+      estimatedSsim?: number;
     }
   | {
       requestId: string;
@@ -273,13 +275,22 @@ type WorkerEncodeResponse =
       error: string;
     };
 
+/** エンコード済み画像出力 */
+export interface EncodedImageOutput {
+  blob: Blob;
+  mimeType: string;
+  extension: string;
+  selectedQuality?: number;
+  estimatedSsim?: number;
+}
+
 /** カスタムエンコーダ注入インターフェース（テスト用） */
 export type SingleImageEncoder = (
   sourceBlob: Blob,
   format: "webp" | "avif",
   settings: ImageConvertSettings,
   signal?: AbortSignal,
-) => Promise<{ blob: Blob; mimeType: string; extension: string }>;
+) => Promise<EncodedImageOutput>;
 
 /**
  * WASM (`@jsquash/webp` / `@jsquash/avif`) + ES Module Web Worker を用いた
@@ -287,6 +298,7 @@ export type SingleImageEncoder = (
  */
 export class ImageConverterService {
   private worker: Worker | null = null;
+  private readonly pendingRejectors = new Set<(error: Error) => void>();
   private readonly customEncoder?: SingleImageEncoder;
 
   constructor(customEncoder?: SingleImageEncoder) {
@@ -371,6 +383,8 @@ export class ImageConverterService {
           mimeType: encoded.mimeType,
           extension: encoded.extension,
           converted: true,
+          selectedQuality: encoded.selectedQuality,
+          estimatedSsim: encoded.estimatedSsim,
         });
       }
 
@@ -474,6 +488,15 @@ export class ImageConverterService {
 
   /** Worker を破棄してリソースを解放する */
   dispose(): void {
+    const abortError = new DOMException(
+      "画像変換 Worker が破棄されました。",
+      "AbortError",
+    );
+    for (const rejectPending of Array.from(this.pendingRejectors)) {
+      rejectPending(abortError);
+    }
+    this.pendingRejectors.clear();
+
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -541,7 +564,7 @@ export class ImageConverterService {
     format: "webp" | "avif",
     settings: ImageConvertSettings,
     signal?: AbortSignal,
-  ): Promise<{ blob: Blob; mimeType: string; extension: string }> {
+  ): Promise<EncodedImageOutput> {
     if (this.customEncoder) {
       return this.customEncoder(sourceBlob, format, settings, signal);
     }
@@ -566,81 +589,92 @@ export class ImageConverterService {
     const worker = this.ensureWorker();
     const requestId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-    return new Promise<{ blob: Blob; mimeType: string; extension: string }>(
-      (resolve, reject) => {
-        const cleanup = (): void => {
-          worker.removeEventListener("message", onMessage);
-          worker.removeEventListener("error", onError);
-          signal?.removeEventListener("abort", onAbort);
-        };
+    return new Promise<EncodedImageOutput>((resolve, reject) => {
+      const rejectPending = (err: Error): void => {
+        cleanup();
+        reject(err);
+      };
 
-        const onAbort = (): void => {
-          cleanup();
-          this.dispose();
-          reject(
-            new DOMException("画像変換をキャンセルしました。", "AbortError"),
-          );
-        };
+      const cleanup = (): void => {
+        this.pendingRejectors.delete(rejectPending);
+        worker.removeEventListener("message", onMessage);
+        worker.removeEventListener("error", onError);
+        signal?.removeEventListener("abort", onAbort);
+      };
 
-        const onError = (event: ErrorEvent): void => {
-          cleanup();
-          this.dispose();
-          reject(
-            new Error(
-              event.message || "画像変換 Worker でエラーが発生しました。",
-            ),
-          );
-        };
+      const onAbort = (): void => {
+        cleanup();
+        this.dispose();
+        reject(
+          new DOMException("画像変換をキャンセルしました。", "AbortError"),
+        );
+      };
 
-        const onMessage = (event: MessageEvent<WorkerEncodeResponse>): void => {
-          const data = event.data;
-          if (!data || data.requestId !== requestId) {
-            return;
-          }
-          cleanup();
-          if (data.ok) {
-            resolve({
-              blob: new Blob([data.buffer], { type: data.mimeType }),
-              mimeType: data.mimeType,
-              extension: data.extension,
-            });
-          } else {
-            reject(new Error(data.error));
-          }
-        };
+      const onError = (event: ErrorEvent): void => {
+        cleanup();
+        this.dispose();
+        reject(
+          new Error(
+            event.message || "画像変換 Worker でエラーが発生しました。",
+          ),
+        );
+      };
 
-        worker.addEventListener("message", onMessage);
-        worker.addEventListener("error", onError);
-        signal?.addEventListener("abort", onAbort, { once: true });
-
-        if (decodedPayload) {
-          worker.postMessage(
-            {
-              requestId,
-              format,
-              rgbaBuffer: decodedPayload.rgbaBuffer,
-              width: decodedPayload.width,
-              height: decodedPayload.height,
-              webpLossless: settings.webpLossless,
-              webpQuality: settings.webpQuality,
-              avifQuality: settings.avifQuality,
-              avifSpeed: settings.avifSpeed,
-            },
-            [decodedPayload.rgbaBuffer],
-          );
+      const onMessage = (event: MessageEvent<WorkerEncodeResponse>): void => {
+        const data = event.data;
+        if (!data || data.requestId !== requestId) {
+          return;
+        }
+        cleanup();
+        if (data.ok) {
+          resolve({
+            blob: new Blob([data.buffer], { type: data.mimeType }),
+            mimeType: data.mimeType,
+            extension: data.extension,
+            selectedQuality: data.selectedQuality,
+            estimatedSsim: data.estimatedSsim,
+          });
         } else {
-          worker.postMessage({
+          reject(new Error(data.error));
+        }
+      };
+
+      this.pendingRejectors.add(rejectPending);
+      worker.addEventListener("message", onMessage);
+      worker.addEventListener("error", onError);
+      signal?.addEventListener("abort", onAbort, { once: true });
+
+      const sharedSettings = {
+        qualityMode: settings.qualityMode,
+        targetSsim: settings.targetSsim,
+        maxFileSizeKb: settings.maxFileSizeKb,
+        webpLossless: settings.webpLossless,
+        webpQuality: settings.webpQuality,
+        avifQuality: settings.avifQuality,
+        avifSpeed: settings.avifSpeed,
+      };
+
+      if (decodedPayload) {
+        worker.postMessage(
+          {
             requestId,
             format,
-            blob: sourceBlob,
-            webpLossless: settings.webpLossless,
-            webpQuality: settings.webpQuality,
-            avifQuality: settings.avifQuality,
-            avifSpeed: settings.avifSpeed,
-          });
-        }
-      },
-    );
+            rgbaBuffer: decodedPayload.rgbaBuffer,
+            width: decodedPayload.width,
+            height: decodedPayload.height,
+            ...sharedSettings,
+          },
+          [decodedPayload.rgbaBuffer],
+        );
+      } else {
+        worker.postMessage({
+          requestId,
+          format,
+          blob: sourceBlob,
+          ...sharedSettings,
+        });
+      }
+    });
   }
 
   private async decodeOnMainThread(

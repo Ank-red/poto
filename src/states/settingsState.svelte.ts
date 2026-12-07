@@ -15,6 +15,7 @@ import type {
   AppSettings,
   CachedNgWordList,
   ImageConvertFormat,
+  ImageConvertQualityMode,
   MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
@@ -295,6 +296,14 @@ export class SettingsState {
   /** 送信前の画像変換フォーマットを切り替える。 */
   selectImageConvertFormat = (format: ImageConvertFormat): void => {
     this.draft.imageConvert.format = format;
+  };
+
+  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える。 */
+  selectImageQualityMode = (mode: ImageConvertQualityMode): void => {
+    this.draft.imageConvert.qualityMode = mode;
+    if (mode === "auto") {
+      this.draft.imageConvert.webpLossless = false;
+    }
   };
 
   /**

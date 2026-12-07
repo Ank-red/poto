@@ -101,10 +101,19 @@ export interface NgWordCheckResult {
 /** 送信前の画像変換出力形式 */
 export type ImageConvertFormat = "none" | "webp" | "avif";
 
+/** 画像変換時の品質決定方式（`manual`: 固定品質 / `auto`: SSIM 基準自動品質探索） */
+export type ImageConvertQualityMode = "manual" | "auto";
+
 /** LocalStorage へ保存する画像変換オプション設定 */
 export interface ImageConvertSettings {
   /** 変換先フォーマット（`none`: 無変換 / `webp`: WebP / `avif`: AVIF） */
   format: ImageConvertFormat;
+  /** 品質決定モード（`manual`: 手動品質 / `auto`: `ab-av1` 相当 SSIM 自動探索） */
+  qualityMode: ImageConvertQualityMode;
+  /** 自動品質探索時の目標 SSIM（0.75〜0.99、既定: `0.95`） */
+  targetSsim: number;
+  /** 自動品質探索時の最大ファイルサイズ上限（KB、`0` で上限なし） */
+  maxFileSizeKb: number;
   /** WebP 変換時にロスレス（無劣化）圧縮を行うか */
   webpLossless: boolean;
   /** WebP 非ロスレス時の品質（1〜100） */

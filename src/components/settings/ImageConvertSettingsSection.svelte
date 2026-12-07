@@ -2,6 +2,7 @@
   import { IMAGE_FORMAT_OPTIONS } from "../../core/media/types";
   import type {
     ImageConvertFormat,
+    ImageConvertQualityMode,
     ImageConvertSettings,
   } from "../../core/types";
 
@@ -9,13 +10,26 @@
     imageConvert: ImageConvertSettings;
     idPrefix?: string;
     onSelectFormat: (format: ImageConvertFormat) => void;
+    onSelectQualityMode?: (mode: ImageConvertQualityMode) => void;
   }
 
   let {
     imageConvert,
     idPrefix = "media",
     onSelectFormat,
+    onSelectQualityMode,
   }: ImageConvertSettingsSectionProps = $props();
+
+  function selectQualityMode(mode: ImageConvertQualityMode): void {
+    if (onSelectQualityMode) {
+      onSelectQualityMode(mode);
+      return;
+    }
+    imageConvert.qualityMode = mode;
+    if (mode === "auto") {
+      imageConvert.webpLossless = false;
+    }
+  }
 </script>
 
 <!-- 画像変換オプション選択（無変換 / WebP / AVIF） -->
@@ -50,84 +64,170 @@
     {/each}
   </div>
 
-  <!-- WebP 詳細パラメータ -->
-  {#if imageConvert.format === "webp"}
+  <!-- WebP / AVIF 品質決定方式（手動固定 / ab-av1 方式 SSIM 自動探索） -->
+  {#if imageConvert.format === "webp" || imageConvert.format === "avif"}
     <div class="param-box poto-stack">
-      <label class="switch poto-switch">
-        <input type="checkbox" bind:checked={imageConvert.webpLossless} />
-        <span>ロスレス圧縮（画質劣化ゼロ・容量はやや大きめ）</span>
-      </label>
-
       <div class="slider-block poto-stack">
-        <div class="row slider-head">
-          <label for={`${idPrefix}-webp-quality`} class="max mini-label">
-            WebP 品質（1〜100）
-          </label>
-          <span class="mono-val">
-            {imageConvert.webpLossless
-              ? "ロスレス"
-              : `${imageConvert.webpQuality}`}
+        <span class="mini-label">品質最適化モード</span>
+        <nav class="group connected mode-nav" aria-label="画像品質モード">
+          <button
+            type="button"
+            class="small"
+            class:active={imageConvert.qualityMode !== "auto"}
+            onclick={() => selectQualityMode("manual")}
+          >
+            手動品質指定
+          </button>
+          <button
+            type="button"
+            class="small"
+            class:active={imageConvert.qualityMode === "auto"}
+            onclick={() => selectQualityMode("auto")}
+          >
+            自動最適化（SSIM 探索）
+          </button>
+        </nav>
+      </div>
+
+      {#if imageConvert.qualityMode === "auto"}
+        <div class="slider-block poto-stack">
+          <div class="row slider-head">
+            <label for={`${idPrefix}-target-ssim`} class="max mini-label">
+              目標 SSIM（YCbCr 重み付き構造類似度・0.75〜0.99）
+            </label>
+            <span class="mono-val">{imageConvert.targetSsim.toFixed(2)}</span>
+          </div>
+          <input
+            id={`${idPrefix}-target-ssim`}
+            type="range"
+            min={0.75}
+            max={0.99}
+            step={0.01}
+            bind:value={imageConvert.targetSsim}
+          />
+          <span class="field-hint">
+            推奨: 0.95。縮小プロキシ（長辺 1024px{imageConvert.format === "avif"
+              ? "・speed 8 高速探索"
+              : ""}）で 3〜4
+            段階の二分探索を行い、目標画質を保てる最小品質を自動選定します。
           </span>
         </div>
-        <input
-          id={`${idPrefix}-webp-quality`}
-          type="range"
-          min={1}
-          max={100}
-          step={1}
-          disabled={imageConvert.webpLossless}
-          bind:value={imageConvert.webpQuality}
-        />
-        <span class="field-hint">
-          推奨: 80〜85。ロスレス OFF 時は数値を下げるほど軽くなります。
-        </span>
-      </div>
-    </div>
-  {/if}
 
-  <!-- AVIF 詳細パラメータ -->
-  {#if imageConvert.format === "avif"}
-    <div class="param-box poto-stack">
-      <div class="slider-block poto-stack">
-        <div class="row slider-head">
-          <label for={`${idPrefix}-avif-quality`} class="max mini-label">
-            AVIF 品質（1〜100）
+        <div class="field label border">
+          <input
+            id={`${idPrefix}-max-size-kb`}
+            class="active"
+            type="number"
+            min={0}
+            max={51200}
+            step={64}
+            bind:value={imageConvert.maxFileSizeKb}
+            placeholder="0（無制限）"
+          />
+          <label class="active" for={`${idPrefix}-max-size-kb`}>
+            最大ファイルサイズ上限 (KB・0 で無制限)
           </label>
-          <span class="mono-val">{imageConvert.avifQuality}</span>
         </div>
-        <input
-          id={`${idPrefix}-avif-quality`}
-          type="range"
-          min={1}
-          max={100}
-          step={1}
-          bind:value={imageConvert.avifQuality}
-        />
         <span class="field-hint">
-          推奨: 60〜75。AVIF は 65 前後でも高画質かつ大幅に軽量化されます。
+          例: 4096 (4MB) や 5120
+          (5MB)。本番フル解像度エンコードが上限を超えた場合のみ品質を減衰して再エンコード（最大
+          2 回）します。
         </span>
-      </div>
 
-      <div class="slider-block poto-stack">
-        <div class="row slider-head">
-          <label for={`${idPrefix}-avif-speed`} class="max mini-label">
-            エンコード速度（0: 高圧縮/低速 〜 10: 最速）
-          </label>
-          <span class="mono-val">{imageConvert.avifSpeed}</span>
+        {#if imageConvert.format === "avif"}
+          <div class="slider-block poto-stack">
+            <div class="row slider-head">
+              <label for={`${idPrefix}-avif-speed`} class="max mini-label">
+                本番エンコード速度（0: 高圧縮/低速 〜 10: 最速）
+              </label>
+              <span class="mono-val">{imageConvert.avifSpeed}</span>
+            </div>
+            <input
+              id={`${idPrefix}-avif-speed`}
+              type="range"
+              min={0}
+              max={10}
+              step={1}
+              bind:value={imageConvert.avifSpeed}
+            />
+            <span class="field-hint">
+              推奨: 6。品質探索時のみ高速プリセット (speed 8)
+              を使い、本番エンコードにはこの速度を適用します。
+            </span>
+          </div>
+        {/if}
+      {:else if imageConvert.format === "webp"}
+        <label class="switch poto-switch">
+          <input type="checkbox" bind:checked={imageConvert.webpLossless} />
+          <span>ロスレス圧縮（画質劣化ゼロ・容量はやや大きめ）</span>
+        </label>
+
+        <div class="slider-block poto-stack">
+          <div class="row slider-head">
+            <label for={`${idPrefix}-webp-quality`} class="max mini-label">
+              WebP 品質（1〜100）
+            </label>
+            <span class="mono-val">
+              {imageConvert.webpLossless
+                ? "ロスレス"
+                : `${imageConvert.webpQuality}`}
+            </span>
+          </div>
+          <input
+            id={`${idPrefix}-webp-quality`}
+            type="range"
+            min={1}
+            max={100}
+            step={1}
+            disabled={imageConvert.webpLossless}
+            bind:value={imageConvert.webpQuality}
+          />
+          <span class="field-hint">
+            推奨: 80〜85。ロスレス OFF 時は数値を下げるほど軽くなります。
+          </span>
         </div>
-        <input
-          id={`${idPrefix}-avif-speed`}
-          type="range"
-          min={0}
-          max={10}
-          step={1}
-          bind:value={imageConvert.avifSpeed}
-        />
-        <span class="field-hint">
-          推奨:
-          6。値を大きくすると変換時間が短くなり、小さくするとさらにファイルサイズを抑えます。
-        </span>
-      </div>
+      {:else}
+        <div class="slider-block poto-stack">
+          <div class="row slider-head">
+            <label for={`${idPrefix}-avif-quality`} class="max mini-label">
+              AVIF 品質（1〜100）
+            </label>
+            <span class="mono-val">{imageConvert.avifQuality}</span>
+          </div>
+          <input
+            id={`${idPrefix}-avif-quality`}
+            type="range"
+            min={1}
+            max={100}
+            step={1}
+            bind:value={imageConvert.avifQuality}
+          />
+          <span class="field-hint">
+            推奨: 60〜75。AVIF は 65 前後でも高画質かつ大幅に軽量化されます。
+          </span>
+        </div>
+
+        <div class="slider-block poto-stack">
+          <div class="row slider-head">
+            <label for={`${idPrefix}-avif-speed`} class="max mini-label">
+              エンコード速度（0: 高圧縮/低速 〜 10: 最速）
+            </label>
+            <span class="mono-val">{imageConvert.avifSpeed}</span>
+          </div>
+          <input
+            id={`${idPrefix}-avif-speed`}
+            type="range"
+            min={0}
+            max={10}
+            step={1}
+            bind:value={imageConvert.avifSpeed}
+          />
+          <span class="field-hint">
+            推奨:
+            6。値を大きくすると変換時間が短くなり、小さくするとさらにファイルサイズを抑えます。
+          </span>
+        </div>
+      {/if}
     </div>
   {/if}
 
@@ -258,6 +358,11 @@
   .slider-block input[type="range"] {
     inline-size: 100%;
     accent-color: var(--primary);
+  }
+
+  .mode-nav {
+    display: flex;
+    flex-wrap: wrap;
   }
 
   .field-hint {

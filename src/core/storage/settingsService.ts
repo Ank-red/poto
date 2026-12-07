@@ -9,6 +9,7 @@ import type {
   AiThinkingLevel,
   AppSettings,
   ImageConvertFormat,
+  ImageConvertQualityMode,
   ImageConvertSettings,
   MastodonVisibility,
   MisskeyVisibility,
@@ -71,6 +72,12 @@ function isImageConvertFormat(value: unknown): value is ImageConvertFormat {
   return value === "none" || value === "webp" || value === "avif";
 }
 
+function isImageConvertQualityMode(
+  value: unknown,
+): value is ImageConvertQualityMode {
+  return value === "manual" || value === "auto";
+}
+
 function clampInt(
   value: unknown,
   min: number,
@@ -83,9 +90,25 @@ function clampInt(
   return fallback;
 }
 
+function clampFloat(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number,
+): number {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const clamped = Math.min(max, Math.max(min, value));
+    return Math.round(clamped * 100) / 100;
+  }
+  return fallback;
+}
+
 function createDefaultImageConvertSettings(): ImageConvertSettings {
   return {
     format: "none",
+    qualityMode: "manual",
+    targetSsim: 0.95,
+    maxFileSizeKb: 0,
     webpLossless: false,
     webpQuality: 82,
     avifQuality: 65,
@@ -179,6 +202,16 @@ function normalizeImageConvertSettings(raw: unknown): ImageConvertSettings {
 
   return {
     format: isImageConvertFormat(raw.format) ? raw.format : defaults.format,
+    qualityMode: isImageConvertQualityMode(raw.qualityMode)
+      ? raw.qualityMode
+      : defaults.qualityMode,
+    targetSsim: clampFloat(raw.targetSsim, 0.75, 0.99, defaults.targetSsim),
+    maxFileSizeKb: clampInt(
+      raw.maxFileSizeKb,
+      0,
+      51200,
+      defaults.maxFileSizeKb,
+    ),
     webpLossless:
       typeof raw.webpLossless === "boolean"
         ? raw.webpLossless

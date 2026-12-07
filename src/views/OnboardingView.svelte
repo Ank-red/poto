@@ -738,6 +738,7 @@
               imageConvert={onboarding.draft.imageConvert}
               idPrefix="onb-media"
               onSelectFormat={onboarding.selectImageConvertFormat}
+              onSelectQualityMode={onboarding.selectImageQualityMode}
             />
 
             <div class="summary-box poto-stack">

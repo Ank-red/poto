@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
+  AUTO_SEARCH_AVIF_SPEED,
+  searchAutoQualityEncode,
+} from "../src/core/media/autoQualitySearch";
+import {
   buildTargetMediaFileName,
   detectImageSkipReason,
   formatDateStampForFileName,
@@ -8,6 +12,11 @@ import {
   isImageConvertAbortError,
   targetRequiresAvifFallback,
 } from "../src/core/media/imageConverter";
+import {
+  computeWeightedSsim,
+  downscaleRgbaImage,
+  type RgbaImageBuffer,
+} from "../src/core/media/qualityMetrics";
 import type { ImageConvertSettings } from "../src/core/media/types";
 import { PostDispatcherService } from "../src/core/targets/dispatcher";
 import type { PostTarget, TargetAdapter } from "../src/core/types";
@@ -161,6 +170,9 @@ describe("ImageConverterService & PostDispatcherService 連携", () => {
 
     const settings: ImageConvertSettings = {
       format: "avif",
+      qualityMode: "manual",
+      targetSsim: 0.95,
+      maxFileSizeKb: 0,
       webpLossless: false,
       webpQuality: 82,
       avifQuality: 65,
@@ -290,6 +302,9 @@ describe("ImageConverterService & PostDispatcherService 連携", () => {
         [file],
         {
           format: "webp",
+          qualityMode: "manual",
+          targetSsim: 0.95,
+          maxFileSizeKb: 0,
           webpLossless: false,
           webpQuality: 80,
           avifQuality: 65,
@@ -302,5 +317,201 @@ describe("ImageConverterService & PostDispatcherService 連携", () => {
     }
 
     expect(isImageConvertAbortError(caught)).toBe(true);
+  });
+});
+
+function createGradientRgba(width: number, height: number): RgbaImageBuffer {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const idx = (y * width + x) * 4;
+      data[idx] = (x * 7 + y * 3) % 256;
+      data[idx + 1] = (x * 3 + y * 11) % 256;
+      data[idx + 2] = (x * 5 + y * 5) % 256;
+      data[idx + 3] = 255;
+    }
+  }
+  return { data, width, height };
+}
+
+function addLumaNoise(
+  source: RgbaImageBuffer,
+  amplitude: number,
+): RgbaImageBuffer {
+  const data = new Uint8ClampedArray(source.data);
+  for (let i = 0; i < data.length; i += 4) {
+    const sign = ((i / 4) % 2 === 0 ? 1 : -1) * amplitude;
+    data[i] = Math.min(255, Math.max(0, data[i] + sign));
+    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + sign));
+    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + sign));
+  }
+  return { data, width: source.width, height: source.height };
+}
+
+describe("qualityMetrics & ab-av1 相当 2 段階自動品質探索", () => {
+  test("computeWeightedSsim が完全一致=1.0・劣化による低下・極小画像安全性を満たす", () => {
+    const img = createGradientRgba(32, 24);
+    const identical = computeWeightedSsim(img, img);
+    expect(identical.score).toBe(1);
+
+    const mild = computeWeightedSsim(img, addLumaNoise(img, 10));
+    const heavy = computeWeightedSsim(img, addLumaNoise(img, 55));
+    expect(mild.score).toBeLessThan(1);
+    expect(mild.score).toBeGreaterThan(heavy.score);
+    expect(heavy.score).toBeGreaterThanOrEqual(0);
+
+    // 1x1 や 3x5 の極小画像でも NaN にならない
+    const tiny1x1 = createGradientRgba(1, 1);
+    const tinyRes = computeWeightedSsim(tiny1x1, addLumaNoise(tiny1x1, 20));
+    expect(Number.isFinite(tinyRes.score)).toBe(true);
+    expect(tinyRes.score).toBeGreaterThanOrEqual(0);
+    expect(tinyRes.score).toBeLessThanOrEqual(1);
+  });
+
+  test("downscaleRgbaImage が 1024px 以下を無縮小維持し、超過画像をアスペクト比維持で縮小する", () => {
+    const small = createGradientRgba(800, 600);
+    expect(downscaleRgbaImage(small, 1024)).toBe(small);
+
+    const large = createGradientRgba(2048, 1024);
+    const scaled = downscaleRgbaImage(large, 1024);
+    expect(scaled.width).toBe(1024);
+    expect(scaled.height).toBe(512);
+    expect(scaled.data.length).toBe(1024 * 512 * 4);
+  });
+
+  test("searchAutoQualityEncode が Stage 1 (縮小プロキシ・speed:8・4ステップ) → Stage 2 (フル解像度1回) で最適品質を決定する", async () => {
+    const fullImage = createGradientRgba(2000, 1000);
+    const encodeCalls: Array<{
+      width: number;
+      height: number;
+      quality: number;
+      speed?: number;
+    }> = [];
+
+    // quality に応じてノイズ幅を減らし、模擬エンコードバッファへ (quality, width, height) を埋める
+    const result = await searchAutoQualityEncode({
+      format: "avif",
+      sourceImage: fullImage,
+      targetSsim: 0.95,
+      avifSpeed: 4,
+      searchSteps: 4,
+      async encode({ image, quality, speed }) {
+        encodeCalls.push({
+          width: image.width,
+          height: image.height,
+          quality,
+          speed,
+        });
+        const buf = new ArrayBuffer(12);
+        const view = new DataView(buf);
+        view.setUint32(0, image.width);
+        view.setUint32(4, image.height);
+        view.setUint32(8, quality);
+        return buf;
+      },
+      async decode(encoded) {
+        const view = new DataView(encoded);
+        const w = view.getUint32(0);
+        const h = view.getUint32(4);
+        const q = view.getUint32(8);
+        const base = downscaleRgbaImage(fullImage, 1024);
+        expect(w).toBe(base.width);
+        expect(h).toBe(base.height);
+        // quality 60 以上ならノイズ極小 (SSIM >= 0.95)、60 未満はノイズ大 (SSIM < 0.95)
+        const noiseAmp = Math.max(0, Math.round((80 - q) * 1.4));
+        return addLumaNoise(base, noiseAmp);
+      },
+    });
+
+    expect(result.proxyStepCount).toBe(4);
+    expect(result.fullEncodeCount).toBe(1);
+    expect(result.sizeLimitExceeded).toBe(false);
+    expect(result.proxySsim).toBeGreaterThanOrEqual(0.95);
+
+    // 最初の 4 回は縮小プロキシ (1024x512) かつ speed: 8 で走ること
+    const proxyCalls = encodeCalls.slice(0, 4);
+    expect(
+      proxyCalls.every(
+        (c) =>
+          c.width === 1024 &&
+          c.height === 512 &&
+          c.speed === AUTO_SEARCH_AVIF_SPEED,
+      ),
+    ).toBe(true);
+
+    // 最後の 1 回（Stage 2）はフル解像度 (2000x1000) かつ本番 speed: 4 で走ること
+    const prodCall = encodeCalls[4];
+    expect(prodCall).toEqual({
+      width: 2000,
+      height: 1000,
+      quality: result.selectedQuality,
+      speed: 4,
+    });
+  });
+
+  test("maxFileSizeKb 超過時は品質を減衰させながら最大 2 回まで再エンコードする", async () => {
+    // 1. Stage 1 で高品質(>=70)を選んだがサイズ超過し、Stage 2 の1回減衰再エンコードで上限内に収束するケース
+    const bigImg = createGradientRgba(1200, 900);
+    const smallSizes: number[] = [];
+    const converged = await searchAutoQualityEncode({
+      format: "webp",
+      sourceImage: bigImg,
+      targetSsim: 0.95,
+      maxFileSizeKb: 10,
+      avifSpeed: 6,
+      searchSteps: 4,
+      async encode({ image, quality }) {
+        // q >= 60 は 25KB、q < 60 は 8KB
+        const size = quality >= 60 ? 25 * 1024 : 8 * 1024;
+        if (image.width === 1200) {
+          smallSizes.push(quality);
+        }
+        return new ArrayBuffer(size);
+      },
+      async decode(encoded) {
+        const proxy = downscaleRgbaImage(bigImg, 1024);
+        // 25KB (q>=60) は無劣化、8KB (q<60) は大幅劣化として SSIM 判定
+        return encoded.byteLength >= 25 * 1024
+          ? proxy
+          : addLumaNoise(proxy, 60);
+      },
+    });
+
+    expect(converged.fullEncodeCount).toBe(2);
+    expect(converged.sizeLimitExceeded).toBe(false);
+    expect(converged.buffer.byteLength).toBe(8 * 1024);
+    expect(smallSizes[0]).toBeGreaterThanOrEqual(60);
+    expect(smallSizes[1]).toBeLessThan(60);
+
+    // 2. 常に上限超過する極小サイズ上限 (1KB) を渡した場合、Stage 2 は 1 + 最大 2 = 計 3 回で打ち切る
+    const stage2Qualities: number[] = [];
+    let stepIndex = 0;
+    const alwaysOver = await searchAutoQualityEncode({
+      format: "webp",
+      sourceImage: createGradientRgba(1600, 1200),
+      targetSsim: 0.95,
+      maxFileSizeKb: 1,
+      avifSpeed: 6,
+      searchSteps: 4,
+      async encode({ image, quality }) {
+        stepIndex += 1;
+        if (image.width === 1600) {
+          stage2Qualities.push(quality);
+        }
+        return new ArrayBuffer(20 * 1024); // 常に 20KB > 1KB
+      },
+      async decode() {
+        // 常に最低 SSIM 未達（最高品質 95 を選ばせる）
+        return createGradientRgba(1024, 768);
+      },
+    });
+
+    expect(stepIndex).toBe(4 + 3);
+    expect(alwaysOver.proxyStepCount).toBe(4);
+    expect(alwaysOver.fullEncodeCount).toBe(3); // 初回 1 + 再エンコード最大 2
+    expect(alwaysOver.sizeLimitExceeded).toBe(true);
+    expect(stage2Qualities).toHaveLength(3);
+    expect(stage2Qualities[0]).toBeGreaterThan(stage2Qualities[1]);
+    expect(stage2Qualities[1]).toBeGreaterThan(stage2Qualities[2]);
   });
 });

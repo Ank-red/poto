@@ -198,6 +198,7 @@
         imageConvert={settingsState.draft.imageConvert}
         idPrefix="settings-media"
         onSelectFormat={settingsState.selectImageConvertFormat}
+        onSelectQualityMode={settingsState.selectImageQualityMode}
       />
     </section>
 
