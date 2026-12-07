@@ -63,7 +63,7 @@
     "svelte": "^5.25.0"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.5",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.6",
     "@sveltejs/vite-plugin-svelte": "^6.0.0",
     "svelte-check": "^4.0.0",
     "typescript": "^5.8.0",
