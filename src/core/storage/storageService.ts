@@ -4,6 +4,7 @@ import type {
   PostHistoryRecord,
   PrivateLogRecord,
   RestoredDraft,
+  StorageUsageEstimate,
   StoredDraftAttachment,
 } from "../types";
 
@@ -24,6 +25,31 @@ interface StoredDraftRecord {
   text: string;
   files: StoredDraftAttachment[];
   updatedAt: string;
+}
+
+/** バイト数を人間が読みやすい単位（B / KB / MB / GB）へ整形する */
+export function formatStorageBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB", "TB"] as const;
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  const digits = unitIndex === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  return `${value.toFixed(digits)} ${units[unitIndex]}`;
+}
+
+interface StorageManagerLike {
+  estimate?: () => Promise<StorageEstimate>;
+}
+
+interface CacheStorageLike {
+  keys(): Promise<string[]>;
+  delete(cacheName: string): Promise<boolean>;
 }
 
 /**
@@ -49,6 +75,110 @@ export class StorageService {
       return await navigator.storage.persist();
     } catch {
       return false;
+    }
+  }
+
+  /**
+   * `navigator.storage.estimate()` を用いて現在のストレージ使用量・割り当て容量を取得する。
+   * 非対応環境またはエラー時は `{ supported: false }` を返す。
+   * @param storageApi テスト用ストレージマネージャ差し替え
+   */
+  async estimateStorageUsage(
+    storageApi: StorageManagerLike | undefined = typeof navigator !==
+    "undefined"
+      ? navigator.storage
+      : undefined,
+  ): Promise<StorageUsageEstimate> {
+    if (!storageApi || typeof storageApi.estimate !== "function") {
+      return { supported: false };
+    }
+
+    try {
+      const estimate = await storageApi.estimate();
+      const usageBytes =
+        typeof estimate.usage === "number" && Number.isFinite(estimate.usage)
+          ? estimate.usage
+          : undefined;
+      const quotaBytes =
+        typeof estimate.quota === "number" && Number.isFinite(estimate.quota)
+          ? estimate.quota
+          : undefined;
+
+      let indexedDbBytes: number | undefined;
+      let cachesBytes: number | undefined;
+      const rawWithDetails = estimate as StorageEstimate & {
+        usageDetails?: unknown;
+      };
+      if (
+        typeof rawWithDetails.usageDetails === "object" &&
+        rawWithDetails.usageDetails !== null
+      ) {
+        const details = rawWithDetails.usageDetails as Record<string, unknown>;
+        if (
+          typeof details.indexedDB === "number" &&
+          Number.isFinite(details.indexedDB)
+        ) {
+          indexedDbBytes = details.indexedDB;
+        }
+        if (
+          typeof details.caches === "number" &&
+          Number.isFinite(details.caches)
+        ) {
+          cachesBytes = details.caches;
+        }
+      }
+
+      return {
+        supported: usageBytes !== undefined || quotaBytes !== undefined,
+        usageBytes,
+        quotaBytes,
+        indexedDbBytes,
+        cachesBytes,
+      };
+    } catch {
+      return { supported: false };
+    }
+  }
+
+  /**
+   * `ng_word_lists` ストアにキャッシュされている共有 NG ワード辞書を全削除する。
+   */
+  async clearNgWordLists(): Promise<void> {
+    const db = await this.openDatabase();
+    const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
+    const store = transaction.objectStore(STORE_NG_WORD_LISTS);
+    store.clear();
+    await this.waitForTransaction(transaction);
+  }
+
+  /**
+   * ブラウザの Cache Storage（PWA / ローカルモデル等のキャッシュ）をすべて削除し、削除件数を返す。
+   * @param cacheApi テスト用 CacheStorage 差し替え
+   */
+  async clearBrowserCaches(
+    cacheApi: CacheStorageLike | undefined = typeof caches !== "undefined"
+      ? caches
+      : undefined,
+  ): Promise<number> {
+    if (
+      !cacheApi ||
+      typeof cacheApi.keys !== "function" ||
+      typeof cacheApi.delete !== "function"
+    ) {
+      return 0;
+    }
+
+    try {
+      const keys = await cacheApi.keys();
+      let deletedCount = 0;
+      for (const key of keys) {
+        if (await cacheApi.delete(key)) {
+          deletedCount += 1;
+        }
+      }
+      return deletedCount;
+    } catch {
+      return 0;
     }
   }
 

@@ -918,13 +918,109 @@
         </p>
       </div>
 
-      <div class="row wrap storage-banner">
-        <span class="max">
-          永続ストレージ保護 (<code>navigator.storage.persist()</code>)
-        </span>
-        <strong class:is-persisted={storagePersisted}>
-          {storagePersisted ? "保護済み (Persisted)" : "未保護（ブラウザ判断）"}
-        </strong>
+      <div class="storage-card poto-stack">
+        <div class="row wrap storage-banner">
+          <span class="max">
+            永続ストレージ保護 (<code>navigator.storage.persist()</code>)
+          </span>
+          <strong class:is-persisted={storagePersisted}>
+            {storagePersisted
+              ? "保護済み (Persisted)"
+              : "未保護（ブラウザ判断）"}
+          </strong>
+        </div>
+
+        <div class="storage-usage-box poto-stack">
+          <div class="row wrap tiny-space storage-usage-head">
+            <span class="mini-label max">
+              キャッシュ／IndexedDB ストレージ使用量
+            </span>
+            <button
+              type="button"
+              class="border small"
+              disabled={settingsState.storageEstimateLoading}
+              onclick={() => void settingsState.refreshStorageEstimate()}
+            >
+              <i>refresh</i>
+              <span>
+                {settingsState.storageEstimateLoading ? "計測中…" : "再計測"}
+              </span>
+            </button>
+          </div>
+
+          {#if settingsState.storageEstimate.supported}
+            <div class="row wrap tiny-space storage-metrics">
+              <strong class="mono-val max">
+                {settingsState.storageUsageSummary}
+              </strong>
+              {#if settingsState.storageUsagePercent !== null}
+                <span class="mono-meta">
+                  ({settingsState.storageUsagePercent.toFixed(1)}%)
+                </span>
+              {/if}
+            </div>
+            {#if settingsState.storageUsagePercent !== null}
+              <progress value={settingsState.storageUsagePercent} max={100}
+              ></progress>
+            {/if}
+            {#if settingsState.storageBreakdownSummary}
+              <span class="mono-meta">
+                {settingsState.storageBreakdownSummary}
+              </span>
+            {/if}
+          {:else}
+            <p class="field-hint">
+              このブラウザ環境ではストレージ使用量 API （<code
+                >navigator.storage.estimate()</code
+              >）を利用できません。
+            </p>
+          {/if}
+
+          <div class="row wrap tiny-space storage-actions">
+            {#if settingsState.storageClearConfirming}
+              <span class="field-hint max">
+                再取得可能なキャッシュ（NGワード辞書・Cache
+                Storage・ローカルLLMキャッシュ）を削除しますか？（下書き・非公開ログ・設定は保持されます）
+              </span>
+              <button
+                type="button"
+                class="border small"
+                disabled={settingsState.storageClearing}
+                onclick={settingsState.cancelClearCaches}
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                class="small danger-btn"
+                disabled={settingsState.storageClearing}
+                onclick={() => void settingsState.confirmClearCaches()}
+              >
+                <i>delete_sweep</i>
+                <span>
+                  {settingsState.storageClearing ? "削除中…" : "削除を実行"}
+                </span>
+              </button>
+            {:else}
+              <span class="field-hint max">
+                下書き・非公開ログは消さずに、再取得可能なキャッシュのみを空けられます。
+              </span>
+              <button
+                type="button"
+                class="border small"
+                disabled={settingsState.storageClearing}
+                onclick={settingsState.requestClearCaches}
+              >
+                <i>cleaning_services</i>
+                <span>キャッシュを削除</span>
+              </button>
+            {/if}
+          </div>
+
+          {#if settingsState.storageStatusMessage}
+            <p class="field-hint is-ok">{settingsState.storageStatusMessage}</p>
+          {/if}
+        </div>
       </div>
     </section>
   </form>
@@ -1189,17 +1285,59 @@
     color: var(--on-surface-variant);
   }
 
-  .storage-banner {
-    padding: 0.7rem 0.9rem;
+  .storage-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    padding: 0.8rem 0.9rem;
     border-radius: 0.75rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+  }
+
+  .storage-banner {
     font-size: 0.82rem;
     color: var(--on-surface-variant);
   }
 
   .storage-banner strong.is-persisted {
     color: var(--primary);
+  }
+
+  .storage-usage-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-top: 0.65rem;
+    border-radius: 0;
+    border-top: 1px solid var(--outline-variant);
+  }
+
+  .storage-usage-head,
+  .storage-metrics,
+  .storage-actions {
+    align-items: center;
+  }
+
+  .storage-usage-box progress {
+    inline-size: 100%;
+  }
+
+  .mono-val {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    color: var(--on-surface);
+  }
+
+  .mono-meta {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
+  }
+
+  .danger-btn {
+    background: var(--error);
+    color: var(--on-error);
   }
 
   .modal-footer {

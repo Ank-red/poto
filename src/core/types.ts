@@ -419,6 +419,20 @@ export interface AppSettings {
   targets: PostTarget[];
 }
 
+/** `navigator.storage.estimate()` によるブラウザストレージ使用量診断結果 */
+export interface StorageUsageEstimate {
+  /** `navigator.storage.estimate()` が利用可能かどうか */
+  supported: boolean;
+  /** 現在の推定使用量（バイト） */
+  usageBytes?: number;
+  /** ブラウザが割り当て可能な推定クォータ（バイト） */
+  quotaBytes?: number;
+  /** IndexedDB の推定使用量（取得可能な環境のみ） */
+  indexedDbBytes?: number;
+  /** Cache Storage の推定使用量（取得可能な環境のみ） */
+  cachesBytes?: number;
+}
+
 /** メイン画面に表示する未設定項目・構成不備の案内情報 */
 export interface SetupIssue {
   /** 識別キー */

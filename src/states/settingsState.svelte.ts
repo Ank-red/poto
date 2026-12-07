@@ -1,5 +1,10 @@
 import { geminiFilterService } from "../core/ai/geminiFilter";
+import { localGemmaFilterProvider } from "../core/ai/providers/localGemmaProvider";
 import { settingsService } from "../core/storage/settingsService";
+import {
+  formatStorageBytes,
+  storageService,
+} from "../core/storage/storageService";
 import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
@@ -13,6 +18,7 @@ import type {
   MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
+  StorageUsageEstimate,
   ThemePreference,
   XAuthMode,
   XOAuthSessionStatus,
@@ -74,6 +80,21 @@ export class SettingsState {
   /** 共有 NG ワード辞書キャッシュ・購読管理制御 */
   readonly ngConfig: NgWordConfigController;
 
+  /** `navigator.storage.estimate()` によるストレージ使用量情報 */
+  storageEstimate = $state<StorageUsageEstimate>({ supported: false });
+
+  /** ストレージ使用量の再計測中フラグ */
+  storageEstimateLoading = $state<boolean>(false);
+
+  /** キャッシュクリア処理実行中フラグ */
+  storageClearing = $state<boolean>(false);
+
+  /** キャッシュクリア確認モード（誤押下防止のインライン確認） */
+  storageClearConfirming = $state<boolean>(false);
+
+  /** キャッシュ操作のフィードバックメッセージ */
+  storageStatusMessage = $state<string>("");
+
   /** モーダルを開いた直後のドラフトシリアライズ表現（未保存変更判定用） */
   private initialDraftJson = $state<string>("");
 
@@ -94,6 +115,51 @@ export class SettingsState {
   readonly existingGroups = $derived.by<string[]>(() =>
     settingsService.collectGroupNames(this.draft.targets),
   );
+
+  /** ストレージ使用量サマリー表示文字列 */
+  readonly storageUsageSummary = $derived.by<string>(() => {
+    if (!this.storageEstimate.supported) {
+      return "";
+    }
+    const usage =
+      this.storageEstimate.usageBytes !== undefined
+        ? formatStorageBytes(this.storageEstimate.usageBytes)
+        : "計測不可";
+    const quota =
+      this.storageEstimate.quotaBytes !== undefined
+        ? formatStorageBytes(this.storageEstimate.quotaBytes)
+        : null;
+    return quota ? `${usage} / ${quota}` : usage;
+  });
+
+  /** ストレージ使用率（0〜100%、取得できない場合 null） */
+  readonly storageUsagePercent = $derived.by<number | null>(() => {
+    const { usageBytes, quotaBytes } = this.storageEstimate;
+    if (
+      usageBytes === undefined ||
+      quotaBytes === undefined ||
+      quotaBytes <= 0
+    ) {
+      return null;
+    }
+    return Math.min(100, Math.max(0, (usageBytes / quotaBytes) * 100));
+  });
+
+  /** ストレージ種別ごとの内訳表示文字列 */
+  readonly storageBreakdownSummary = $derived.by<string>(() => {
+    const parts: string[] = [];
+    if (this.storageEstimate.indexedDbBytes !== undefined) {
+      parts.push(
+        `IndexedDB: ${formatStorageBytes(this.storageEstimate.indexedDbBytes)}`,
+      );
+    }
+    if (this.storageEstimate.cachesBytes !== undefined) {
+      parts.push(
+        `Cache Storage: ${formatStorageBytes(this.storageEstimate.cachesBytes)}`,
+      );
+    }
+    return parts.join(" / ");
+  });
 
   private readonly onSaveCallback: (nextSettings: AppSettings) => void;
   private readonly onPersistSilently: (nextSettings: AppSettings) => void;
@@ -156,9 +222,64 @@ export class SettingsState {
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
     this.mastodonOAuthLoading = {};
+    this.storageClearConfirming = false;
+    this.storageStatusMessage = "";
     void this.aiConfig.refreshAvailability();
     void this.ngConfig.loadCaches();
+    void this.refreshStorageEstimate();
   }
+
+  /** `navigator.storage.estimate()` でストレージ使用量を計測する */
+  refreshStorageEstimate = async (): Promise<void> => {
+    if (this.storageEstimateLoading) {
+      return;
+    }
+    this.storageEstimateLoading = true;
+    try {
+      this.storageEstimate = await storageService.estimateStorageUsage();
+    } finally {
+      this.storageEstimateLoading = false;
+    }
+  };
+
+  /** キャッシュ削除のインライン確認を表示する */
+  requestClearCaches = (): void => {
+    this.storageClearConfirming = true;
+    this.storageStatusMessage = "";
+  };
+
+  /** キャッシュ削除の確認をキャンセルする */
+  cancelClearCaches = (): void => {
+    this.storageClearConfirming = false;
+  };
+
+  /**
+   * 再取得可能なキャッシュ（NG ワード辞書キャッシュ・Cache Storage・ローカル LLM 状態）を削除し、
+   * 下書き・非公開ログ・投稿履歴・設定を保護したまま空き容量を回復する。
+   */
+  confirmClearCaches = async (): Promise<void> => {
+    if (this.storageClearing) {
+      return;
+    }
+    this.storageClearing = true;
+    this.storageClearConfirming = false;
+
+    try {
+      await storageService.clearNgWordLists().catch(() => undefined);
+      const deletedCaches = await storageService.clearBrowserCaches();
+      localGemmaFilterProvider.resetDownloadedState();
+      await this.ngConfig.loadCaches();
+      await this.aiConfig.refreshAvailability();
+      await this.refreshStorageEstimate();
+
+      this.storageStatusMessage =
+        deletedCaches > 0
+          ? `NGワード辞書キャッシュとブラウザキャッシュ（${deletedCaches}件）を削除しました（下書き・非公開ログ・設定は保持されています）。`
+          : "NGワード辞書キャッシュおよび一時キャッシュを削除しました（下書き・非公開ログ・設定は保持されています）。";
+    } finally {
+      this.storageClearing = false;
+    }
+  };
 
   /** AI プロバイダを切り替え、`enableAiFilter` との整合を維持する。 */
   selectAiProvider = (provider: AiProviderId): void => {

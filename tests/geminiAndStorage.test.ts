@@ -3,7 +3,10 @@ import {
   GeminiFilterService,
   isFilterAbortError,
 } from "../src/core/ai/geminiFilter";
-import { StorageService } from "../src/core/storage/storageService";
+import {
+  formatStorageBytes,
+  StorageService,
+} from "../src/core/storage/storageService";
 import type { PrivateLogRecord } from "../src/core/types";
 
 describe("GeminiFilterService.parseDecision", () => {
@@ -106,5 +109,68 @@ describe("StorageService JSONL シリアライズ／パース", () => {
 
     expect(parsed.records).toEqual(sampleLogs);
     expect(parsed.invalidLines).toBe(2);
+  });
+});
+
+describe("StorageService ストレージ使用量計測・キャッシュクリア", () => {
+  const storage = new StorageService();
+
+  test("formatStorageBytes が B / KB / MB / GB を読みやすく整形する", () => {
+    expect(formatStorageBytes(0)).toBe("0 B");
+    expect(formatStorageBytes(512)).toBe("512 B");
+    expect(formatStorageBytes(2048)).toBe("2.00 KB");
+    expect(formatStorageBytes(15 * 1024 * 1024)).toBe("15.0 MB");
+    expect(formatStorageBytes(2 * 1024 * 1024 * 1024)).toBe("2.00 GB");
+  });
+
+  test("estimateStorageUsage が対応環境・非対応環境・例外環境を安全に処理する", async () => {
+    const okEstimate = await storage.estimateStorageUsage({
+      async estimate() {
+        return {
+          usage: 12_582_912,
+          quota: 1_073_741_824,
+          usageDetails: {
+            indexedDB: 2_097_152,
+            caches: 10_485_760,
+          },
+        } as StorageEstimate;
+      },
+    });
+    expect(okEstimate).toEqual({
+      supported: true,
+      usageBytes: 12_582_912,
+      quotaBytes: 1_073_741_824,
+      indexedDbBytes: 2_097_152,
+      cachesBytes: 10_485_760,
+    });
+
+    expect(await storage.estimateStorageUsage(undefined)).toEqual({
+      supported: false,
+    });
+
+    expect(
+      await storage.estimateStorageUsage({
+        async estimate() {
+          throw new Error("Quota API disabled");
+        },
+      }),
+    ).toEqual({ supported: false });
+  });
+
+  test("clearBrowserCaches が全キャッシュキーを削除して件数を返す", async () => {
+    const deleted: string[] = [];
+    const count = await storage.clearBrowserCaches({
+      async keys() {
+        return ["workbox-precache", "transformers-cache"];
+      },
+      async delete(key: string) {
+        deleted.push(key);
+        return true;
+      },
+    });
+
+    expect(count).toBe(2);
+    expect(deleted).toEqual(["workbox-precache", "transformers-cache"]);
+    expect(await storage.clearBrowserCaches(undefined)).toBe(0);
   });
 });
