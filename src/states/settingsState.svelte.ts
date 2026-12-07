@@ -1,10 +1,12 @@
 import { geminiFilterService } from "../core/ai/geminiFilter";
 import { settingsService } from "../core/storage/settingsService";
+import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
 import type {
   AiThinkingLevel,
   AppSettings,
+  MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
   ThemePreference,
@@ -12,8 +14,10 @@ import type {
   XOAuthSessionStatus,
 } from "../core/types";
 import {
+  PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   type CheckStatus,
+  type PendingMastodonOAuthSession,
   type PendingMiAuthSession,
 } from "./onboardingState.svelte.ts";
 
@@ -28,8 +32,8 @@ function createSessionUuid(): string {
 }
 
 /**
- * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・トークン表示切替・
- * Gemini/Misskey の接続確認・MiAuth / X OAuth 連携を管理する Svelte 5 Runes 状態クラス。
+ * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・
+ * Gemini / Misskey / Mastodon の接続確認・MiAuth / Mastodon OAuth / X OAuth 連携を管理する Svelte 5 Runes 状態クラス。
  */
 export class SettingsState {
   /** 編集中の設定ドラフト */
@@ -44,13 +48,29 @@ export class SettingsState {
   /** ターゲットIDごとのトークン平文表示フラグ */
   visibleTokens = $state<Record<string, boolean>>({});
 
-  /** ターゲットIDごとの Misskey 接続確認・`/api/meta` 取得状態 */
+  /** ターゲットIDごとの Misskey / Mastodon 接続確認・上限取得状態 */
   metaStatus = $state<Record<string, CheckStatus>>({});
+
+  /** ターゲットIDごとの Mastodon OAuth 開始処理中フラグ */
+  mastodonOAuthLoading = $state<Record<string, boolean>>({});
 
   /** Cloudflare Workers の X OAuth セッション状態 */
   xOAuthSession = $state<XOAuthSessionStatus>({
     configured: false,
     connected: false,
+  });
+
+  /** モーダルを開いた直後のドラフトシリアライズ表現（未保存変更判定用） */
+  private initialDraftJson = $state<string>("");
+
+  /** 未保存の変更が存在するかどうか */
+  readonly isDirty = $derived.by<boolean>(() => {
+    if (!this.initialDraftJson) {
+      return false;
+    }
+    return (
+      JSON.stringify($state.snapshot(this.draft)) !== this.initialDraftJson
+    );
   });
 
   /** 登録済みターゲットが1件以上存在するか */
@@ -102,11 +122,17 @@ export class SettingsState {
         target.type === "misskey"
           ? Boolean(target.misskeyLocalOnly)
           : undefined,
+      mastodonVisibility:
+        target.type === "mastodon"
+          ? settingsService.resolveMastodonVisibility(target)
+          : undefined,
     }));
     this.draft = cloned;
+    this.initialDraftJson = JSON.stringify(cloned);
     this.xOAuthSession = { ...xSession };
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
+    this.mastodonOAuthLoading = {};
   }
 
   /**
@@ -187,6 +213,18 @@ export class SettingsState {
     ];
   };
 
+  /** 新規 Mastodon ターゲットをドラフト末尾へ追加する（デフォルト最大4枚・500文字）。 */
+  addMastodonTarget = (): void => {
+    this.draft.targets = [
+      ...this.draft.targets,
+      settingsService.createMastodonTarget({
+        name: "Mastodon",
+        endpoint: "",
+        enabled: true,
+      }),
+    ];
+  };
+
   /** 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大4枚・Web Intent）。 */
   addXTarget = (): void => {
     this.draft.targets = [
@@ -244,6 +282,22 @@ export class SettingsState {
     this.draft.targets = this.draft.targets.map((target) =>
       target.id === targetId
         ? { ...target, misskeyVisibility: visibility }
+        : target,
+    );
+  };
+
+  /**
+   * Mastodon ターゲットの公開範囲を切り替える。
+   * @param targetId 対象ターゲットID
+   * @param visibility 公開範囲
+   */
+  setMastodonVisibility = (
+    targetId: string,
+    visibility: MastodonVisibility,
+  ): void => {
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId
+        ? { ...target, mastodonVisibility: visibility }
         : target,
     );
   };
@@ -370,6 +424,152 @@ export class SettingsState {
   };
 
   /**
+   * 指定した Mastodon ターゲットのインスタンス情報取得と任意トークンの接続確認を行う。
+   * @param target 確認対象のターゲット
+   */
+  verifyMastodonTarget = async (target: PostTarget): Promise<void> => {
+    const endpoint = target.endpoint?.trim() ?? "";
+    if (!endpoint) {
+      this.metaStatus = {
+        ...this.metaStatus,
+        [target.id]: {
+          loading: false,
+          message: "先にインスタンスURLを入力してください。",
+          isError: true,
+        },
+      };
+      return;
+    }
+
+    this.metaStatus = {
+      ...this.metaStatus,
+      [target.id]: { loading: true },
+    };
+
+    try {
+      const result = await mastodonTargetService.verifyConnection(
+        endpoint,
+        target.token,
+      );
+      this.draft.targets = this.draft.targets.map((item) => {
+        if (item.id !== target.id) {
+          return item;
+        }
+        return {
+          ...item,
+          name:
+            item.name.trim() === "" || item.name === "Mastodon"
+              ? result.instance.title
+              : item.name,
+          maxTextLength: result.instance.maxTextLength,
+          maxFiles: Math.min(result.instance.maxFiles, 20),
+          mastodonSupportedMimeTypes: result.instance.supportedMimeTypes,
+          accountHandle: result.username ?? item.accountHandle,
+        };
+      });
+
+      this.metaStatus = {
+        ...this.metaStatus,
+        [target.id]: {
+          loading: false,
+          message: result.message,
+          isError: result.tokenStatus === "invalid",
+        },
+      };
+    } catch (error: unknown) {
+      this.metaStatus = {
+        ...this.metaStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Mastodon の接続確認に失敗しました。",
+          isError: true,
+        },
+      };
+    }
+  };
+
+  /**
+   * 編集中の設定を退避保存した上で、動的アプリ登録による Mastodon OAuth 2.0 PKCE 認可を開始する。
+   * @param target 連携対象の Mastodon ターゲット
+   */
+  startMastodonOAuth = async (target: PostTarget): Promise<void> => {
+    if (this.mastodonOAuthLoading[target.id]) {
+      return;
+    }
+
+    this.mastodonOAuthLoading = {
+      ...this.mastodonOAuthLoading,
+      [target.id]: true,
+    };
+    this.metaStatus = {
+      ...this.metaStatus,
+      [target.id]: { loading: true },
+    };
+
+    try {
+      const origin = mastodonTargetService.normalizeOrigin(
+        target.endpoint ?? "",
+      );
+      const callbackUrl = new URL("/", window.location.origin);
+      callbackUrl.searchParams.set("mastodon_oauth", "1");
+      const redirectUri = callbackUrl.toString();
+
+      const appReg = await mastodonTargetService.registerApp(
+        origin,
+        redirectUri,
+      );
+      const { codeVerifier, codeChallenge } =
+        await mastodonTargetService.createPkcePair();
+      const state = createSessionUuid();
+
+      const pending: PendingMastodonOAuthSession = {
+        state,
+        codeVerifier,
+        clientId: appReg.clientId,
+        clientSecret: appReg.clientSecret,
+        targetId: target.id,
+        endpoint: origin,
+        redirectUri,
+        returnTo: "settings",
+      };
+
+      const snapshot = structuredClone($state.snapshot(this.draft));
+      this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
+      sessionStorage.setItem(
+        PENDING_MASTODON_OAUTH_KEY,
+        JSON.stringify(pending),
+      );
+
+      window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
+        clientId: appReg.clientId,
+        redirectUri,
+        state,
+        codeChallenge,
+      });
+    } catch (error: unknown) {
+      this.metaStatus = {
+        ...this.metaStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "Mastodon OAuth 連携の開始に失敗しました。",
+          isError: true,
+        },
+      };
+    } finally {
+      this.mastodonOAuthLoading = {
+        ...this.mastodonOAuthLoading,
+        [target.id]: false,
+      };
+    }
+  };
+
+  /**
    * 編集中の設定を退避保存した上で、Cloudflare Workers の X OAuth 2.0 PKCE 認可を開始する。
    * @param target 連携対象の X ターゲット
    */
@@ -397,6 +597,7 @@ export class SettingsState {
     event.preventDefault();
     const snapshot = structuredClone($state.snapshot(this.draft));
     const sanitized = settingsService.sanitizeSettings(snapshot);
+    this.initialDraftJson = JSON.stringify(snapshot);
     this.onSaveCallback(sanitized);
     this.onCloseCallback();
   };

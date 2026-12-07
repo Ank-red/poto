@@ -5,6 +5,7 @@ import {
 import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
+import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { countXWeightedLength, xTargetService } from "../core/targets/x";
 import { themeService } from "../core/theme/themeService";
@@ -21,8 +22,10 @@ import type {
   XOAuthSessionStatus,
 } from "../core/types";
 import {
+  PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
-  type OnboardingStep,
+  type OnboardingStepId,
+  type PendingMastodonOAuthSession,
   type PendingMiAuthSession,
 } from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
@@ -239,7 +242,7 @@ export class AppState {
   activeView = $state<ActiveView>("compose");
 
   /** オンボーディング画面を開いたときの初期ステップ */
-  onboardingInitialStep = $state<OnboardingStep>(1);
+  onboardingInitialStep = $state<OnboardingStepId>("ai");
 
   /** オンボーディング画面の再マウント用キー */
   onboardingKey = $state<number>(0);
@@ -497,7 +500,12 @@ export class AppState {
       if (textOver) parts.push("文字数超過");
       if (incomplete) parts.push("未設定");
 
-      const typeLabel = target.type === "misskey" ? "MK" : "X";
+      const typeLabel =
+        target.type === "misskey"
+          ? "MK"
+          : target.type === "mastodon"
+            ? "MD"
+            : "X";
       const showTypeLabel =
         target.name.trim().toUpperCase() !== typeLabel.toUpperCase();
 
@@ -725,7 +733,7 @@ export class AppState {
     const handledRedirect = await this.handleOAuthRedirects();
 
     if (!handledRedirect && !this.settings.setupCompleted) {
-      this.onboardingInitialStep = 1;
+      this.onboardingInitialStep = "ai";
       this.onboardingKey += 1;
       this.activeView = "onboarding";
     }
@@ -827,7 +835,7 @@ export class AppState {
   };
 
   /** 初回セットアップ画面を任意のタイミングで再表示する。 */
-  openOnboarding = (step: OnboardingStep = 1): void => {
+  openOnboarding = (step: OnboardingStepId = "ai"): void => {
     this.settingsOpen = false;
     this.onboardingInitialStep = step;
     this.onboardingKey += 1;
@@ -861,6 +869,30 @@ export class AppState {
   /** 設定モーダルを閉じる。 */
   closeSettings = (): void => {
     this.settingsOpen = false;
+  };
+
+  /**
+   * 設定モーダルの閉じる要求を処理する。未保存の変更がある場合は破棄確認ダイアログを表示する。
+   * @param isDirty 編集中の未保存変更があるか
+   */
+  requestCloseSettings = (isDirty: boolean): void => {
+    if (!isDirty) {
+      this.closeSettings();
+      return;
+    }
+
+    this.confirmDialog = {
+      title: "未保存の設定変更を破棄しますか？",
+      message:
+        "設定モーダル内に保存されていない変更があります。このまま閉じると編集内容は失われます。",
+      details: [],
+      confirmLabel: "変更を破棄して閉じる",
+      tone: "warning",
+      onConfirm: () => {
+        this.confirmDialog = null;
+        this.closeSettings();
+      },
+    };
   };
 
   /**
@@ -911,11 +943,17 @@ export class AppState {
     this.currentDraftFiles = payload.files;
     this.scheduleDraftSave(payload);
 
-    // 入力内容が変化したら、古い判定パネルはクリアして再判定を促す
-    if (this.pendingSubmission || this.filterError || this.filterDecision) {
+    // 入力内容が変化したら、古い判定パネルおよび前回の再送信コンテキストをクリアし新下書き消失を防止する
+    if (
+      this.pendingSubmission ||
+      this.filterError ||
+      this.filterDecision ||
+      this.retryContext
+    ) {
       this.pendingSubmission = null;
       this.filterError = null;
       this.filterDecision = null;
+      this.retryContext = null;
     }
   };
 
@@ -1519,6 +1557,10 @@ export class AppState {
       return this.completeMiAuthRedirect(params);
     }
 
+    if (params.get("mastodon_oauth") === "1") {
+      return this.completeMastodonOAuthRedirect(params);
+    }
+
     if (params.get("x_oauth") === "ok" || params.has("x_oauth_error")) {
       return this.completeXOAuthRedirect(params);
     }
@@ -1607,7 +1649,127 @@ export class AppState {
     }
 
     if (pending.returnTo === "onboarding") {
-      this.onboardingInitialStep = 2;
+      this.onboardingInitialStep = "misskey";
+      this.onboardingKey += 1;
+      this.activeView = "onboarding";
+      return true;
+    }
+
+    if (pending.returnTo === "settings") {
+      this.activeView = "compose";
+      this.settingsOpen = true;
+      return true;
+    }
+
+    return false;
+  }
+
+  private async completeMastodonOAuthRedirect(
+    params: URLSearchParams,
+  ): Promise<boolean> {
+    const rawPending = sessionStorage.getItem(PENDING_MASTODON_OAUTH_KEY);
+    sessionStorage.removeItem(PENDING_MASTODON_OAUTH_KEY);
+    cleanCurrentUrlQuery();
+
+    if (!rawPending) {
+      this.setNotice({
+        tone: "warning",
+        text: "Mastodon OAuth のセッション情報が見つかりませんでした。もう一度お試しください。",
+      });
+      return false;
+    }
+
+    let pending: PendingMastodonOAuthSession;
+    try {
+      pending = JSON.parse(rawPending) as PendingMastodonOAuthSession;
+    } catch {
+      return false;
+    }
+
+    const oauthError = params.get("error");
+    const code = params.get("code") ?? "";
+    const state = params.get("state") ?? "";
+
+    if (oauthError) {
+      const description = params.get("error_description") || oauthError;
+      this.setNotice({
+        tone: "warning",
+        text: `Mastodon の認可がキャンセルまたは拒否されました (${description})`,
+      });
+    } else if (!code || !state || state !== pending.state) {
+      this.setNotice({
+        tone: "warning",
+        text: "Mastodon OAuth の状態検証に失敗しました。もう一度連携をお試しください。",
+      });
+    } else {
+      try {
+        const tokenRes = await mastodonTargetService.exchangeCodeForToken(
+          pending.endpoint,
+          {
+            clientId: pending.clientId,
+            clientSecret: pending.clientSecret,
+            code,
+            redirectUri: pending.redirectUri,
+            codeVerifier: pending.codeVerifier,
+          },
+        );
+
+        const verified = await mastodonTargetService
+          .verifyConnection(pending.endpoint, tokenRes.accessToken)
+          .catch(() => null);
+
+        const nextSettings: AppSettings = {
+          ...this.settings,
+          targets: this.settings.targets.map((target) => {
+            if (target.id !== pending.targetId) {
+              return target;
+            }
+            return {
+              ...target,
+              endpoint: pending.endpoint,
+              token: tokenRes.accessToken,
+              accountHandle: verified?.username ?? target.accountHandle,
+              name:
+                verified &&
+                (target.name === "Mastodon" || target.name.trim() === "")
+                  ? verified.instance.title
+                  : target.name,
+              maxTextLength:
+                verified?.instance.maxTextLength ?? target.maxTextLength,
+              maxFiles: verified
+                ? Math.min(verified.instance.maxFiles, 20)
+                : target.maxFiles,
+              mastodonSupportedMimeTypes:
+                verified?.instance.supportedMimeTypes ??
+                target.mastodonSupportedMimeTypes,
+              enabled: true,
+            };
+          }),
+        };
+
+        this.settings = nextSettings;
+        settingsService.saveSettings(nextSettings);
+
+        const userLabel = verified?.username
+          ? `@${verified.username}`
+          : "Mastodon";
+        this.setNotice({
+          tone: "success",
+          text: `${userLabel} との Mastodon OAuth 2.0 連携が完了しました！`,
+        });
+      } catch (error: unknown) {
+        this.setNotice({
+          tone: "warning",
+          text:
+            error instanceof Error
+              ? `Mastodon OAuth 連携エラー: ${error.message}`
+              : "Mastodon OAuth 連携の確認に失敗しました。",
+        });
+      }
+    }
+
+    if (pending.returnTo === "onboarding") {
+      this.onboardingInitialStep = "mastodon";
       this.onboardingKey += 1;
       this.activeView = "onboarding";
       return true;
@@ -1670,7 +1832,7 @@ export class AppState {
     }
 
     if (returnTo === "onboarding") {
-      this.onboardingInitialStep = 3;
+      this.onboardingInitialStep = "x";
       this.onboardingKey += 1;
       this.activeView = "onboarding";
       return true;
@@ -1721,6 +1883,7 @@ export class AppState {
       this.pendingSubmission = null;
       this.filterDecision = null;
       this.filterError = null;
+      this.retryContext = null;
       this.composerKey += 1;
       this.activeView = "compose";
       void storageService.saveDraft(text, []).catch(() => {

@@ -18,7 +18,10 @@
 </script>
 
 <!-- アプリケーション全体レイアウト -->
-<div class="app-shell">
+<div
+  class="app-shell poto-stack"
+  inert={app.settingsOpen || app.confirmDialog !== null}
+>
   <!-- ヘッダーおよび投稿先ターゲットバー -->
   <TargetBar
     chips={app.targetChips}
@@ -35,11 +38,11 @@
   />
 
   <!-- メインコンテンツ領域 -->
-  <main class="main-content">
+  <main class="main-content poto-stack">
     <!-- 通知バナー -->
     {#if app.noticeBanner}
       <article
-        class="border round row wrap tiny-space notice-banner"
+        class="border row wrap tiny-space notice-banner"
         class:is-warning={app.noticeBanner.tone === "warning"}
         class:is-success={app.noticeBanner.tone === "success"}
         role="status"
@@ -89,7 +92,8 @@
   onSave={app.handleSaveSettings}
   onPersistSilently={app.handlePersistSettingsSilently}
   onRefreshXOAuth={app.refreshXOAuthSession}
-  onOpenOnboarding={() => app.openOnboarding(1)}
+  onOpenOnboarding={() => app.openOnboarding("ai")}
+  onRequestClose={app.requestCloseSettings}
   onClose={app.closeSettings}
 />
 
@@ -111,8 +115,10 @@
     max-inline-size: 780px;
     margin: 0 auto;
     min-block-size: 100dvh;
-    padding: max(1rem, env(safe-area-inset-top)) 1rem
-      max(2rem, env(safe-area-inset-bottom));
+    padding-block-start: max(1rem, env(safe-area-inset-top));
+    padding-block-end: max(2rem, env(safe-area-inset-bottom));
+    padding-inline-start: max(1rem, env(safe-area-inset-left));
+    padding-inline-end: max(1rem, env(safe-area-inset-right));
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -123,10 +129,12 @@
     flex-direction: column;
     gap: 0.9rem;
     padding: 0;
+    overflow: visible;
   }
 
   .notice-banner {
     padding: 0.55rem 0.75rem 0.55rem 0.95rem;
+    border-radius: 0.85rem;
     font-size: 0.86rem;
     color: var(--on-surface-variant);
   }

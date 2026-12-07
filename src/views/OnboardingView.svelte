@@ -2,15 +2,15 @@
   import type { AppState } from "../states/appState.svelte.ts";
   import {
     OnboardingState,
-    type OnboardingStep,
+    type OnboardingStepId,
   } from "../states/onboardingState.svelte.ts";
 
   interface OnboardingViewProps {
     app: AppState;
-    initialStep?: OnboardingStep;
+    initialStep?: OnboardingStepId;
   }
 
-  let { app, initialStep = 1 }: OnboardingViewProps = $props();
+  let { app, initialStep = "ai" }: OnboardingViewProps = $props();
 
   const onboarding = new OnboardingState({
     onPersistDraft: (draft) => app.handlePersistSettingsSilently(draft),
@@ -20,18 +20,26 @@
 
   // svelte-ignore state_referenced_locally
   onboarding.loadFrom(app.settings, app.xOAuthSession, initialStep);
+
+  // 起動直後に非同期解決される X OAuth セッション状態をドラフトを壊さず追従同期する
+  $effect(() => {
+    onboarding.syncXOAuthSession(app.xOAuthSession);
+  });
 </script>
 
-<!-- 初回セットアップ（3ステップオンボーディング）画面 -->
-<section class="onboarding-shell" aria-label="初回セットアップガイド">
+<!-- 初回セットアップ（5ステップ・個別スキップ対応オンボーディング）画面 -->
+<section
+  class="onboarding-shell poto-stack"
+  aria-label="初回セットアップガイド"
+>
   <!-- 導入ヘッダー -->
-  <article class="border round intro-card">
+  <article class="border intro-card poto-stack">
     <div class="row wrap intro-head">
-      <div class="max header-text">
+      <div class="max header-text poto-stack">
         <h5>poto へようこそ</h5>
         <p class="intro-sub">
-          使い始める前に、AI文面フィルタと投稿先（Misskey /
-          X）を設定しましょう。任意項目はすべてスキップして後から設定できます。
+          使い始める前に、AI文面フィルタと投稿先（Misskey / Mastodon /
+          X）を設定しましょう。各ステップは個別にスキップして後から設定できます。
         </p>
       </div>
       <button
@@ -43,492 +51,754 @@
       </button>
     </div>
 
-    <!-- ステップインジケータ -->
+    <!-- ステップインジケータ（配列定義から動的生成） -->
     <nav class="group connected step-nav" aria-label="セットアップ手順">
-      <button
-        type="button"
-        class="small"
-        class:active={onboarding.step === 1}
-        onclick={() => onboarding.goToStep(1)}
-      >
-        <span>1. AIフィルタ</span>
-      </button>
-      <button
-        type="button"
-        class="small"
-        class:active={onboarding.step === 2}
-        onclick={() => onboarding.goToStep(2)}
-      >
-        <span>2. Misskey</span>
-      </button>
-      <button
-        type="button"
-        class="small"
-        class:active={onboarding.step === 3}
-        onclick={() => onboarding.goToStep(3)}
-      >
-        <span>3. X & 完了</span>
-      </button>
-    </nav>
-  </article>
-
-  <!-- Step 1: Gemini AIフィルタ設定 -->
-  {#if onboarding.step === 1}
-    <article class="border round step-card">
-      <div class="step-title-block">
-        <span class="step-badge">STEP 1 / 3</span>
-        <h6>AI文面フィルタ（Gemini APIキー）</h6>
-        <p class="guide-text">
-          投稿前に <code>gemini-4-hydrogen</code> が文面を確認し、<strong
-            >pass（そのまま投稿）</strong
-          >・<strong>revise（表現を和らげる提案）</strong>・<strong
-            >drop（非公開ログへ退避）</strong
-          >を判定します。APIキーはブラウザの LocalStorage にのみ保存されます。
-        </p>
-      </div>
-
-      <div class="row tiny-space">
-        <label class="switch">
-          <input
-            type="checkbox"
-            aria-label="送信前AIフィルタを有効にする"
-            bind:checked={onboarding.draft.enableAiFilter}
-          />
-          <span></span>
-        </label>
-        <span class="switch-caption">送信前AIフィルタを有効にする</span>
-      </div>
-
-      {#if onboarding.draft.enableAiFilter}
-        <div class="guide-box">
-          <strong>取得先:</strong>
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Google AI Studio（APIキー作成画面） ↗
-          </a>
-          で「Create API key」をクリックし、<code>AIza...</code> から始まるキーをコピーして貼り付けます。
-        </div>
-
-        <div class="row wrap tiny-space input-action-row">
-          <div class="field label border input-grow">
-            <input
-              id="onb-gemini-key"
-              class="active"
-              type={onboarding.showGeminiKey ? "text" : "password"}
-              autocomplete="off"
-              placeholder="AIza..."
-              bind:value={onboarding.draft.geminiApiKey}
-            />
-            <label class="active" for="onb-gemini-key">Gemini APIキー</label>
-          </div>
-          <div class="row tiny-space inline-actions">
-            <button
-              type="button"
-              class="border small"
-              onclick={onboarding.toggleGeminiKeyVisibility}
-            >
-              <i>{onboarding.showGeminiKey ? "visibility_off" : "visibility"}</i
-              >
-              <span>{onboarding.showGeminiKey ? "隠す" : "表示"}</span>
-            </button>
-            <button
-              type="button"
-              class="border small"
-              disabled={onboarding.geminiCheck.loading}
-              onclick={() => void onboarding.verifyGeminiKey()}
-            >
-              <i>check_circle</i>
-              <span>
-                {onboarding.geminiCheck.loading ? "確認中…" : "接続テスト"}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {#if onboarding.geminiCheck.message}
-          <p
-            class="status-msg"
-            class:is-error={onboarding.geminiCheck.isError}
-            class:is-ok={!onboarding.geminiCheck.isError}
-          >
-            {onboarding.geminiCheck.message}
-          </p>
-        {/if}
-
-        <div class="field textarea label border">
-          <textarea
-            id="onb-custom-prompt"
-            class="active"
-            rows={2}
-            placeholder="例: 仕事の愚痴は drop 寄り、制作進捗や技術メモは pass でOK"
-            bind:value={onboarding.draft.customPrompt}></textarea>
-          <label class="active" for="onb-custom-prompt">
-            カスタム判定方針（任意・空欄でも動作します）
-          </label>
-        </div>
-      {/if}
-
-      <nav class="wrap step-footer">
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.nextStep}
-        >
-          スキップして次へ
-        </button>
-        <button type="button" class="small" onclick={onboarding.nextStep}>
-          <span>次へ（Misskey設定）</span>
-          <i>arrow_forward</i>
-        </button>
-      </nav>
-    </article>
-  {/if}
-
-  <!-- Step 2: Misskey 連携設定（MiAuth ワンクリック + 手動フォールバック） -->
-  {#if onboarding.step === 2 && onboarding.misskeyTarget}
-    {@const mk = onboarding.misskeyTarget}
-    <article class="border round step-card">
-      <div class="step-title-block">
-        <span class="step-badge">STEP 2 / 3</span>
-        <h6>Misskey の連携（AVIF画像そのまま投稿対応）</h6>
-        <p class="guide-text">
-          利用中の Misskey インスタンスURLを入力し、<strong
-            >MiAuth ボタン</strong
-          >を押すだけで必要な権限（ドライブ操作・ノート作成・アカウント確認）付きで自動連携できます。
-        </p>
-      </div>
-
-      <div class="row tiny-space">
-        <label class="switch">
-          <input
-            type="checkbox"
-            aria-label="Misskey への投稿を有効にする"
-            bind:checked={mk.enabled}
-          />
-          <span></span>
-        </label>
-        <span class="switch-caption">Misskey を投稿先として有効にする</span>
-      </div>
-
-      <div class="row wrap tiny-space input-action-row">
-        <div class="field label border input-grow">
-          <input
-            id="onb-mk-url"
-            class="active"
-            type="url"
-            placeholder="https://misskey.io"
-            bind:value={mk.endpoint}
-          />
-          <label class="active" for="onb-mk-url">Misskey インスタンスURL</label>
-        </div>
-        <button
-          type="button"
-          class="border small"
-          disabled={onboarding.misskeyCheck.loading}
-          onclick={() => void onboarding.verifyMisskeyConnection()}
-        >
-          <i>refresh</i>
-          <span>
-            {onboarding.misskeyCheck.loading
-              ? "確認中…"
-              : "接続確認 / 上限取得"}
-          </span>
-        </button>
-      </div>
-
-      {#if mk.accountHandle || mk.token?.trim()}
-        <div class="linked-banner">
-          <i>verified</i>
-          <span>
-            連携済み:
-            <strong>
-              {mk.accountHandle ? `@${mk.accountHandle}` : "トークン設定済み"}
-            </strong>
-            （上限 {mk.maxTextLength} 文字 / 最大 {mk.maxFiles} 枚）
-          </span>
-        </div>
-      {/if}
-
-      <div class="row wrap tiny-space">
+      {#each onboarding.steps as stepDef, idx (stepDef.id)}
         <button
           type="button"
           class="small"
-          onclick={onboarding.startMisskeyMiAuth}
+          class:active={onboarding.step === stepDef.id}
+          aria-current={onboarding.step === stepDef.id ? "step" : undefined}
+          onclick={() => onboarding.goToStep(stepDef.id)}
         >
-          <i>login</i>
-          <span>Misskeyでログインして連携（MiAuth・おすすめ）</span>
+          <span>{idx + 1}. {stepDef.shortLabel}</span>
         </button>
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.toggleMisskeyManualToken}
-        >
-          <span>
-            {onboarding.showMisskeyManualToken
-              ? "手動トークン入力を閉じる"
-              : "手動でAPIトークンを入力する"}
-          </span>
-        </button>
-      </div>
+      {/each}
+    </nav>
+  </article>
 
-      {#if onboarding.showMisskeyManualToken}
-        <div class="guide-box">
-          Misskey の「設定 → API → アクセストークンの発行」で、<strong
-            >ドライブを操作する</strong
-          >・<strong>ノートを作成・削除する</strong>（確認表示用に任意で<strong
-            >アカウントの情報を見る</strong
-          >）を許可して発行したトークンを貼り付けてください。
-        </div>
+  <!-- ステップ遷移アニメーションコンテナ -->
+  <div class="wizard-stage">
+    {#key onboarding.step}
+      <div
+        class="wizard-step-motion"
+        class:is-forward={onboarding.transitionDirection === 1}
+        class:is-backward={onboarding.transitionDirection === -1}
+        class:is-reduced-motion={onboarding.draft.reduceMotion}
+      >
+        <!-- Step 1: Gemini AIフィルタ設定 -->
+        {#if onboarding.step === "ai"}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>AI文面フィルタ（Gemini APIキー）</h6>
+              <p class="guide-text">
+                投稿前に <code>gemini-4-hydrogen</code> が文面を確認し、<strong
+                  >pass（そのまま投稿）</strong
+                >・<strong>revise（表現を和らげる提案）</strong>・<strong
+                  >drop（非公開ログへ退避）</strong
+                >を判定します。APIキーはブラウザの LocalStorage
+                にのみ保存されます。
+              </p>
+            </div>
 
-        <div class="row wrap tiny-space input-action-row">
-          <div class="field label border input-grow">
-            <input
-              id="onb-mk-token"
-              class="active"
-              type={onboarding.showMisskeyToken ? "text" : "password"}
-              autocomplete="off"
-              placeholder="Misskey APIトークン"
-              bind:value={mk.token}
-            />
-            <label class="active" for="onb-mk-token">Misskey APIトークン</label>
-          </div>
-          <button
-            type="button"
-            class="border small"
-            onclick={onboarding.toggleMisskeyTokenVisibility}
-          >
-            <i
-              >{onboarding.showMisskeyToken
-                ? "visibility_off"
-                : "visibility"}</i
-            >
-            <span>{onboarding.showMisskeyToken ? "隠す" : "表示"}</span>
-          </button>
-        </div>
-      {/if}
+            <label class="switch poto-switch">
+              <input
+                type="checkbox"
+                bind:checked={onboarding.draft.enableAiFilter}
+              />
+              <span>送信前AIフィルタを有効にする</span>
+            </label>
 
-      {#if onboarding.misskeyCheck.message}
-        <p
-          class="status-msg"
-          class:is-error={onboarding.misskeyCheck.isError}
-          class:is-ok={!onboarding.misskeyCheck.isError}
-        >
-          {onboarding.misskeyCheck.message}
-        </p>
-      {/if}
+            {#if onboarding.draft.enableAiFilter}
+              <div class="guide-box">
+                <strong>取得先:</strong>
+                <a
+                  href="https://aistudio.google.com/apikey"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Google AI Studio（APIキー作成画面） ↗
+                </a>
+                で「Create API key」をクリックし、<code>AIza...</code> から始まるキーをコピーして貼り付けます。
+              </div>
 
-      <div class="numeric-inline">
-        <div class="field label border">
-          <input
-            id="onb-mk-maxfiles"
-            class="active"
-            type="number"
-            min={1}
-            max={20}
-            bind:value={mk.maxFiles}
-          />
-          <label class="active" for="onb-mk-maxfiles">
-            最大添付枚数（デフォルト 16）
-          </label>
-        </div>
-      </div>
+              <div class="row wrap tiny-space input-action-row">
+                <div class="field label border input-grow">
+                  <input
+                    id="onb-gemini-key"
+                    class="active"
+                    type={onboarding.showGeminiKey ? "text" : "password"}
+                    autocomplete="off"
+                    placeholder="AIza..."
+                    bind:value={onboarding.draft.geminiApiKey}
+                  />
+                  <label class="active" for="onb-gemini-key">
+                    Gemini APIキー
+                  </label>
+                </div>
+                <div class="row tiny-space inline-actions">
+                  <button
+                    type="button"
+                    class="border small"
+                    onclick={onboarding.toggleGeminiKeyVisibility}
+                  >
+                    <i>
+                      {onboarding.showGeminiKey
+                        ? "visibility_off"
+                        : "visibility"}
+                    </i>
+                    <span>{onboarding.showGeminiKey ? "隠す" : "表示"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="border small"
+                    disabled={onboarding.geminiCheck.loading}
+                    onclick={() => void onboarding.verifyGeminiKey()}
+                  >
+                    <i>check_circle</i>
+                    <span>
+                      {onboarding.geminiCheck.loading
+                        ? "確認中…"
+                        : "接続テスト"}
+                    </span>
+                  </button>
+                </div>
+              </div>
 
-      <nav class="wrap step-footer">
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.prevStep}
-        >
-          <i>arrow_back</i>
-          <span>戻る</span>
-        </button>
-        <div class="row tiny-space">
-          <button
-            type="button"
-            class="transparent small"
-            onclick={onboarding.skipMisskeyStep}
-          >
-            Misskeyはあとで設定
-          </button>
-          <button type="button" class="small" onclick={onboarding.nextStep}>
-            <span>次へ（X連携＆完了）</span>
-            <i>arrow_forward</i>
-          </button>
-        </div>
-      </nav>
-    </article>
-  {/if}
+              {#if onboarding.geminiCheck.message}
+                <p
+                  class="status-msg"
+                  class:is-error={onboarding.geminiCheck.isError}
+                  class:is-ok={!onboarding.geminiCheck.isError}
+                >
+                  {onboarding.geminiCheck.message}
+                </p>
+              {/if}
 
-  <!-- Step 3: X連携（任意・3モード選択）と完了確認 -->
-  {#if onboarding.step === 3 && onboarding.xTarget}
-    {@const xt = onboarding.xTarget}
-    <article class="border round step-card">
-      <div class="step-title-block">
-        <span class="step-badge">STEP 3 / 3</span>
-        <h6>X（旧Twitter）の連携（任意・後回しOK）</h6>
-        <p class="guide-text">
-          X API は従量課金・CORS制約があるため、用途に合わせて 3
-          つの方式から選べます。Misskey だけで使う場合は OFF
-          のまま完了して問題ありません。
-        </p>
-      </div>
+              <div class="field textarea label border">
+                <textarea
+                  id="onb-custom-prompt"
+                  class="active"
+                  rows={2}
+                  placeholder="例: 仕事の愚痴は drop 寄り、制作進捗や技術メモは pass でOK"
+                  bind:value={onboarding.draft.customPrompt}></textarea>
+                <label class="active" for="onb-custom-prompt">
+                  カスタム判定方針（任意）
+                </label>
+              </div>
+            {/if}
 
-      <div class="row tiny-space">
-        <label class="switch">
-          <input
-            type="checkbox"
-            aria-label="X への投稿を有効にする"
-            bind:checked={xt.enabled}
-          />
-          <span></span>
-        </label>
-        <span class="switch-caption">X を投稿先として有効にする</span>
-      </div>
-
-      {#if xt.enabled}
-        <nav class="group connected mode-nav" aria-label="X 連携方式の選択">
-          <button
-            type="button"
-            class="small"
-            class:active={onboarding.currentXMode === "intent"}
-            onclick={() => onboarding.selectXMode("intent")}
-          >
-            無料 Web Intent
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={onboarding.currentXMode === "oauth"}
-            onclick={() => onboarding.selectXMode("oauth")}
-          >
-            OAuth 自動投稿
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={onboarding.currentXMode === "relay"}
-            onclick={() => onboarding.selectXMode("relay")}
-          >
-            外部中継URL
-          </button>
-        </nav>
-
-        {#if onboarding.currentXMode === "intent"}
-          <div class="guide-box">
-            <strong>無料・設定ゼロ（おすすめ）:</strong>
-            AIフィルタを通過した本文を X の公式投稿画面（スマホは公式アプリ）へ自動入力して開きます。API課金は不要です（添付画像のみ
-            X 側画面で手動選択します）。
-          </div>
-        {:else if onboarding.currentXMode === "oauth"}
-          <div class="guide-box">
-            <strong>Cloudflare Workers 同居 OAuth 2.0 PKCE:</strong>
-            <code>poto.ank.red</code> の Worker 経由で完全自動投稿します（X API の従量課金クレジットが必要・X宛てのAVIF画像のみ自動でJPEG変換して送信します）。
-          </div>
-
-          {#if onboarding.xOAuthSession.connected}
-            <div class="linked-banner">
-              <i>verified</i>
-              <span class="max">
-                X 連携済み:
-                <strong>
-                  {onboarding.xOAuthSession.username
-                    ? `@${onboarding.xOAuthSession.username}`
-                    : "ログイン済み"}
-                </strong>
-              </span>
+            <nav class="wrap step-footer">
               <button
                 type="button"
                 class="transparent small"
-                onclick={() => void onboarding.logoutXOAuth()}
+                onclick={onboarding.nextStep}
               >
-                連携解除
+                スキップして次へ
+              </button>
+              <button type="button" class="small" onclick={onboarding.nextStep}>
+                <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
+                <i>arrow_forward</i>
+              </button>
+            </nav>
+          </article>
+        {/if}
+
+        <!-- Step 2: Misskey 連携設定（MiAuth ワンクリック + 手動フォールバック） -->
+        {#if onboarding.step === "misskey" && onboarding.misskeyTarget}
+          {@const mk = onboarding.misskeyTarget}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>Misskey の連携（AVIF画像そのまま投稿対応）</h6>
+              <p class="guide-text">
+                利用中の Misskey インスタンスURLを入力し、<strong
+                  >MiAuth ボタン</strong
+                >を押すだけで必要な権限（ドライブ操作・ノート作成・アカウント確認）付きで自動連携できます。
+              </p>
+            </div>
+
+            <label class="switch poto-switch">
+              <input type="checkbox" bind:checked={mk.enabled} />
+              <span>Misskey を投稿先として有効にする</span>
+            </label>
+
+            <div class="row wrap tiny-space input-action-row">
+              <div class="field label border input-grow">
+                <input
+                  id="onb-mk-url"
+                  class="active"
+                  type="url"
+                  placeholder="https://misskey.io"
+                  bind:value={mk.endpoint}
+                />
+                <label class="active" for="onb-mk-url">
+                  Misskey インスタンスURL
+                </label>
+              </div>
+              <button
+                type="button"
+                class="border small"
+                disabled={onboarding.misskeyCheck.loading}
+                onclick={() => void onboarding.verifyMisskeyConnection()}
+              >
+                <i>refresh</i>
+                <span>
+                  {onboarding.misskeyCheck.loading
+                    ? "確認中…"
+                    : "接続確認 / 上限取得"}
+                </span>
               </button>
             </div>
-          {:else if onboarding.xOAuthSession.configured}
-            <div>
+
+            {#if mk.accountHandle || mk.token?.trim()}
+              <div class="linked-banner">
+                <i>verified</i>
+                <span>
+                  連携済み:
+                  <strong>
+                    {mk.accountHandle
+                      ? `@${mk.accountHandle}`
+                      : "トークン設定済み"}
+                  </strong>
+                  （上限 {mk.maxTextLength} 文字 / 最大 {mk.maxFiles} 枚）
+                </span>
+              </div>
+            {/if}
+
+            <div class="row wrap tiny-space">
               <button
                 type="button"
                 class="small"
-                onclick={onboarding.startXOAuth}
+                onclick={onboarding.startMisskeyMiAuth}
               >
                 <i>login</i>
-                <span>X でログインして連携（OAuth 2.0）</span>
+                <span>Misskeyでログインして連携（MiAuth・おすすめ）</span>
+              </button>
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.toggleMisskeyManualToken}
+              >
+                <span>
+                  {onboarding.showMisskeyManualToken
+                    ? "手動トークン入力を閉じる"
+                    : "手動でAPIトークンを入力する"}
+                </span>
               </button>
             </div>
-          {:else}
-            <p class="status-msg is-error">
-              この環境では <code>X_CLIENT_ID</code> が未設定のため OAuth
-              ログインを利用できません。Cloudflare Workers の Secrets に
-              <code>X_CLIENT_ID</code>（と必要に応じ
-              <code>X_CLIENT_SECRET</code>）を設定するか、「無料 Web
-              Intent」を選んでください。
-            </p>
-          {/if}
-        {:else}
-          <div class="guide-box">
-            自前の Cloudflare Workers 等で構築した中継プロキシ（<code
-              >POST multipart/form-data</code
-            >
-            の <code>text</code>, <code>files</code> を受理）のURLを指定します。
-          </div>
 
-          <div class="field label border">
-            <input
-              id="onb-x-endpoint"
-              class="active"
-              type="url"
-              placeholder="https://your-worker.workers.dev/x/post"
-              bind:value={xt.endpoint}
-            />
-            <label class="active" for="onb-x-endpoint">
-              X 中継エンドポイントURL
-            </label>
-          </div>
-        {/if}
-      {/if}
+            {#if onboarding.showMisskeyManualToken}
+              <div class="guide-box">
+                Misskey の「設定 → API → アクセストークンの発行」で、<strong
+                  >ドライブを操作する</strong
+                >・<strong>ノートを作成・削除する</strong
+                >（確認表示用に任意で<strong>アカウントの情報を見る</strong
+                >）を許可して発行したトークンを貼り付けてください。
+              </div>
 
-      <!-- 設定サマリー -->
-      <div class="summary-box">
-        <strong>現在のセットアップ内容</strong>
-        <ul>
-          <li>
-            AI文面フィルタ:
-            {#if !onboarding.draft.enableAiFilter}
-              OFF（フィルタなしで投稿）
-            {:else if onboarding.draft.geminiApiKey.trim()}
-              ON（Gemini APIキー入力済み）
-            {:else}
-              ON（APIキー未入力・後から設定可能）
+              <div class="row wrap tiny-space input-action-row">
+                <div class="field label border input-grow">
+                  <input
+                    id="onb-mk-token"
+                    class="active"
+                    type={onboarding.showMisskeyToken ? "text" : "password"}
+                    autocomplete="off"
+                    placeholder="Misskey APIトークン"
+                    bind:value={mk.token}
+                  />
+                  <label class="active" for="onb-mk-token">
+                    Misskey APIトークン
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  class="border small"
+                  onclick={onboarding.toggleMisskeyTokenVisibility}
+                >
+                  <i>
+                    {onboarding.showMisskeyToken
+                      ? "visibility_off"
+                      : "visibility"}
+                  </i>
+                  <span>{onboarding.showMisskeyToken ? "隠す" : "表示"}</span>
+                </button>
+              </div>
             {/if}
-          </li>
-          <li>
-            有効な投稿先:
-            {onboarding.enabledTargetSummaries.length > 0
-              ? onboarding.enabledTargetSummaries.join(" / ")
-              : "なし（後からターゲットバーや設定でONにできます）"}
-          </li>
-        </ul>
-      </div>
 
-      <nav class="wrap step-footer">
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.prevStep}
-        >
-          <i>arrow_back</i>
-          <span>戻る</span>
-        </button>
-        <button type="button" onclick={onboarding.finishSetup}>
-          <i>check</i>
-          <span>セットアップを完了して使い始める</span>
-        </button>
-      </nav>
-    </article>
-  {/if}
+            {#if onboarding.misskeyCheck.message}
+              <p
+                class="status-msg"
+                class:is-error={onboarding.misskeyCheck.isError}
+                class:is-ok={!onboarding.misskeyCheck.isError}
+              >
+                {onboarding.misskeyCheck.message}
+              </p>
+            {/if}
+
+            <div class="numeric-inline">
+              <div class="field label border">
+                <input
+                  id="onb-mk-maxfiles"
+                  class="active"
+                  type="number"
+                  min={1}
+                  max={20}
+                  bind:value={mk.maxFiles}
+                />
+                <label class="active" for="onb-mk-maxfiles">
+                  最大添付枚数（既定 16）
+                </label>
+              </div>
+            </div>
+
+            <nav class="wrap step-footer">
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.prevStep}
+              >
+                <i>arrow_back</i>
+                <span>戻る</span>
+              </button>
+              <div class="row wrap tiny-space">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={onboarding.skipMisskeyStep}
+                >
+                  Misskeyをスキップ
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  onclick={onboarding.nextStep}
+                >
+                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
+                  <i>arrow_forward</i>
+                </button>
+              </div>
+            </nav>
+          </article>
+        {/if}
+
+        <!-- Step 3: Mastodon 連携設定（OAuth 2.0 PKCE + 手動フォールバック） -->
+        {#if onboarding.step === "mastodon" && onboarding.mastodonTarget}
+          {@const md = onboarding.mastodonTarget}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>Mastodon の連携（ブラウザ完結 OAuth 2.0 PKCE）</h6>
+              <p class="guide-text">
+                利用中の Mastodon インスタンスURLを入力し、<strong
+                  >OAuth 2.0 ログインボタン</strong
+                >を押すと動的アプリ登録によりブラウザ単体で安全に連携できます。使わない場合はスキップできます。
+              </p>
+            </div>
+
+            <label class="switch poto-switch">
+              <input type="checkbox" bind:checked={md.enabled} />
+              <span>Mastodon を投稿先として有効にする</span>
+            </label>
+
+            <div class="row wrap tiny-space input-action-row">
+              <div class="field label border input-grow">
+                <input
+                  id="onb-md-url"
+                  class="active"
+                  type="url"
+                  placeholder="https://mastodon.social"
+                  bind:value={md.endpoint}
+                />
+                <label class="active" for="onb-md-url">
+                  Mastodon インスタンスURL
+                </label>
+              </div>
+              <button
+                type="button"
+                class="border small"
+                disabled={onboarding.mastodonCheck.loading}
+                onclick={() => void onboarding.verifyMastodonConnection()}
+              >
+                <i>refresh</i>
+                <span>
+                  {onboarding.mastodonCheck.loading
+                    ? "確認中…"
+                    : "接続確認 / 上限取得"}
+                </span>
+              </button>
+            </div>
+
+            {#if md.accountHandle || md.token?.trim()}
+              <div class="linked-banner">
+                <i>verified</i>
+                <span>
+                  連携済み:
+                  <strong>
+                    {md.accountHandle
+                      ? `@${md.accountHandle}`
+                      : "トークン設定済み"}
+                  </strong>
+                  （上限 {md.maxTextLength} 文字 / 最大 {md.maxFiles} 枚）
+                </span>
+              </div>
+            {/if}
+
+            <div class="row wrap tiny-space">
+              <button
+                type="button"
+                class="small"
+                disabled={onboarding.mastodonOAuthLoading}
+                onclick={() => void onboarding.startMastodonOAuth()}
+              >
+                <i>login</i>
+                <span>
+                  {onboarding.mastodonOAuthLoading
+                    ? "OAuth 準備中…"
+                    : "Mastodonでログインして連携（PKCE・おすすめ）"}
+                </span>
+              </button>
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.toggleMastodonManualToken}
+              >
+                <span>
+                  {onboarding.showMastodonManualToken
+                    ? "手動トークン入力を閉じる"
+                    : "手動でアクセストークンを入力する"}
+                </span>
+              </button>
+            </div>
+
+            {#if onboarding.showMastodonManualToken}
+              <div class="guide-box">
+                Mastodon の「ユーザー設定 → 開発 → 新規アプリ」で
+                <code>write:statuses</code>・<code>write:media</code
+                >（確認表示用に任意で
+                <code>read:accounts</code
+                >）を付与して発行したアクセストークンを入力してください。
+              </div>
+
+              <div class="row wrap tiny-space input-action-row">
+                <div class="field label border input-grow">
+                  <input
+                    id="onb-md-token"
+                    class="active"
+                    type={onboarding.showMastodonToken ? "text" : "password"}
+                    autocomplete="off"
+                    placeholder="Mastodon アクセストークン"
+                    bind:value={md.token}
+                  />
+                  <label class="active" for="onb-md-token">
+                    Mastodon アクセストークン
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  class="border small"
+                  onclick={onboarding.toggleMastodonTokenVisibility}
+                >
+                  <i>
+                    {onboarding.showMastodonToken
+                      ? "visibility_off"
+                      : "visibility"}
+                  </i>
+                  <span>{onboarding.showMastodonToken ? "隠す" : "表示"}</span>
+                </button>
+              </div>
+            {/if}
+
+            {#if onboarding.mastodonCheck.message}
+              <p
+                class="status-msg"
+                class:is-error={onboarding.mastodonCheck.isError}
+                class:is-ok={!onboarding.mastodonCheck.isError}
+              >
+                {onboarding.mastodonCheck.message}
+              </p>
+            {/if}
+
+            <div class="visibility-block poto-stack">
+              <span class="mini-label">既定の公開範囲</span>
+              <nav
+                class="group connected mode-nav"
+                aria-label="Mastodon公開範囲"
+              >
+                <button
+                  type="button"
+                  class="small"
+                  class:active={(md.mastodonVisibility ?? "public") ===
+                    "public"}
+                  onclick={() => onboarding.setMastodonVisibility("public")}
+                >
+                  パブリック
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  class:active={md.mastodonVisibility === "unlisted"}
+                  onclick={() => onboarding.setMastodonVisibility("unlisted")}
+                >
+                  未収載
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  class:active={md.mastodonVisibility === "private"}
+                  onclick={() => onboarding.setMastodonVisibility("private")}
+                >
+                  フォロワー
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  class:active={md.mastodonVisibility === "direct"}
+                  onclick={() => onboarding.setMastodonVisibility("direct")}
+                >
+                  ダイレクト
+                </button>
+              </nav>
+            </div>
+
+            <nav class="wrap step-footer">
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.prevStep}
+              >
+                <i>arrow_back</i>
+                <span>戻る</span>
+              </button>
+              <div class="row wrap tiny-space">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={onboarding.skipMastodonStep}
+                >
+                  Mastodonをスキップ
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  onclick={onboarding.nextStep}
+                >
+                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
+                  <i>arrow_forward</i>
+                </button>
+              </div>
+            </nav>
+          </article>
+        {/if}
+
+        <!-- Step 4: X連携（任意・3モード選択） -->
+        {#if onboarding.step === "x" && onboarding.xTarget}
+          {@const xt = onboarding.xTarget}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>X（旧Twitter）の連携（任意・後回しOK）</h6>
+              <p class="guide-text">
+                X API は従量課金・CORS制約があるため、用途に合わせて 3
+                つの方式から選べます。添付上限は 4 枚・日本語は約 140 文字（280
+                ウェイト）です。使わない場合はスキップできます。
+              </p>
+            </div>
+
+            <label class="switch poto-switch">
+              <input type="checkbox" bind:checked={xt.enabled} />
+              <span>X を投稿先として有効にする</span>
+            </label>
+
+            {#if xt.enabled}
+              <nav
+                class="group connected mode-nav"
+                aria-label="X 連携方式の選択"
+              >
+                <button
+                  type="button"
+                  class="small"
+                  class:active={onboarding.currentXMode === "intent"}
+                  onclick={() => onboarding.selectXMode("intent")}
+                >
+                  無料 Web Intent
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  class:active={onboarding.currentXMode === "oauth"}
+                  onclick={() => onboarding.selectXMode("oauth")}
+                >
+                  OAuth 自動投稿
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  class:active={onboarding.currentXMode === "relay"}
+                  onclick={() => onboarding.selectXMode("relay")}
+                >
+                  外部中継URL
+                </button>
+              </nav>
+
+              {#if onboarding.currentXMode === "intent"}
+                <div class="guide-box">
+                  <strong>無料・設定ゼロ（おすすめ）:</strong>
+                  AIフィルタを通過した本文を X の公式投稿画面（スマホは公式アプリ）へ自動入力して開きます。API課金は不要です（添付画像のみ
+                  X 側画面で手動選択します）。
+                </div>
+              {:else if onboarding.currentXMode === "oauth"}
+                <div class="guide-box">
+                  <strong>Cloudflare Workers 同居 OAuth 2.0 PKCE:</strong>
+                  <code>poto.ank.red</code> の Worker 経由で完全自動投稿します（X
+                  API の従量課金クレジットが必要・X宛てのAVIF画像のみ自動でJPEG変換して送信します）。
+                </div>
+
+                {#if onboarding.xOAuthSession.connected}
+                  <div class="linked-banner">
+                    <i>verified</i>
+                    <span class="max">
+                      X 連携済み:
+                      <strong>
+                        {onboarding.xOAuthSession.username
+                          ? `@${onboarding.xOAuthSession.username}`
+                          : "ログイン済み"}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      class="transparent small"
+                      onclick={() => void onboarding.logoutXOAuth()}
+                    >
+                      連携解除
+                    </button>
+                  </div>
+                {:else if onboarding.xOAuthSession.configured}
+                  <div>
+                    <button
+                      type="button"
+                      class="small"
+                      onclick={onboarding.startXOAuth}
+                    >
+                      <i>login</i>
+                      <span>X でログインして連携（OAuth 2.0）</span>
+                    </button>
+                  </div>
+                {:else}
+                  <p class="status-msg is-error">
+                    この環境では <code>X_CLIENT_ID</code> が未設定のため OAuth
+                    ログインを利用できません。Cloudflare Workers の Secrets に
+                    <code>X_CLIENT_ID</code>（と必要に応じ
+                    <code>X_CLIENT_SECRET</code>）を設定するか、「無料 Web
+                    Intent」を選んでください。
+                  </p>
+                {/if}
+              {:else}
+                <div class="guide-box">
+                  自前の Cloudflare Workers 等で構築した中継プロキシ（<code
+                    >POST multipart/form-data</code
+                  >
+                  の <code>text</code>, <code>files</code> を受理）のURLを指定します。
+                </div>
+
+                <div class="field label border">
+                  <input
+                    id="onb-x-endpoint"
+                    class="active"
+                    type="url"
+                    placeholder="https://your-worker.workers.dev/x/post"
+                    bind:value={xt.endpoint}
+                  />
+                  <label class="active" for="onb-x-endpoint">
+                    X 中継エンドポイントURL
+                  </label>
+                </div>
+              {/if}
+            {/if}
+
+            <nav class="wrap step-footer">
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.prevStep}
+              >
+                <i>arrow_back</i>
+                <span>戻る</span>
+              </button>
+              <div class="row wrap tiny-space">
+                <button
+                  type="button"
+                  class="transparent small"
+                  onclick={onboarding.skipXStep}
+                >
+                  Xをスキップ
+                </button>
+                <button
+                  type="button"
+                  class="small"
+                  onclick={onboarding.nextStep}
+                >
+                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
+                  <i>arrow_forward</i>
+                </button>
+              </div>
+            </nav>
+          </article>
+        {/if}
+
+        <!-- Step 5: 完了サマリー -->
+        {#if onboarding.step === "summary"}
+          <article class="border step-card poto-stack">
+            <div class="step-title-block poto-stack">
+              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
+              <h6>セットアップ内容の確認</h6>
+              <p class="guide-text">
+                以下の設定で poto
+                を開始します。後からいつでも上部の「設定」モーダルやターゲットバーから変更・アカウント追加できます。
+              </p>
+            </div>
+
+            <div class="summary-box poto-stack">
+              <strong>現在のセットアップ内容</strong>
+              <ul class="poto-stack">
+                <li>
+                  AI文面フィルタ:
+                  {#if !onboarding.draft.enableAiFilter}
+                    OFF（フィルタなしで投稿）
+                  {:else if onboarding.draft.geminiApiKey.trim()}
+                    ON（Gemini APIキー入力済み）
+                  {:else}
+                    ON（APIキー未入力・後から設定可能）
+                  {/if}
+                </li>
+                <li>
+                  有効な投稿先:
+                  {onboarding.enabledTargetSummaries.length > 0
+                    ? onboarding.enabledTargetSummaries.join(" / ")
+                    : "なし（後からターゲットバーや設定でONにできます）"}
+                </li>
+              </ul>
+            </div>
+
+            <label class="switch poto-switch">
+              <input
+                type="checkbox"
+                bind:checked={onboarding.draft.reduceMotion}
+              />
+              <span>画面遷移アニメーションを抑える（設定画面からも変更可）</span
+              >
+            </label>
+
+            <nav class="wrap step-footer">
+              <button
+                type="button"
+                class="transparent small"
+                onclick={onboarding.prevStep}
+              >
+                <i>arrow_back</i>
+                <span>戻る</span>
+              </button>
+              <button type="button" onclick={onboarding.finishSetup}>
+                <i>check</i>
+                <span>セットアップを完了して使い始める</span>
+              </button>
+            </nav>
+          </article>
+        {/if}
+      </div>
+    {/key}
+  </div>
 </section>
 
 <style>
@@ -553,6 +823,9 @@
   }
 
   .header-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
     min-width: 0;
   }
 
@@ -562,7 +835,6 @@
   }
 
   .intro-sub {
-    margin-top: 0.25rem;
     font-size: 0.86rem;
     line-height: 1.55;
     color: var(--on-surface-variant);
@@ -570,20 +842,66 @@
 
   .step-nav {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 0.2rem;
     inline-size: 100%;
   }
 
   .step-nav > button {
-    padding-inline: 0.4rem;
+    padding-inline: 0.35rem;
     min-width: 0;
+    font-size: 0.8rem;
   }
 
   .step-nav > button > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .wizard-stage {
+    overflow-x: clip;
+  }
+
+  .wizard-step-motion.is-forward {
+    animation: wizard-slide-forward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .wizard-step-motion.is-backward {
+    animation: wizard-slide-backward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .wizard-step-motion.is-reduced-motion {
+    animation: none !important;
+  }
+
+  @keyframes wizard-slide-forward {
+    from {
+      opacity: 0;
+      transform: translateX(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @keyframes wizard-slide-backward {
+    from {
+      opacity: 0;
+      transform: translateX(-20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wizard-step-motion.is-forward,
+    .wizard-step-motion.is-backward {
+      animation: none !important;
+    }
   }
 
   .mode-nav {
@@ -634,8 +952,15 @@
     text-decoration: underline;
   }
 
-  .switch-caption {
-    font-size: 0.86rem;
+  .visibility-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .mini-label {
+    font-size: 0.78rem;
+    font-weight: 600;
     color: var(--on-surface-variant);
   }
 
@@ -718,6 +1043,17 @@
     .intro-card,
     .step-card {
       padding: 0.95rem;
+    }
+
+    .step-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+    }
+
+    .step-nav > button {
+      flex: 1 1 auto;
+      padding-inline: 0.5rem;
     }
 
     .input-grow {

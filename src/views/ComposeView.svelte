@@ -18,7 +18,7 @@
   collapsed={app.setupGuideCollapsed}
   onToggleCollapse={app.toggleSetupGuide}
   onOpenSettings={app.openSettings}
-  onOpenOnboarding={() => app.openOnboarding(1)}
+  onOpenOnboarding={() => app.openOnboarding("ai")}
 />
 
 <!-- AI判定結果・修正比較・退避確認エリア -->
@@ -37,10 +37,7 @@
 
 <!-- 並列送信中の進捗インジケータ -->
 {#if app.isDispatching}
-  <article
-    class="border round row tiny-space dispatching-bar"
-    aria-live="polite"
-  >
+  <article class="border row tiny-space dispatching-bar" aria-live="polite">
     <progress class="circle small"></progress>
     <span>有効な投稿先（{app.enabledTargets.length}件）へ並列送信中…</span>
   </article>
@@ -59,7 +56,7 @@
     />
   {/key}
 {:else}
-  <article class="border round composer-skeleton">
+  <article class="border composer-skeleton">
     <progress class="circle small"></progress>
     <span>下書きを読み込み中…</span>
   </article>
@@ -128,6 +125,7 @@
 <style>
   .dispatching-bar {
     padding: 0.75rem 1rem;
+    border-radius: 0.9rem;
     border-color: var(--primary);
     background: color-mix(
       in srgb,
@@ -143,6 +141,7 @@
     justify-content: center;
     gap: 0.65rem;
     padding: 2rem;
+    border-radius: 1rem;
     color: var(--on-surface-variant);
     font-size: 0.88rem;
   }

@@ -1,9 +1,11 @@
 import { geminiFilterService } from "../core/ai/geminiFilter";
 import { settingsService } from "../core/storage/settingsService";
+import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
 import { xTargetService } from "../core/targets/x";
 import type {
   AppSettings,
+  MastodonVisibility,
   PostTarget,
   XAuthMode,
   XOAuthSessionStatus,
@@ -31,11 +33,78 @@ export interface PendingMiAuthSession {
   returnTo: "onboarding" | "settings" | "compose";
 }
 
+/** sessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報 */
+export interface PendingMastodonOAuthSession {
+  /** CSRF 防止用 state 文字列 */
+  state: string;
+  /** PKCE code_verifier */
+  codeVerifier: string;
+  /** 動的登録された OAuth client_id */
+  clientId: string;
+  /** 動的登録された OAuth client_secret（返却時のみ） */
+  clientSecret?: string;
+  /** 連携先のターゲットID */
+  targetId: string;
+  /** 正規化済み Mastodon オリジンURL */
+  endpoint: string;
+  /** 認可登録時に使用した redirect_uri */
+  redirectUri: string;
+  /** 復帰先画面 */
+  returnTo: "onboarding" | "settings" | "compose";
+}
+
 /** sessionStorage で共有する MiAuth 一時保存キー */
 export const PENDING_MIAUTH_KEY = "poto:miauth:pending";
 
-/** 初回セットアップのステップ番号 */
-export type OnboardingStep = 1 | 2 | 3;
+/** sessionStorage で共有する Mastodon OAuth 一時保存キー */
+export const PENDING_MASTODON_OAUTH_KEY = "poto:mastodon:oauth:pending";
+
+/** 初回セットアップの各ステップ識別子（Part 2 で NGワード・画像変換ステップ等を追加しやすい拡張構造） */
+export type OnboardingStepId = "ai" | "misskey" | "mastodon" | "x" | "summary";
+
+/** ウィザードステップ定義メタ情報 */
+export interface OnboardingStepDef {
+  /** ステップ識別子 */
+  id: OnboardingStepId;
+  /** ナビゲーション表示用の短縮ラベル */
+  shortLabel: string;
+  /** ステップ見出し用ラベル */
+  label: string;
+  /** 個別スキップが可能か */
+  skippable: boolean;
+}
+
+/**
+ * 初回セットアップウィザードのステップ一覧定義。
+ * ステップ追加時はこの配列へ定義を差し込むことで、番号・インジケータ・前後遷移が連動する。
+ */
+export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
+  {
+    id: "ai",
+    shortLabel: "AIフィルタ",
+    label: "AI文面フィルタ",
+    skippable: true,
+  },
+  {
+    id: "misskey",
+    shortLabel: "Misskey",
+    label: "Misskey連携",
+    skippable: true,
+  },
+  {
+    id: "mastodon",
+    shortLabel: "Mastodon",
+    label: "Mastodon連携",
+    skippable: true,
+  },
+  { id: "x", shortLabel: "X", label: "X連携", skippable: true },
+  {
+    id: "summary",
+    shortLabel: "完了",
+    label: "完了サマリー",
+    skippable: false,
+  },
+];
 
 function createSessionUuid(): string {
   if (
@@ -48,12 +117,15 @@ function createSessionUuid(): string {
 }
 
 /**
- * 初回セットアップ画面 (`OnboardingView.svelte`) の 3 ステップ進行、
- * 各項目の接続テスト、MiAuth / X OAuth 遷移、および完了保存を管理する状態クラス。
+ * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、
+ * 各項目の接続テスト、MiAuth / Mastodon OAuth 2.0 PKCE / X OAuth 遷移、および完了保存を管理する状態クラス。
  */
 export class OnboardingState {
-  /** 現在のステップ（1: AIフィルタ / 2: Misskey / 3: X & 完了） */
-  step = $state<OnboardingStep>(1);
+  /** 現在表示中のステップ識別子 */
+  step = $state<OnboardingStepId>("ai");
+
+  /** ステップ遷移のスライド方向（`1`: 進む / `-1`: 戻る） */
+  transitionDirection = $state<1 | -1>(1);
 
   /** セットアップ中の設定ドラフト */
   draft = $state<AppSettings>(settingsService.createDefaultSettings());
@@ -67,11 +139,23 @@ export class OnboardingState {
   /** Misskey トークン平文表示フラグ */
   showMisskeyToken = $state<boolean>(false);
 
+  /** Mastodon 手動トークン欄を展開するか */
+  showMastodonManualToken = $state<boolean>(false);
+
+  /** Mastodon トークン平文表示フラグ */
+  showMastodonToken = $state<boolean>(false);
+
+  /** Mastodon OAuth 開始処理中フラグ */
+  mastodonOAuthLoading = $state<boolean>(false);
+
   /** Gemini APIキーの接続確認状態 */
   geminiCheck = $state<CheckStatus>({ loading: false });
 
   /** Misskey の接続確認状態 */
   misskeyCheck = $state<CheckStatus>({ loading: false });
+
+  /** Mastodon の接続確認状態 */
+  mastodonCheck = $state<CheckStatus>({ loading: false });
 
   /** Cloudflare Workers 側の X OAuth セッション状態 */
   xOAuthSession = $state<XOAuthSessionStatus>({
@@ -79,10 +163,44 @@ export class OnboardingState {
     connected: false,
   });
 
+  /** 定義済みステップ一覧 */
+  readonly steps = ONBOARDING_STEPS;
+
+  /** 現在ステップの 0 始まりインデックス */
+  readonly currentStepIndex = $derived.by<number>(() => {
+    const idx = ONBOARDING_STEPS.findIndex((item) => item.id === this.step);
+    return idx >= 0 ? idx : 0;
+  });
+
+  /** 全ステップ総数 */
+  readonly totalSteps = ONBOARDING_STEPS.length;
+
+  /** 現在のステップ番号表示（例: `STEP 2 / 5`） */
+  readonly stepBadgeLabel = $derived(
+    `STEP ${this.currentStepIndex + 1} / ${this.totalSteps}`,
+  );
+
+  /** 前のステップへ戻れるか */
+  readonly canGoPrev = $derived(this.currentStepIndex > 0);
+
+  /** 次のステップへ進めるか */
+  readonly canGoNext = $derived(this.currentStepIndex < this.totalSteps - 1);
+
+  /** 次のステップ定義（最終ステップ時は null） */
+  readonly nextStepDef = $derived<OnboardingStepDef | null>(
+    this.canGoNext ? ONBOARDING_STEPS[this.currentStepIndex + 1] : null,
+  );
+
   /** 編集対象の Misskey ターゲット（無ければ null） */
   readonly misskeyTarget = $derived.by<PostTarget | null>(
     () =>
       this.draft.targets.find((target) => target.type === "misskey") ?? null,
+  );
+
+  /** 編集対象の Mastodon ターゲット（無ければ null） */
+  readonly mastodonTarget = $derived.by<PostTarget | null>(
+    () =>
+      this.draft.targets.find((target) => target.type === "mastodon") ?? null,
   );
 
   /** 編集対象の X ターゲット（無ければ null） */
@@ -100,7 +218,7 @@ export class OnboardingState {
     this.draft.targets
       .filter((target) => target.enabled)
       .map((target) => {
-        if (target.type === "misskey") {
+        if (target.type === "misskey" || target.type === "mastodon") {
           const handle = target.accountHandle
             ? ` (@${target.accountHandle})`
             : target.token?.trim()
@@ -142,18 +260,28 @@ export class OnboardingState {
    * 現在の設定と X OAuth セッション状態からセットアップ画面を初期化する。
    * @param source 現在のアプリ設定
    * @param xSession 現在の X OAuth 状態
-   * @param initialStep 初期表示するステップ番号
+   * @param initialStep 初期表示するステップ識別子
    */
   loadFrom(
     source: AppSettings,
     xSession: XOAuthSessionStatus,
-    initialStep: OnboardingStep = 1,
+    initialStep: OnboardingStepId = "ai",
   ): void {
     const cloned = structuredClone($state.snapshot(source));
 
     if (!cloned.targets.some((target) => target.type === "misskey")) {
       cloned.targets.unshift(
         settingsService.createMisskeyTarget({ id: "misskey-default" }),
+      );
+    }
+    if (!cloned.targets.some((target) => target.type === "mastodon")) {
+      const misskeyIndex = cloned.targets.findIndex(
+        (target) => target.type === "misskey",
+      );
+      cloned.targets.splice(
+        misskeyIndex + 1,
+        0,
+        settingsService.createMastodonTarget({ id: "mastodon-default" }),
       );
     }
     if (!cloned.targets.some((target) => target.type === "x")) {
@@ -176,39 +304,68 @@ export class OnboardingState {
         target.type === "misskey"
           ? Boolean(target.misskeyLocalOnly)
           : undefined,
+      mastodonVisibility:
+        target.type === "mastodon"
+          ? settingsService.resolveMastodonVisibility(target)
+          : undefined,
     }));
 
     this.draft = cloned;
     this.xOAuthSession = { ...xSession };
     this.step = initialStep;
+    this.transitionDirection = 1;
     this.geminiCheck = { loading: false };
     this.misskeyCheck = { loading: false };
+    this.mastodonCheck = { loading: false };
+    this.mastodonOAuthLoading = false;
     this.showMisskeyManualToken = Boolean(
       this.misskeyTarget?.token?.trim() && !this.misskeyTarget?.accountHandle,
     );
+    this.showMastodonManualToken = Boolean(
+      this.mastodonTarget?.token?.trim() && !this.mastodonTarget?.accountHandle,
+    );
   }
 
-  /** 指定ステップへ移動する。 */
-  goToStep = (nextStep: OnboardingStep): void => {
+  /**
+   * 初期化後に非同期解決された X OAuth セッション状態をドラフトを壊さず同期する。
+   * @param xSession 最新の X OAuth セッション状態
+   */
+  syncXOAuthSession(xSession: XOAuthSessionStatus): void {
+    this.xOAuthSession = { ...xSession };
+  }
+
+  /** 指定ステップへ移動し、移動方向を記録する。 */
+  goToStep = (nextStep: OnboardingStepId): void => {
+    if (nextStep === this.step) {
+      return;
+    }
+    const currentIndex = this.currentStepIndex;
+    const nextIndex = ONBOARDING_STEPS.findIndex(
+      (item) => item.id === nextStep,
+    );
+    if (nextIndex === -1) {
+      return;
+    }
+    this.transitionDirection = nextIndex >= currentIndex ? 1 : -1;
     this.step = nextStep;
   };
 
   /** 次のステップへ進む。 */
   nextStep = (): void => {
-    if (this.step === 1) {
-      this.step = 2;
-    } else if (this.step === 2) {
-      this.step = 3;
+    if (!this.canGoNext) {
+      return;
     }
+    this.transitionDirection = 1;
+    this.step = ONBOARDING_STEPS[this.currentStepIndex + 1].id;
   };
 
   /** 前のステップへ戻る。 */
   prevStep = (): void => {
-    if (this.step === 3) {
-      this.step = 2;
-    } else if (this.step === 2) {
-      this.step = 1;
+    if (!this.canGoPrev) {
+      return;
     }
+    this.transitionDirection = -1;
+    this.step = ONBOARDING_STEPS[this.currentStepIndex - 1].id;
   };
 
   /** Gemini APIキー表示を切り替える。 */
@@ -224,6 +381,25 @@ export class OnboardingState {
   /** Misskey トークン表示を切り替える。 */
   toggleMisskeyTokenVisibility = (): void => {
     this.showMisskeyToken = !this.showMisskeyToken;
+  };
+
+  /** Mastodon 手動トークン入力欄の開閉を切り替える。 */
+  toggleMastodonManualToken = (): void => {
+    this.showMastodonManualToken = !this.showMastodonManualToken;
+  };
+
+  /** Mastodon トークン表示を切り替える。 */
+  toggleMastodonTokenVisibility = (): void => {
+    this.showMastodonToken = !this.showMastodonToken;
+  };
+
+  /** Mastodon の公開範囲を切り替える。 */
+  setMastodonVisibility = (visibility: MastodonVisibility): void => {
+    const target = this.mastodonTarget;
+    if (!target) {
+      return;
+    }
+    target.mastodonVisibility = visibility;
   };
 
   /** Gemini APIキーの有効性をトークン消費なしで疎通テストする。 */
@@ -351,13 +527,138 @@ export class OnboardingState {
     }
   };
 
-  /** Misskey を今回は使わない（OFFにして次へ進む）。 */
+  /** Misskey ステップを個別スキップする（未連携なら OFF にして次へ進む）。 */
   skipMisskeyStep = (): void => {
     const target = this.misskeyTarget;
     if (target && !target.token?.trim()) {
       target.enabled = false;
     }
-    this.step = 3;
+    this.nextStep();
+  };
+
+  /**
+   * 動的アプリ登録 (`POST /api/v1/apps`) を行い、Mastodon OAuth 2.0 PKCE 認可ページへ遷移する。
+   */
+  startMastodonOAuth = async (): Promise<void> => {
+    const target = this.mastodonTarget;
+    if (!target || this.mastodonOAuthLoading) {
+      return;
+    }
+
+    this.mastodonOAuthLoading = true;
+    this.mastodonCheck = { loading: true };
+
+    try {
+      const origin = mastodonTargetService.normalizeOrigin(
+        target.endpoint ?? "",
+      );
+      const callbackUrl = new URL("/", window.location.origin);
+      callbackUrl.searchParams.set("mastodon_oauth", "1");
+      const redirectUri = callbackUrl.toString();
+
+      const appReg = await mastodonTargetService.registerApp(
+        origin,
+        redirectUri,
+      );
+      const { codeVerifier, codeChallenge } =
+        await mastodonTargetService.createPkcePair();
+      const state = createSessionUuid();
+
+      const pending: PendingMastodonOAuthSession = {
+        state,
+        codeVerifier,
+        clientId: appReg.clientId,
+        clientSecret: appReg.clientSecret,
+        targetId: target.id,
+        endpoint: origin,
+        redirectUri,
+        returnTo: "onboarding",
+      };
+
+      target.enabled = true;
+      this.persistDraftWithoutCompleting();
+      sessionStorage.setItem(
+        PENDING_MASTODON_OAUTH_KEY,
+        JSON.stringify(pending),
+      );
+
+      window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
+        clientId: appReg.clientId,
+        redirectUri,
+        state,
+        codeChallenge,
+      });
+    } catch (error: unknown) {
+      this.mastodonCheck = {
+        loading: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Mastodon OAuth 連携の開始に失敗しました。",
+        isError: true,
+      };
+    } finally {
+      this.mastodonOAuthLoading = false;
+    }
+  };
+
+  /**
+   * Mastodon のインスタンス情報取得と任意トークンの接続確認を実行し、上限文字数・添付枚数を反映する。
+   */
+  verifyMastodonConnection = async (): Promise<void> => {
+    const target = this.mastodonTarget;
+    if (!target) {
+      return;
+    }
+
+    this.mastodonCheck = { loading: true };
+    try {
+      const result = await mastodonTargetService.verifyConnection(
+        target.endpoint ?? "",
+        target.token,
+      );
+
+      this.draft.targets = this.draft.targets.map((item) => {
+        if (item.id !== target.id) {
+          return item;
+        }
+        return {
+          ...item,
+          name:
+            item.name.trim() === "" || item.name === "Mastodon"
+              ? result.instance.title
+              : item.name,
+          maxTextLength: result.instance.maxTextLength,
+          maxFiles: Math.min(result.instance.maxFiles, 20),
+          mastodonSupportedMimeTypes: result.instance.supportedMimeTypes,
+          accountHandle: result.username ?? item.accountHandle,
+        };
+      });
+
+      this.mastodonCheck = {
+        loading: false,
+        message: result.message,
+        isError: result.tokenStatus === "invalid",
+      };
+    } catch (error: unknown) {
+      this.mastodonCheck = {
+        loading: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Mastodon の接続確認に失敗しました。",
+        isError: true,
+      };
+    }
+  };
+
+  /** Mastodon ステップを個別スキップする（未連携なら OFF にして次へ進む）。 */
+  skipMastodonStep = (): void => {
+    const target = this.mastodonTarget;
+    if (target && !target.token?.trim()) {
+      target.enabled = false;
+    }
+    this.nextStep();
   };
 
   /** X ターゲットの連携方式を切り替える。 */
@@ -395,6 +696,15 @@ export class OnboardingState {
     if (this.xTarget) {
       this.xTarget.accountHandle = "";
     }
+  };
+
+  /** X ステップを個別スキップする（OFF にして完了サマリーへ進む）。 */
+  skipXStep = (): void => {
+    const target = this.xTarget;
+    if (target) {
+      target.enabled = false;
+    }
+    this.nextStep();
   };
 
   /** セットアップ内容を保存して通常の投稿画面へ移行する。 */
