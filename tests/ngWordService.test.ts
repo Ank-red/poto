@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { AhoCorasickAutomaton } from "../src/core/filter/ahoCorasick";
 import {
   createDefaultNgWordSettings,
   DEFAULT_NG_WORD_PRESETS,
+  MAX_NG_WORD_LENGTH,
+  MAX_SUBSCRIPTION_BYTES,
+  MAX_SUBSCRIPTION_WORDS,
   NgWordService,
   normalizeNgWordText,
   parseNgWordListContent,
+  sanitizeWordList,
 } from "../src/core/filter/ngWordService";
 import { DB_VERSION } from "../src/core/storage/storageService";
 import type { CachedNgWordList, NgWordSettings } from "../src/core/types";
@@ -160,5 +165,183 @@ describe("NgWordService", () => {
     expect(second.ok).toBe(true);
     expect(second.notModified).toBe(true);
     expect(second.wordCount).toBe(2);
+  });
+
+  test("AhoCorasickAutomaton が失敗遷移・重複一致・正規表現メタ文字を安全に線形時間照合する", () => {
+    const automaton = new AhoCorasickAutomaton<string>();
+    automaton.addPattern("ab", "p1");
+    automaton.addPattern("bc", "p2");
+    automaton.addPattern("abc", "p3");
+    automaton.addPattern("c", "p4");
+    automaton.addPattern("(a+)+$", "regex-literal");
+    automaton.build();
+
+    const hits = automaton.search("ＡＢcと(a+)+$");
+    expect(hits.map((h) => [h.pattern, h.matchedText, h.payload])).toEqual([
+      ["ab", "ＡＢ", "p1"],
+      ["abc", "ＡＢc", "p3"],
+      ["bc", "Ｂc", "p2"],
+      ["c", "c", "p4"],
+      ["(a+)+$", "(a+)+$", "regex-literal"],
+    ]);
+  });
+
+  test("50,000語辞書と長文でも線形時間で高速に照合できる", () => {
+    const hugeWords: string[] = [];
+    for (let i = 0; i < MAX_SUBSCRIPTION_WORDS; i += 1) {
+      hugeWords.push(`ngtoken_${i.toString(36)}`);
+    }
+
+    const settings: NgWordSettings = {
+      enabled: true,
+      subscriptions: [
+        {
+          id: "sub-huge",
+          name: "Huge Dict",
+          url: "https://example.com/huge.txt",
+          enabled: true,
+        },
+      ],
+      customWords: [],
+      excludedWords: [],
+    };
+    const caches: Record<string, CachedNgWordList> = {
+      "sub-huge": {
+        id: "sub-huge",
+        url: "https://example.com/huge.txt",
+        words: hugeWords,
+        fetchedAt: "2026-12-07T00:00:00.000Z",
+      },
+    };
+
+    const longText = `${"安全な文章です。".repeat(4000)}ngtoken_z0${"続きのテキスト。".repeat(2000)}`;
+    const startedAt = performance.now();
+    const result = service.checkText(longText, settings, caches);
+    const elapsedMs = performance.now() - startedAt;
+
+    expect(result.hit).toBe(true);
+    expect(result.matchedWords).toContain("ngtoken_z0");
+    expect(elapsedMs).toBeLessThan(2000);
+  });
+
+  test("normalizeSubscriptionUrl が https 以外・認証情報付き・ローカル/プライベート宛先をすべて拒否する", () => {
+    const disallowedUrls = [
+      "http://example.com/list.txt",
+      "ftp://example.com/list.txt",
+      "https://user:pass@example.com/list.txt",
+      "https://user@example.com/list.txt",
+      "https://localhost/list.txt",
+      "https://sub.localhost/list.txt",
+      "https://127.0.0.1/list.txt",
+      "https://127.1/list.txt",
+      "https://0.0.0.0/list.txt",
+      "https://10.0.0.5/list.txt",
+      "https://172.16.0.1/list.txt",
+      "https://172.31.255.254/list.txt",
+      "https://192.168.1.10/list.txt",
+      "https://169.254.169.254/latest/meta-data",
+      "https://[::1]/list.txt",
+      "https://[0:0:0:0:0:0:0:1]/list.txt",
+      "https://[::ffff:127.0.0.1]/list.txt",
+      "https://[fe80::1]/list.txt",
+      "https://[fd00::1]/list.txt",
+      "https://printer.local/list.txt",
+      "https://metadata/list.txt",
+    ];
+
+    for (const badUrl of disallowedUrls) {
+      expect(() => service.normalizeSubscriptionUrl(badUrl)).toThrow();
+    }
+
+    expect(
+      service.normalizeSubscriptionUrl(
+        "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+      ),
+    ).toBe(
+      "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+    );
+    // 172.32.0.1 はパブリックIP帯なので許可される
+    expect(
+      service.normalizeSubscriptionUrl("https://172.32.0.1/list.txt"),
+    ).toBe("https://172.32.0.1/list.txt");
+  });
+
+  test("fetchSubscription が 2MB 上限超過（Content-Length / ストリーム）・タイムアウト用 signal・危険リダイレクトを遮断する", async () => {
+    const sub = {
+      id: "sub-sec",
+      name: "Security Test",
+      url: "https://example.com/words.txt",
+      enabled: true,
+    };
+
+    // 1. タイムアウト用 AbortSignal が渡されること + Content-Length 2MB 超拒否
+    let receivedSignal: AbortSignal | undefined;
+    globalThis.fetch = (async (
+      _input: RequestInfo | URL,
+      init?: RequestInit,
+    ) => {
+      receivedSignal = init?.signal ?? undefined;
+      return new Response("ok", {
+        status: 200,
+        headers: { "Content-Length": String(MAX_SUBSCRIPTION_BYTES + 1) },
+      });
+    }) as typeof fetch;
+
+    const tooLargeHeaderRes = await service.fetchSubscription(sub, null);
+    expect(receivedSignal).toBeInstanceOf(AbortSignal);
+    expect(tooLargeHeaderRes.ok).toBe(false);
+    expect(tooLargeHeaderRes.error).toContain("2MB");
+
+    // 2. Content-Length 無しでストリームが 2MB を超えたら読み取り途中で打ち切り拒否
+    let cancelled = false;
+    globalThis.fetch = (async () => {
+      const chunk = new Uint8Array(600 * 1024).fill(0x61); // 600KB
+      let sentChunks = 0;
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sentChunks >= 5) {
+            controller.close();
+            return;
+          }
+          sentChunks += 1;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, { status: 200 });
+    }) as typeof fetch;
+
+    const streamOverRes = await service.fetchSubscription(sub, null);
+    expect(streamOverRes.ok).toBe(false);
+    expect(cancelled).toBe(true);
+    expect(streamOverRes.error).toContain("2MB");
+
+    // 3. リダイレクト先 URL がプライベート IP の場合も拒否する
+    globalThis.fetch = (async () => {
+      const res = new Response("secret", { status: 200 });
+      Object.defineProperty(res, "url", {
+        value: "https://127.0.0.1/internal.txt",
+      });
+      return res;
+    }) as typeof fetch;
+
+    const redirectSsrfRes = await service.fetchSubscription(sub, null);
+    expect(redirectSsrfRes.ok).toBe(false);
+    expect(redirectSsrfRes.error).toContain("プライベート");
+  });
+
+  test("sanitizeWordList が 128 文字超ワードの除外と 50,000 語上限を強制する", () => {
+    const valid128 = "あ".repeat(MAX_NG_WORD_LENGTH);
+    const invalid129 = "い".repeat(MAX_NG_WORD_LENGTH + 1);
+    expect(sanitizeWordList([valid128, invalid129])).toEqual([valid128]);
+
+    const overWords: string[] = [];
+    for (let i = 0; i < MAX_SUBSCRIPTION_WORDS + 25; i += 1) {
+      overWords.push(`w_${i}`);
+    }
+    const sanitized = sanitizeWordList(overWords);
+    expect(sanitized.length).toBe(MAX_SUBSCRIPTION_WORDS);
   });
 });
