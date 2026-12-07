@@ -14,7 +14,7 @@
 
 ## 2. プロジェクト概要・固有ドキュメント
 
-**poto** (_Poto Or Tuck Off_) は、SNS 投稿前の AI 文面フィルタリングと AVIF 維持のマルチポスト（Misskey / X）を行う個人向け PWA（Svelte 5 + TypeScript + Vite + Bun）。
+**poto** (_Poto Or Tuck Off_) は、SNS 投稿前のローカル NG ワード辞書＋AI 文面フィルタリングと、AVIF 維持・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA（Svelte 5 + TypeScript + Vite + Bun + Cloudflare Workers）。
 
 - 仕様書: [`README.md`](./README.md) / [`README/DESIGN.md`](./README/DESIGN.md)
 - 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
@@ -22,14 +22,21 @@
 ## 3. リポジトリ固有の境界制約
 
 - **`src/components/Send.svelte` の疎結合維持**:
-  - `Send.svelte` 内に SNS API 呼び出し、Gemini API 呼び出し、IndexedDB 永続化ロジックを直接書かないこと。
+  - `Send.svelte` 内に SNS API 呼び出し、AI API 呼び出し、IndexedDB 永続化ロジックを直接書かないこと。
   - ファイル上限は `maxFiles` prop（デフォルト `20`）で制御し、投稿先ごとの上限差は親・状態層で処理すること。
-- **AVIF の再エンコード禁止**:
-  - Misskey へのアップロード時、添付された `.avif` を Canvas 等で PNG/JPEG へ変換せず、元の `File` / `Blob` をそのまま `FormData` で送信すること。
+- **AVIF の無変換保護と互換フォールバック**:
+  - Misskey および AVIF 対応 Mastodon へのアップロード時は、添付された `.avif`（または AVIF 変換後データ）を再エンコードせずそのまま `FormData` で送信すること。
+  - X API 等 AVIF 非対応ターゲット宛てのみ、原本および他ターゲット向け共有データを汚さず別コピーで互換形式（WebP / JPEG）へ自動フォールバックすること。
 - **上限超過時の明示的確認**:
   - 投稿先の `maxFiles` を超えるファイルがある場合は無言で切り捨てず、確認ダイアログでユーザー承認を得た後に `files.slice(0, target.maxFiles)` で切り詰めること。
-- **AI モデル指定**:
-  - フィルタリングには `@google/genai` SDK 経由で `gemini-4-hydrogen` を使用し、構造化出力（JSON Schema）で確実にパース可能なレスポンスを得ること。
+- **AI プロバイダ抽象化と構造化出力**:
+  - `src/core/ai/` の `AiFilterProvider` 抽象化（`browser-builtin` / `gemini` (`gemini-4-hydrogen`) / `local-gemma` / `none`）を維持し、構造化出力（JSON Schema）で安全にパースすること。
+- **ReDoS / SSRF 対策（動的 `RegExp` 禁止）**:
+  - 外部由来の NG ワード文字列を `new RegExp` で動的コンパイルすることを絶対禁止とし、`src/core/filter/ahoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）で線形時間照合すること。
+  - 購読 URL は `https:` 限定・認証情報付き拒否・ローカル/プライベート IP 拒否・10 秒タイムアウト・ストリーム 2MB 上限・50,000 語 / 128 文字制限を厳守すること。
+- **Cloudflare Worker (`/api/x/*`) セキュリティ不変条件**:
+  - `worker/index.ts` の `getCookieSecretMaterial` に公開値 `X_CLIENT_ID` へのフォールバックを持たせず、`X_SESSION_SECRET` / `X_CLIENT_SECRET`（最小 16 文字以上）のみ許可し未設定時は HTTP 500 で Fail-Closed とすること。
+  - `isSameOriginPost` で `Origin`/`Referer` 厳密一致、`Sec-Fetch-Site === "same-origin"` 限定、およびカスタムヘッダ `X-Poto-Request: 1` を必須検証し、添付サイズ上限（4 枚・単一 5MB・合計 20MB）も Worker 側で強制すること。
 - **不採用文面の保護**:
   - `drop` 判定された文面を黙って破棄せず、IndexedDB (`poto-db`) の `private_logs` ストアへ退避できるようにすること。
 - **並列送信のエラー耐性**:

@@ -13,15 +13,16 @@
 
 階層が深くなりすぎることを避けつつ、**「裏方（ロジック・状態管理）」と「表側（デザイン・レイアウト）」をディレクトリ単位で明確に分離する。**
 
-### 裏方（ロジック・状態管理）
+### 裏方（ロジック・状態管理・Worker）
 
-- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB・LocalStorage の永続化（`StorageService`, `SettingsService`）、AIフィルタ（`GeminiFilterService`）、および各SNS投稿アダプタ（`src/core/targets/misskey.ts`, `x.ts`）など、UIフレームワーク（Svelte）に依存しない純粋な処理を配置する。
-- `src/states/`: Svelte 5 Runes を用いた画面状態・イベントハンドラ・表示用データの算出を担う `.svelte.ts` ファイル群（例: `appState.svelte.ts`, `settingsState.svelte.ts`）。
+- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB・LocalStorage の永続化（`storage/storageService.ts`, `settingsService.ts`）、AI フィルタプロバイダ抽象化（`ai/providerRegistry.ts`, `ai/providers/*`）、Aho-Corasick 前段 NG ワード辞書（`filter/ahoCorasick.ts`, `ngWordService.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`media/imageConverter.ts`, `imageConvert.worker.ts`, `qualityMetrics.ts`, `autoQualitySearch.ts`）、および各 SNS 投稿アダプタ（`targets/misskey.ts`, `mastodon.ts`, `x.ts`, `dispatcher.ts`）など、UI フレームワーク（Svelte）に依存しない純粋な処理を配置する。
+- `src/states/`: Svelte 5 Runes を用いた画面状態・イベントハンドラ・表示用データの算出を担う `.svelte.ts` ファイル群（`appState.svelte.ts`, `settingsState.svelte.ts`, `onboardingState.svelte.ts`, `featureConfigState.svelte.ts`, `sendState.svelte.ts`）。
+- `worker/`: Cloudflare Workers エントリポイント（`index.ts`）。X OAuth 2.0 PKCE 認証・HttpOnly Cookie 暗号化・投稿中継を担う。
 
 ### 表側（デザイン・レイアウト）
 
-- `src/components/`: 複数の画面や別用途で再利用される汎用UIパーツ（`Send.svelte`, `ConfirmDialog.svelte`, `TargetBar.svelte`, `FilterResult.svelte`, `SettingsModal.svelte` 等）。
-- `src/views/`: 画面（ビュー）単位のSvelteコンポーネント（メイン投稿画面、非公開ログ閲覧画面、設定画面等）。
+- `src/components/`: 複数の画面や別用途で再利用される汎用 UI パーツ（`Send.svelte`, `ConfirmDialog.svelte`, `TargetBar.svelte`, `FilterResult.svelte`, `NgWordAlert.svelte`, `PostHistoryList.svelte`, `SetupGuideBanner.svelte`, `SettingsModal.svelte`, および設定セクション群 `src/components/settings/`）。
+- `src/views/`: 画面（ビュー）単位の Svelte コンポーネント（`ComposeView.svelte`, `PrivateLogsView.svelte`, `OnboardingView.svelte`）。
   - 基本は `src/views/` 直下で管理するが、専用パーツが多い画面に限り、画面単位のサブフォルダでまとめてよい。
 
 ---
@@ -44,7 +45,7 @@
 
 ## 3. TypeScript・クラス設計・最新記法
 
-- **サービスクラス化**: 関連するデータ操作・通信・永続化処理は用途ごとにクラス（`GeminiFilterService`, `StorageService`, `SettingsService`, `MisskeyTargetService` 等）へ集約し、状態管理やUI層に低レベル処理が漏れ出すのを防ぐ。
+- **サービスクラス化**: 関連するデータ操作・通信・永続化処理は用途ごとにクラス（`GeminiFilterProvider`, `StorageService`, `SettingsService`, `MisskeyTargetService`, `MastodonTargetService`, `XTargetService`, `NgWordService`, `ImageConverterService` 等）へ集約し、状態管理やUI層に低レベル処理が漏れ出すのを防ぐ。
 - **Svelte 5 Runes 準拠**: 状態管理には `$state`, `$derived`, `$derived.by`, `$effect`, `$props`, `$bindable` を使用する。Svelte 4 のレガシー記法（`export let`, `$:`）は使用しない。Proxyオブジェクトのシリアライズやディープコピーには `$state.snapshot()` および `structuredClone()` を用いる。
 - **命名と構造の統一**: 類似する処理（保存 `save*` / 読込 `load*`、追加 `add*` / 削除 `remove*` 等）は同一の命名規則・引数順序・エラーハンドリング構造で統一する。
 - **ファイル・Blobの扱い**: Object URL（`URL.createObjectURL`）を生成した場合は、不要になったタイミングやコンポーネント破棄時に必ず `URL.revokeObjectURL` で解放する。
@@ -53,9 +54,9 @@
 
 ## 4. ドキュメンテーション（JSDoc）
 
-- `src/core/` や `src/states/` など裏方のファイルで、外部から呼ばれるクラス・主要メソッド・重要な型定義には日本語で JSDoc（`/** ... */`）を記述する。
+- `src/core/` や `src/states/` や `worker/` など裏方のファイルで、外部から呼ばれるクラス・主要メソッド・重要な型定義には日本語で JSDoc（`/** ... */`）を記述する。
 - 処理内容が名前や実装から明らかな細かい補助関数や、`.svelte` 側の単純な記述については省略してよい。
-- 関数内部のインラインコメントは、処理の意図や制約（AVIF再エンコード禁止の理由、Misskey APIの仕様上の癖、IndexedDBトランザクションの注意点など）を補足する上で真に必要な箇所にのみ絞る。
+- 関数内部のインラインコメントは、処理の意図や制約（AVIF再エンコード禁止の理由、Misskey APIの仕様上の癖、IndexedDBトランザクションの注意点、CSRF/SSRF防御の理由など）を補足する上で真に必要な箇所にのみ絞る。
 - Svelteファイル内のマークアップは、必要に応じて責務ごとのセクションコメントで区切る。
 
 ---
@@ -74,28 +75,41 @@
 
 - プロジェクトルートの設定ファイル乱立を防ぐため、TypeScript 設定は単一の `tsconfig.json` に統合し、外部の Linter / Formatter（ESLint, Biome, Prettier, Stylelint 等）は導入せず Bun 内蔵機能を活用する。
 - コミット前に以下のチェックがエラーなく通過することを必須とする。
-  - `bun run check`（`svelte-check` / `bun check` / `bun fmt`）
+  - `bun run check:ci`（`svelte-check` / `bun check --no-script` / `bun fmt --check`）
+  - `bun test`
   - `bun run build`
 
-## 7. コミットログ規約
+---
 
-バージョン履歴の自動集計や変更内容の把握を容易にするため、コミットメッセージの先頭には必ず以下のいずれかのプレフィックス（半角コロン＋半角スペース）を付与する。
+## 7. セキュリティ・アルゴリズム規約
+
+- **外部由来文字列の動的 `RegExp` 禁止**: NG ワード辞書など外部入力・購読データ由来の文字列から `new RegExp(...)` を生成してはならない。多パターン照合には `src/core/filter/ahoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）を使用し、線形時間計算量と ReDoS 耐性を保証する。
+- **SSRF / DoS 境界防御**: リモート辞書取得では `https:` 限定、ユーザー情報拒否、プライベート/ローカル IP 拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限、50,000 語・128 文字制限を必ず通す。
+- **Worker Fail-Closed・CSRF 防御**: Cookie 暗号鍵には公開値（`X_CLIENT_ID`）を絶対に使用せず、16 文字以上のシークレット未設定時は HTTP 500 で Fail-Closed とする。状態変更 POST は `Origin`/`Referer` 厳密検証＋`Sec-Fetch-Site: same-origin`＋`X-Poto-Request: 1` ヘッダを必須とする。
+
+---
+
+## 8. コミットログ規約
+
+バージョン履歴の自動集計（`ank-changelog` / `ank-release-notes`）を正確に行うため、コミットメッセージの先頭には必ず以下の 5 種のいずれかのプレフィックス（半角コロン＋半角スペース）を付与する。
 
 | プレフィックス | 用途                                                                                                                      | バージョン履歴への掲載 |
 | :------------- | :------------------------------------------------------------------------------------------------------------------------ | :--------------------- |
 | **`Add: `**    | 新機能・コマンド・モジュール・オプションの追加                                                                            | 掲載する               |
 | **`Change: `** | 既存仕様の変更・アルゴリズム改善・設定やUI/出力の調整                                                                     | 掲載する               |
-| **`Fix: `**    | バグ・不具合・クラッシュ・誤計算の修正                                                                                    | 掲載する               |
+| **`Fix: `**    | バグ・不具合・クラッシュ・リンク切れ・誤計算の修正                                                                        | 掲載する               |
+| **`Remove: `** | 不要になった機能・設定・ファイル・互換レイヤーの削除                                                                      | 掲載する               |
 | **`Dev: `**    | バージョン履歴に載せない開発内部のみの変更（リファクタ、ドキュメント整備、開発スクリプト調整、規約追加、CI/設定調整など） | **掲載しない**         |
 
 ### 記述例
 
 ```text
-Add: DSM から重点スポットを自動抽出する detect コマンドを追加
-Change: Pass 2 本番 ODM の既定解像度を 25cm/px に変更し分割処理を有効化
-Fix: 書き込み途中の破損 PNG を移動してしまう問題を修正
-Dev: AGENTS.md とコーディング規約を追加
+Add: ab-av1 相当の YCbCr SSIM 自動品質探索と最大サイズ調整機能を実装
+Change: 既存設定の読み込み速度を改善
+Fix: Cloudflare Worker の Cookie 秘密鍵フォールバックを廃止し Fail-Closed 化
+Remove: 旧コンテキスト出力スクリプトを廃止
+Dev: 共通規約を ../ankred-handler-one へ統合
 ```
 
-- 原則として feat: / chore: / refactor: などの別表記は使わず、上記4種に固定する。
-- 1コミットには1種類の意図をまとめ、プレフィックスの後ろは日本語で簡潔に「何をしたか」を記述する。
+- 原則として `feat:` / `chore:` / `refactor:` などの別表記は使わず、上記 5 種に固定する。
+- 1 コミットには 1 種類の意図をまとめ、プレフィックスの後ろは日本語で簡潔に「何をしたか」を記述する。
