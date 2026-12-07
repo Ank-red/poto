@@ -1,6 +1,7 @@
 import type {
   AiThinkingLevel,
   AppSettings,
+  MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
   SetupIssue,
@@ -46,6 +47,43 @@ function isMisskeyVisibility(value: unknown): value is MisskeyVisibility {
   return value === "public" || value === "home" || value === "followers";
 }
 
+function isMastodonVisibility(value: unknown): value is MastodonVisibility {
+  return (
+    value === "public" ||
+    value === "unlisted" ||
+    value === "private" ||
+    value === "direct"
+  );
+}
+
+function defaultTargetName(type: TargetType): string {
+  if (type === "misskey") return "Misskey";
+  if (type === "mastodon") return "Mastodon";
+  return "X";
+}
+
+function defaultMaxTextLength(type: TargetType): number {
+  if (type === "misskey") return 3000;
+  if (type === "mastodon") return 500;
+  return 280;
+}
+
+function defaultMaxFiles(type: TargetType): number {
+  if (type === "misskey") return 16;
+  return 4;
+}
+
+function sanitizeMimeTypes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const filtered = value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+  return filtered.length > 0 ? filtered : undefined;
+}
+
 /**
  * LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。
  * 個人利用前提の軽量設定永続化を担当する。
@@ -69,6 +107,27 @@ export class SettingsService {
       maxTextLength: 3000,
       maxFiles: 16,
       enabled: true,
+      ...overrides,
+    };
+  }
+
+  /**
+   * Mastodon 用の初期ターゲット設定を生成する（デフォルト最大4枚・500文字）。
+   * @param overrides 上書きする初期プロパティ
+   */
+  createMastodonTarget(overrides?: Partial<PostTarget>): PostTarget {
+    return {
+      id: this.generateTargetId("mastodon"),
+      name: "Mastodon",
+      type: "mastodon",
+      group: "",
+      mastodonVisibility: "public",
+      endpoint: "https://mastodon.social",
+      token: "",
+      accountHandle: "",
+      maxTextLength: 500,
+      maxFiles: 4,
+      enabled: false,
       ...overrides,
     };
   }
@@ -104,12 +163,24 @@ export class SettingsService {
       enableAiFilter: true,
       aiThinkingLevel: "low",
       themePreference: "auto",
+      reduceMotion: false,
       setupCompleted: false,
       targets: [
         this.createMisskeyTarget({ id: "misskey-default" }),
+        this.createMastodonTarget({ id: "mastodon-default" }),
         this.createXTarget({ id: "x-default" }),
       ],
     };
+  }
+
+  /**
+   * Mastodon ターゲットの公開範囲を安全に解決する（未指定時は `"public"`）。
+   * @param target 対象のターゲット設定
+   */
+  resolveMastodonVisibility(target: PostTarget): MastodonVisibility {
+    return isMastodonVisibility(target.mastodonVisibility)
+      ? target.mastodonVisibility
+      : "public";
   }
 
   /**
@@ -217,7 +288,7 @@ export class SettingsService {
    * @param xOAuthConnected Cloudflare Workers の X OAuth ログイン済み状態
    */
   isTargetReady(target: PostTarget, xOAuthConnected = false): boolean {
-    if (target.type === "misskey") {
+    if (target.type === "misskey" || target.type === "mastodon") {
       return Boolean(target.endpoint?.trim() && target.token?.trim());
     }
 
@@ -285,6 +356,31 @@ export class SettingsService {
         continue;
       }
 
+      if (target.type === "mastodon") {
+        const missingUrl = !target.endpoint?.trim();
+        const missingToken = !target.token?.trim();
+        if (missingUrl && missingToken) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のインスタンスURLとアクセストークンが未設定です（OAuth連携または手動入力してください）。`,
+            severity: "warning",
+          });
+        } else if (missingUrl) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のMastodonインスタンスURLが未設定です。`,
+            severity: "warning",
+          });
+        } else if (missingToken) {
+          issues.push({
+            id: `target-${target.id}`,
+            message: `「${target.name}」のMastodonアクセストークンが未設定です（OAuth連携または手動入力してください）。`,
+            severity: "warning",
+          });
+        }
+        continue;
+      }
+
       const mode = this.resolveXMode(target);
       if (mode === "oauth" && !xOAuthConnected) {
         issues.push({
@@ -341,7 +437,8 @@ export class SettingsService {
         geminiApiKey.trim().length > 0 ||
         targets.some(
           (target) =>
-            (target.type === "misskey" && Boolean(target.token?.trim())) ||
+            ((target.type === "misskey" || target.type === "mastodon") &&
+              Boolean(target.token?.trim())) ||
             (target.type === "x" && Boolean(target.endpoint?.trim())),
         );
 
@@ -364,6 +461,10 @@ export class SettingsService {
         themePreference: isThemePreference(parsed.themePreference)
           ? parsed.themePreference
           : defaults.themePreference,
+        reduceMotion:
+          typeof parsed.reduceMotion === "boolean"
+            ? parsed.reduceMotion
+            : defaults.reduceMotion,
         setupCompleted,
         targets,
       };
@@ -387,11 +488,11 @@ export class SettingsService {
       themePreference: isThemePreference(settings.themePreference)
         ? settings.themePreference
         : "auto",
+      reduceMotion: Boolean(settings.reduceMotion),
       setupCompleted: settings.setupCompleted,
       targets: settings.targets.map((target) => ({
         ...target,
-        name:
-          target.name.trim() || (target.type === "misskey" ? "Misskey" : "X"),
+        name: target.name.trim() || defaultTargetName(target.type),
         group: target.group?.trim() ?? "",
         xMode: target.type === "x" ? this.resolveXMode(target) : undefined,
         misskeyVisibility:
@@ -402,16 +503,24 @@ export class SettingsService {
           target.type === "misskey"
             ? Boolean(target.misskeyLocalOnly)
             : undefined,
+        mastodonVisibility:
+          target.type === "mastodon"
+            ? this.resolveMastodonVisibility(target)
+            : undefined,
+        mastodonSupportedMimeTypes:
+          target.type === "mastodon"
+            ? sanitizeMimeTypes(target.mastodonSupportedMimeTypes)
+            : undefined,
         endpoint: target.endpoint?.trim() ?? "",
         token: target.token?.trim() ?? "",
         accountHandle: target.accountHandle?.trim() ?? "",
         maxTextLength: sanitizePositiveInt(
           target.maxTextLength,
-          target.type === "misskey" ? 3000 : 280,
+          defaultMaxTextLength(target.type),
         ),
         maxFiles: sanitizePositiveInt(
           target.maxFiles,
-          target.type === "misskey" ? 16 : 4,
+          defaultMaxFiles(target.type),
           MAX_TARGET_FILES_LIMIT,
         ),
       })),
@@ -446,7 +555,7 @@ export class SettingsService {
     }
 
     const type = raw.type;
-    if (type !== "misskey" && type !== "x") {
+    if (type !== "misskey" && type !== "mastodon" && type !== "x") {
       return null;
     }
 
@@ -457,9 +566,7 @@ export class SettingsService {
     const name =
       typeof raw.name === "string" && raw.name.trim().length > 0
         ? raw.name
-        : type === "misskey"
-          ? "Misskey"
-          : "X";
+        : defaultTargetName(type);
     const endpoint = typeof raw.endpoint === "string" ? raw.endpoint : "";
     const xMode: XAuthMode | undefined =
       type === "x"
@@ -484,17 +591,27 @@ export class SettingsService {
           : undefined,
       misskeyLocalOnly:
         type === "misskey" ? Boolean(raw.misskeyLocalOnly) : undefined,
+      mastodonVisibility:
+        type === "mastodon"
+          ? isMastodonVisibility(raw.mastodonVisibility)
+            ? raw.mastodonVisibility
+            : "public"
+          : undefined,
+      mastodonSupportedMimeTypes:
+        type === "mastodon"
+          ? sanitizeMimeTypes(raw.mastodonSupportedMimeTypes)
+          : undefined,
       endpoint,
       token: typeof raw.token === "string" ? raw.token : "",
       accountHandle:
         typeof raw.accountHandle === "string" ? raw.accountHandle : "",
       maxTextLength: sanitizePositiveInt(
         raw.maxTextLength,
-        type === "misskey" ? 3000 : 280,
+        defaultMaxTextLength(type),
       ),
       maxFiles: sanitizePositiveInt(
         raw.maxFiles,
-        type === "misskey" ? 16 : 4,
+        defaultMaxFiles(type),
         MAX_TARGET_FILES_LIMIT,
       ),
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,

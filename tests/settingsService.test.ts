@@ -13,21 +13,27 @@ describe("SettingsService", () => {
     expect(defaults.enableAiFilter).toBe(true);
     expect(defaults.aiThinkingLevel).toBe("low");
     expect(defaults.themePreference).toBe("auto");
+    expect(defaults.reduceMotion).toBe(false);
     expect(defaults.setupCompleted).toBe(false);
-    expect(defaults.targets).toHaveLength(2);
+    expect(defaults.targets).toHaveLength(3);
     expect(defaults.targets[0].type).toBe("misskey");
     expect(defaults.targets[0].maxFiles).toBe(16);
     expect(defaults.targets[0].misskeyVisibility).toBe("public");
-    expect(defaults.targets[1].type).toBe("x");
+    expect(defaults.targets[1].type).toBe("mastodon");
     expect(defaults.targets[1].maxFiles).toBe(4);
-    expect(defaults.targets[1].xMode).toBe("intent");
+    expect(defaults.targets[1].maxTextLength).toBe(500);
+    expect(defaults.targets[1].mastodonVisibility).toBe("public");
+    expect(defaults.targets[2].type).toBe("x");
+    expect(defaults.targets[2].maxFiles).toBe(4);
+    expect(defaults.targets[2].xMode).toBe("intent");
   });
 
-  test("sanitizeSettings が数値上限クランプ・トリム・新項目を正規化する", () => {
+  test("sanitizeSettings が数値上限クランプ・トリム・Mastodon/X・reduceMotionを正規化する", () => {
     const defaults = service.createDefaultSettings();
     const sanitized = service.sanitizeSettings({
       ...defaults,
       geminiApiKey: "  AIza-test  ",
+      reduceMotion: true,
       targets: [
         {
           ...defaults.targets[0],
@@ -38,16 +44,48 @@ describe("SettingsService", () => {
           misskeyVisibility: "home",
           misskeyLocalOnly: true,
         },
+        {
+          ...defaults.targets[1],
+          name: "  ",
+          endpoint: "  https://mstdn.jp  ",
+          token: "  md-token  ",
+          mastodonVisibility: "unlisted",
+          mastodonSupportedMimeTypes: [" image/png ", "", "image/avif"],
+          maxFiles: 0,
+          maxTextLength: 0,
+        },
+        {
+          ...defaults.targets[2],
+          name: "",
+          maxFiles: 0,
+          maxTextLength: 0,
+        },
       ],
     });
 
     expect(sanitized.geminiApiKey).toBe("AIza-test");
+    expect(sanitized.reduceMotion).toBe(true);
     expect(sanitized.targets[0].name).toBe("Misskey");
     expect(sanitized.targets[0].group).toBe("活動用");
     expect(sanitized.targets[0].maxFiles).toBe(MAX_TARGET_FILES_LIMIT);
     expect(sanitized.targets[0].maxTextLength).toBe(3000);
     expect(sanitized.targets[0].misskeyVisibility).toBe("home");
     expect(sanitized.targets[0].misskeyLocalOnly).toBe(true);
+
+    expect(sanitized.targets[1].name).toBe("Mastodon");
+    expect(sanitized.targets[1].endpoint).toBe("https://mstdn.jp");
+    expect(sanitized.targets[1].token).toBe("md-token");
+    expect(sanitized.targets[1].mastodonVisibility).toBe("unlisted");
+    expect(sanitized.targets[1].mastodonSupportedMimeTypes).toEqual([
+      "image/png",
+      "image/avif",
+    ]);
+    expect(sanitized.targets[1].maxFiles).toBe(4);
+    expect(sanitized.targets[1].maxTextLength).toBe(500);
+
+    expect(sanitized.targets[2].name).toBe("X");
+    expect(sanitized.targets[2].maxFiles).toBe(4);
+    expect(sanitized.targets[2].maxTextLength).toBe(280);
   });
 
   test("moveTargetInList でアカウントの上下並べ替えと境界ガードが機能する", () => {
@@ -126,11 +164,16 @@ describe("SettingsService", () => {
     expect(afterSecond.find((t) => t.id === "x2")?.enabled).toBe(true);
   });
 
-  test("getSetupIssues が未設定項目を正しく診断する", () => {
+  test("getSetupIssues が未設定項目（Mastodon含む）を正しく診断する", () => {
     const settings = service.createDefaultSettings();
+    settings.targets[1].enabled = true;
     const issues = service.getSetupIssues(settings, false);
 
     expect(issues.some((i) => i.id === "missing-gemini-key")).toBe(true);
     expect(issues.some((i) => i.id === "target-misskey-default")).toBe(true);
+    expect(issues.some((i) => i.id === "target-mastodon-default")).toBe(true);
+    expect(service.isTargetReady(settings.targets[1], false)).toBe(false);
+    settings.targets[1].token = "md-tok";
+    expect(service.isTargetReady(settings.targets[1], false)).toBe(true);
   });
 });

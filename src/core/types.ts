@@ -2,7 +2,7 @@
 export type ActiveView = "compose" | "private_logs" | "onboarding";
 
 /** 対応している投稿先SNSの種別 */
-export type TargetType = "misskey" | "x";
+export type TargetType = "misskey" | "mastodon" | "x";
 
 /** X（旧Twitter）の投稿連携方式 */
 export type XAuthMode = "intent" | "oauth" | "relay";
@@ -15,6 +15,9 @@ export type AiThinkingLevel = "low" | "medium" | "high";
 
 /** Misskey ノートの公開範囲 */
 export type MisskeyVisibility = "public" | "home" | "followers";
+
+/** Mastodon ステータスの公開範囲 */
+export type MastodonVisibility = "public" | "unlisted" | "private" | "direct";
 
 /** 投稿先ターゲットの設定情報 */
 export interface PostTarget {
@@ -32,9 +35,13 @@ export interface PostTarget {
   misskeyVisibility?: MisskeyVisibility;
   /** Misskeyターゲット時に連合なし（ローカル限定）で投稿するか */
   misskeyLocalOnly?: boolean;
-  /** MisskeyインスタンスURL または X外部中継プロキシURL */
+  /** Mastodonターゲット時の公開範囲（既定: `public`） */
+  mastodonVisibility?: MastodonVisibility;
+  /** Mastodonインスタンスが対応するメディア MIME タイプ一覧（取得済み時） */
+  mastodonSupportedMimeTypes?: string[];
+  /** Misskey/MastodonインスタンスURL または X外部中継プロキシURL */
   endpoint?: string;
-  /** Misskey APIトークン または X外部中継用Bearerトークン */
+  /** Misskey/Mastodon APIトークン または X外部中継用Bearerトークン */
   token?: string;
   /** OAuth / MiAuth 連携時に取得したユーザー名（表示用） */
   accountHandle?: string;
@@ -120,6 +127,52 @@ export interface MisskeyVerifyResult {
   tokenStatus: "none" | "valid" | "valid_no_read_account" | "invalid";
   /** 認証に成功した場合のMisskeyユーザー名 */
   username?: string;
+  /** UI表示用の結果サマリーメッセージ */
+  message: string;
+}
+
+/** Mastodon の `/api/v2/instance`（または `/api/v1/instance`）から取得したインスタンス上限情報 */
+export interface MastodonInstanceInfo {
+  /** インスタンス名 */
+  title: string;
+  /** 1投稿あたりの最大文字数 */
+  maxTextLength: number;
+  /** 1投稿あたりの最大添付ファイル数 */
+  maxFiles: number;
+  /** 対応メディア MIME タイプ一覧 */
+  supportedMimeTypes: string[];
+  /** Mastodon バージョン文字列（取得できた場合） */
+  version?: string;
+}
+
+/** Mastodon 動的アプリ登録 (`POST /api/v1/apps`) のレスポンス結果 */
+export interface MastodonAppRegistration {
+  /** 発行された OAuth クライアントID */
+  clientId: string;
+  /** 発行された OAuth クライアントシークレット（返却された場合） */
+  clientSecret?: string;
+}
+
+/** Mastodon OAuth 2.0 トークン交換結果 */
+export interface MastodonTokenResponse {
+  /** 発行されたアクセストークン */
+  accessToken: string;
+  /** トークン種別（通常 `"Bearer"`） */
+  tokenType: string;
+  /** 付与されたスコープ一覧 */
+  scope?: string;
+}
+
+/** Mastodon の URL・トークン接続確認結果 */
+export interface MastodonVerifyResult {
+  /** インスタンスメタ情報 */
+  instance: MastodonInstanceInfo;
+  /** トークン検証ステータス */
+  tokenStatus: "none" | "valid" | "valid_no_read_account" | "invalid";
+  /** 認証に成功した場合のユーザー名 */
+  username?: string;
+  /** インスタンス内のアカウント識別子 */
+  acct?: string;
   /** UI表示用の結果サマリーメッセージ */
   message: string;
 }
@@ -246,6 +299,8 @@ export interface AppSettings {
   aiThinkingLevel: AiThinkingLevel;
   /** UIカラーテーマ設定（システム自動 / ライト / ダーク） */
   themePreference: ThemePreference;
+  /** ウィザード等の画面遷移アニメーションを抑える（無効化する）か */
+  reduceMotion: boolean;
   /** 初回セットアップ（オンボーディング）を完了またはスキップ済みか */
   setupCompleted: boolean;
   /** 投稿先ターゲット一覧 */

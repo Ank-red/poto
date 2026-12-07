@@ -6,6 +6,7 @@ import type {
   TargetPostResult,
   TargetType,
 } from "../types";
+import { mastodonTargetService } from "./mastodon";
 import { misskeyTargetService } from "./misskey";
 import { xTargetService } from "./x";
 
@@ -19,6 +20,7 @@ export class PostDispatcherService {
   constructor(adapters?: Partial<Record<TargetType, TargetAdapter>>) {
     this.adapters = {
       misskey: adapters?.misskey ?? misskeyTargetService,
+      mastodon: adapters?.mastodon ?? mastodonTargetService,
       x: adapters?.x ?? xTargetService,
     };
   }

@@ -45,8 +45,24 @@ describe("PostDispatcherService", () => {
       },
     };
 
+    const mockMastodon: TargetAdapter = {
+      type: "mastodon",
+      async post(target, payload) {
+        receivedCounts.set(target.id, payload.files.length);
+        return {
+          targetId: target.id,
+          targetName: target.name,
+          targetType: "mastodon",
+          ok: true,
+          postUrl: "https://mastodon.social/@user/456",
+          uploadedFileCount: payload.files.length,
+        };
+      },
+    };
+
     const dispatcher = new PostDispatcherService({
       misskey: mockMisskey,
+      mastodon: mockMastodon,
       x: mockX,
     });
 
@@ -57,6 +73,15 @@ describe("PostDispatcherService", () => {
         type: "misskey",
         maxTextLength: 3000,
         maxFiles: 2,
+        enabled: true,
+      },
+      {
+        id: "md-1",
+        name: "Mastodon",
+        type: "mastodon",
+        mastodonVisibility: "public",
+        maxTextLength: 500,
+        maxFiles: 4,
         enabled: true,
       },
       {
@@ -88,15 +113,19 @@ describe("PostDispatcherService", () => {
       files,
     });
 
-    expect(results).toHaveLength(2);
+    expect(results).toHaveLength(3);
     expect(receivedCounts.get("mk-1")).toBe(2);
+    expect(receivedCounts.get("md-1")).toBe(3);
     expect(receivedCounts.get("x-1")).toBe(3);
-    // 片方が例外を投げても、もう片方の成功結果が維持される
+    // 片方が例外を投げても、他ターゲットの成功結果が維持される
     expect(results[0].ok).toBe(false);
     expect(results[0].error).toContain("Misskey 一時障害");
     expect(results[0].truncatedFromCount).toBe(3);
     expect(results[1].ok).toBe(true);
+    expect(results[1].targetType).toBe("mastodon");
     expect(results[1].uploadedFileCount).toBe(3);
+    expect(results[2].ok).toBe(true);
+    expect(results[2].uploadedFileCount).toBe(3);
   });
 });
 
