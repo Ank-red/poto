@@ -14,6 +14,10 @@ import type {
 /** ローカル LLM で使用する Gemma 4 E2B ONNX モデルID */
 export const LOCAL_GEMMA_MODEL_ID = "onnx-community/gemma-4-E2B-it-ONNX";
 
+/** サプライチェーン保護のためピン留めする Hugging Face コミットリビジョン */
+export const LOCAL_GEMMA_MODEL_REVISION =
+  "6f21c99d7e18237f8d2ce92aadfdbfeba877f63a";
+
 /** Gemma 4 E2B (q4f16) の WebGPU 実行に必要な最小バッファ上限（256 MiB） */
 export const MIN_LOCAL_GEMMA_BUFFER_BYTES = 256 * 1024 * 1024;
 
@@ -174,23 +178,36 @@ type WorkerOutboundMessage =
   | { type: "ready"; requestId: string }
   | { type: "result"; requestId: string; text: string }
   | { type: "disposed"; requestId: string }
-  | { type: "error"; requestId: string; message: string };
+  | {
+      type: "error";
+      requestId: string;
+      message: string;
+      cacheMissing?: boolean;
+    };
 
 function readDownloadedFlag(): boolean {
   if (typeof localStorage === "undefined") {
     return false;
   }
-  return localStorage.getItem(LOCAL_GEMMA_READY_STORAGE_KEY) === "1";
+  try {
+    return localStorage.getItem(LOCAL_GEMMA_READY_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
 }
 
 function writeDownloadedFlag(ready: boolean): void {
   if (typeof localStorage === "undefined") {
     return;
   }
-  if (ready) {
-    localStorage.setItem(LOCAL_GEMMA_READY_STORAGE_KEY, "1");
-  } else {
-    localStorage.removeItem(LOCAL_GEMMA_READY_STORAGE_KEY);
+  try {
+    if (ready) {
+      localStorage.setItem(LOCAL_GEMMA_READY_STORAGE_KEY, "1");
+    } else {
+      localStorage.removeItem(LOCAL_GEMMA_READY_STORAGE_KEY);
+    }
+  } catch {
+    // Private Browsing / QuotaExceeded 時はメモリ上の状態のみで継続する
   }
 }
 
@@ -210,10 +227,15 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
   private isPreparing = false;
   private readonly pendingRejectors = new Set<(error: Error) => void>();
   private readonly capabilityChecker: () => Promise<LocalGemmaCapabilityResult>;
+  private readonly workerFactory?: () => Worker;
 
-  constructor(capabilityChecker?: () => Promise<LocalGemmaCapabilityResult>) {
+  constructor(
+    capabilityChecker?: () => Promise<LocalGemmaCapabilityResult>,
+    workerFactory?: () => Worker,
+  ) {
     this.capabilityChecker =
       capabilityChecker ?? (() => checkLocalGemmaCapability());
+    this.workerFactory = workerFactory;
   }
 
   /** モデルが一度ダウンロード完了済みか（または現セッションでロード済みか）を返す */
@@ -364,7 +386,12 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
         worker.addEventListener("error", onError);
         signal?.addEventListener("abort", onAbort, { once: true });
 
-        worker.postMessage({ type: "prepare", requestId });
+        worker.postMessage({
+          type: "prepare",
+          requestId,
+          revision: LOCAL_GEMMA_MODEL_REVISION,
+          allowDownload: true,
+        });
       });
     } finally {
       this.isPreparing = false;
@@ -448,6 +475,10 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
         }
         if (data.type === "error") {
           cleanup();
+          if (data.cacheMissing) {
+            this.isLoadedInWorker = false;
+            writeDownloadedFlag(false);
+          }
           reject(new Error(data.message));
         }
       };
@@ -460,6 +491,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
       worker.postMessage({
         type: "evaluate",
         requestId,
+        revision: LOCAL_GEMMA_MODEL_REVISION,
         systemPrompt,
         userPrompt,
       });
@@ -485,10 +517,11 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
 
   private ensureWorker(): Worker {
     if (!this.worker) {
-      this.worker = new Worker(
-        new URL("./localGemma.worker.ts", import.meta.url),
-        { type: "module" },
-      );
+      this.worker = this.workerFactory
+        ? this.workerFactory()
+        : new Worker(new URL("./localGemma.worker.ts", import.meta.url), {
+            type: "module",
+          });
     }
     return this.worker;
   }
