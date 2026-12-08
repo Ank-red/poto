@@ -270,10 +270,10 @@ describe("NgWordService", () => {
 
     expect(
       service.normalizeSubscriptionUrl(
-        "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+        "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/Offensive.txt",
       ),
     ).toBe(
-      "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+      "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/Offensive.txt",
     );
     // 172.32.0.1 はパブリックIP帯なので許可される
     expect(

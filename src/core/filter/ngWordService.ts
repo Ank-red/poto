@@ -34,7 +34,7 @@ export const DEFAULT_NG_WORD_PRESETS: readonly NgWordSubscription[] = [
   {
     id: "preset-mosasom-ja-offensive",
     name: "MosasoM/inappropriate-words-ja（攻撃・差別表現）",
-    url: "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+    url: "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/Offensive.txt",
     license: "MIT",
     enabled: true,
     isPreset: true,
