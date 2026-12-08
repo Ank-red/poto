@@ -6,6 +6,9 @@ on:
       - prime
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-poto
   cancel-in-progress: false
@@ -14,8 +17,6 @@ jobs:
   deploy:
     name: Build & Deploy (poto.ank.red)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     environment:
       name: production
       url: https://poto.ank.red/
@@ -23,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
