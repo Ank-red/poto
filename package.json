@@ -2,7 +2,7 @@
   "name": "poto",
   "appTitle": "poto",
   "private": true,
-  "version": "0.1.1-pre.2",
+  "version": "0.1.1-pre.3",
   "type": "module",
   "description": "Poto Or Tuck Off — AI文面フィルタリングとAVIF維持マルチポスト対応PWA",
   "author": {
