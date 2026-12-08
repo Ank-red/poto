@@ -5,6 +5,7 @@ import worker, {
   getCookieSecretMaterial,
   isSameOriginPost,
   isSessionUsable,
+  parseCookies,
   POTO_REQUEST_HEADER_NAME,
   POTO_REQUEST_HEADER_VALUE,
   validateXUploadFiles,
@@ -422,7 +423,103 @@ describe("Cloudflare Worker X OAuth 2.0 ヘルパー・エンドポイント", (
     });
   });
 
-  test("POST /api/x/post でリフレッシュ後の400エラー時にも新しい Set-Cookie を保持して返す", async () => {
+  test("parseCookies が先勝ち（first-match-wins）で兄弟サブドメイン Cookie Shadowing を防止する", () => {
+    const req = new Request("https://poto.ank.red/api/x/session", {
+      headers: {
+        Cookie:
+          "poto_x_session=legit-host-cookie; other=1; poto_x_session=evil-sibling-cookie",
+      },
+    });
+    const parsed = parseCookies(req);
+    expect(parsed.poto_x_session).toBe("legit-host-cookie");
+    expect(parsed.other).toBe("1");
+  });
+
+  test("POST /api/x/post が不正ペイロード・アカウント不一致時に Refresh Token を消費せず拒否する", async () => {
+    const env = createMockEnv();
+    const expiringCookie = await encryptJson(
+      {
+        accessToken: "old-access",
+        refreshToken: "old-refresh",
+        expiresAt: Date.now() - 1_000,
+        username: "account_a",
+        targetId: "x-target-a",
+      },
+      env.X_SESSION_SECRET!,
+    );
+
+    let refreshCalled = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === "https://api.x.com/2/oauth2/token") {
+        refreshCalled += 1;
+      }
+      return new Response("Unexpected", { status: 500 });
+    }) as typeof fetch;
+
+    // 1. 空本文 (400) では Refresh Token を消費しない
+    const emptyForm = new FormData();
+    emptyForm.append("text", "   ");
+    const emptyRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/post", {
+        method: "POST",
+        headers: {
+          Origin: "https://poto.ank.red",
+          "Sec-Fetch-Site": "same-origin",
+          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+          Cookie: `poto_x_session=${expiringCookie}`,
+        },
+        body: emptyForm,
+      }),
+      env,
+    );
+    expect(emptyRes.status).toBe(400);
+    expect(refreshCalled).toBe(0);
+    expect(emptyRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(emptyRes.headers.get("Cache-Control")).toBe("no-store");
+
+    // 2. 複数 X アカウント設定時のターゲットID不一致 (409) も Refresh Token 消費前に拒否
+    const wrongTargetForm = new FormData();
+    wrongTargetForm.append("text", "誤爆テスト");
+    wrongTargetForm.append("targetId", "x-target-b");
+    const wrongTargetRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/post", {
+        method: "POST",
+        headers: {
+          Origin: "https://poto.ank.red",
+          "Sec-Fetch-Site": "same-origin",
+          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+          Cookie: `poto_x_session=${expiringCookie}`,
+        },
+        body: wrongTargetForm,
+      }),
+      env,
+    );
+    expect(wrongTargetRes.status).toBe(409);
+    expect(refreshCalled).toBe(0);
+
+    // 3. 期待アカウントハンドル不一致 (409) も拒否
+    const wrongHandleForm = new FormData();
+    wrongHandleForm.append("text", "別ハンドルテスト");
+    wrongHandleForm.append("targetId", "x-target-a");
+    wrongHandleForm.append("expectedUsername", "account_b");
+    const wrongHandleRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/post", {
+        method: "POST",
+        headers: {
+          Origin: "https://poto.ank.red",
+          "Sec-Fetch-Site": "same-origin",
+          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+          Cookie: `poto_x_session=${expiringCookie}`,
+        },
+        body: wrongHandleForm,
+      }),
+      env,
+    );
+    expect(wrongHandleRes.status).toBe(409);
+    expect(refreshCalled).toBe(0);
+  });
+
+  test("POST /api/x/post でリフレッシュ後の下流エラー時に新しい Set-Cookie を保持し、回復不能401時は Cookie をクリアする", async () => {
     const env = createMockEnv();
     const expiringCookie = await encryptJson(
       {
@@ -430,10 +527,12 @@ describe("Cloudflare Worker X OAuth 2.0 ヘルパー・エンドポイント", (
         refreshToken: "old-refresh",
         expiresAt: Date.now() - 1_000,
         username: "tester",
+        targetId: "x-main",
       },
       env.X_SESSION_SECRET!,
     );
 
+    // ケース1: リフレッシュ成功後に /2/tweets が 429 を返した場合、回転済み新 Set-Cookie を保持する
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       if (String(input) === "https://api.x.com/2/oauth2/token") {
         return new Response(
@@ -448,13 +547,21 @@ describe("Cloudflare Worker X OAuth 2.0 ヘルパー・エンドポイント", (
           },
         );
       }
+      if (String(input) === "https://api.x.com/2/tweets") {
+        return new Response(JSON.stringify({ detail: "Too Many Requests" }), {
+          status: 429,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
       return new Response("Unexpected", { status: 500 });
     }) as typeof fetch;
 
-    const emptyForm = new FormData();
-    emptyForm.append("text", "   ");
+    const validForm = new FormData();
+    validForm.append("text", "投稿テスト");
+    validForm.append("targetId", "x-main");
+    validForm.append("expectedUsername", "tester");
 
-    const response = await worker.fetch(
+    const rateLimitRes = await worker.fetch(
       new Request("https://poto.ank.red/api/x/post", {
         method: "POST",
         headers: {
@@ -463,13 +570,74 @@ describe("Cloudflare Worker X OAuth 2.0 ヘルパー・エンドポイント", (
           [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
           Cookie: `poto_x_session=${expiringCookie}`,
         },
-        body: emptyForm,
+        body: validForm,
       }),
       env,
     );
 
-    expect(response.status).toBe(400);
-    const setCookie = response.headers.get("Set-Cookie") ?? "";
-    expect(setCookie).toContain("poto_x_session=");
+    expect(rateLimitRes.status).toBe(429);
+    const rotatedCookie = rateLimitRes.headers.get("Set-Cookie") ?? "";
+    expect(rotatedCookie).toContain("poto_x_session=");
+    expect(rotatedCookie).not.toContain("Max-Age=0");
+
+    // ケース2: リフレッシュが invalid_grant (400/401) で回復不能失効した場合、失効 Cookie を Max-Age=0 でクリアする
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input) === "https://api.x.com/2/oauth2/token") {
+        return new Response(
+          JSON.stringify({
+            error: "invalid_grant",
+            error_description: "Refresh token revoked",
+          }),
+          {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          },
+        );
+      }
+      return new Response("Unexpected", { status: 500 });
+    }) as typeof fetch;
+
+    const revokedForm = new FormData();
+    revokedForm.append("text", "失効テスト");
+    revokedForm.append("targetId", "x-main");
+    const revokedRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/post", {
+        method: "POST",
+        headers: {
+          Origin: "https://poto.ank.red",
+          "Sec-Fetch-Site": "same-origin",
+          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
+          Cookie: `poto_x_session=${expiringCookie}`,
+        },
+        body: revokedForm,
+      }),
+      env,
+    );
+    expect(revokedRes.status).toBe(401);
+    const clearedCookie = revokedRes.headers.get("Set-Cookie") ?? "";
+    expect(clearedCookie).toContain("poto_x_session=");
+    expect(clearedCookie).toContain("Max-Age=0");
+    expect(revokedRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(revokedRes.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  test("API レスポンスすべてにセキュリティヘッダーが付与される", async () => {
+    const env = createMockEnv();
+    const sessionRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/session"),
+      env,
+    );
+    expect(sessionRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(sessionRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(sessionRes.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(sessionRes.headers.get("Referrer-Policy")).toBe("no-referrer");
+
+    const authRes = await worker.fetch(
+      new Request("https://poto.ank.red/api/x/auth?targetId=x-1"),
+      env,
+    );
+    expect(authRes.status).toBe(302);
+    expect(authRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(authRes.headers.get("Cache-Control")).toBe("no-store");
   });
 });

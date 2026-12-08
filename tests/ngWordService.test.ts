@@ -224,7 +224,7 @@ describe("NgWordService", () => {
     expect(elapsedMs).toBeLessThan(2000);
   });
 
-  test("normalizeSubscriptionUrl が https 以外・認証情報付き・ローカル/プライベート宛先をすべて拒否する", () => {
+  test("normalizeSubscriptionUrl が https 以外・認証情報付き・ローカル/プライベート/特殊IPv6宛先をすべて拒否する", () => {
     const disallowedUrls = [
       "http://example.com/list.txt",
       "ftp://example.com/list.txt",
@@ -236,14 +236,29 @@ describe("NgWordService", () => {
       "https://127.1/list.txt",
       "https://0.0.0.0/list.txt",
       "https://10.0.0.5/list.txt",
+      "https://100.64.0.1/list.txt",
       "https://172.16.0.1/list.txt",
       "https://172.31.255.254/list.txt",
+      "https://192.0.0.1/list.txt",
+      "https://192.0.0.254/list.txt",
+      "https://192.0.2.1/list.txt",
+      "https://192.88.99.1/list.txt",
       "https://192.168.1.10/list.txt",
+      "https://198.51.100.5/list.txt",
+      "https://203.0.113.9/list.txt",
       "https://169.254.169.254/latest/meta-data",
       "https://[::1]/list.txt",
       "https://[0:0:0:0:0:0:0:1]/list.txt",
       "https://[::ffff:127.0.0.1]/list.txt",
+      "https://[::ffff:8.8.8.8]/list.txt",
+      "https://[::ffff:0:127.0.0.1]/list.txt",
+      "https://[64:ff9b::127.0.0.1]/list.txt",
+      "https://[64:ff9b::8.8.8.8]/list.txt",
+      "https://[64:ff9b:1::1]/list.txt",
+      "https://[2002:7f00:0001::1]/list.txt",
+      "https://[2001:0000:4136:e378::1]/list.txt",
       "https://[fe80::1]/list.txt",
+      "https://[fc00::1]/list.txt",
       "https://[fd00::1]/list.txt",
       "https://printer.local/list.txt",
       "https://metadata/list.txt",
@@ -318,18 +333,72 @@ describe("NgWordService", () => {
     expect(cancelled).toBe(true);
     expect(streamOverRes.error).toContain("2MB");
 
-    // 3. リダイレクト先 URL がプライベート IP の場合も拒否する
-    globalThis.fetch = (async () => {
-      const res = new Response("secret", { status: 200 });
-      Object.defineProperty(res, "url", {
-        value: "https://127.0.0.1/internal.txt",
-      });
-      return res;
-    }) as typeof fetch;
+    // 3. リダイレクト先 URL がプライベート IP / NAT64 / 平文 http の場合も拒否しボディを破棄する
+    for (const badRedirect of [
+      "https://127.0.0.1/internal.txt",
+      "https://[64:ff9b::169.254.169.254]/meta",
+      "http://example.com/downgrade.txt",
+    ]) {
+      globalThis.fetch = (async () => {
+        const res = new Response("secret", { status: 200 });
+        Object.defineProperty(res, "url", {
+          value: badRedirect,
+        });
+        return res;
+      }) as typeof fetch;
 
-    const redirectSsrfRes = await service.fetchSubscription(sub, null);
-    expect(redirectSsrfRes.ok).toBe(false);
-    expect(redirectSsrfRes.error).toContain("プライベート");
+      const redirectSsrfRes = await service.fetchSubscription(sub, null);
+      expect(redirectSsrfRes.ok).toBe(false);
+    }
+  });
+
+  test("AhoCorasick オートマトンを辞書フィンガープリント単位でキャッシュし再構築を回避する", () => {
+    const cachedService = new NgWordService();
+    const settings: NgWordSettings = {
+      enabled: true,
+      subscriptions: [
+        {
+          id: "sub-cache",
+          name: "キャッシュテスト辞書",
+          url: "https://example.com/cache.txt",
+          enabled: true,
+        },
+      ],
+      customWords: ["禁止語A"],
+      excludedWords: [],
+    };
+    const caches: Record<string, CachedNgWordList> = {
+      "sub-cache": {
+        id: "sub-cache",
+        url: "https://example.com/cache.txt",
+        words: ["辞書語B", "辞書語C"],
+        fetchedAt: "2026-12-08T00:00:00.000Z",
+      },
+    };
+
+    expect(cachedService.automatonBuildCount).toBe(0);
+
+    // 同一辞書での連続照合は初回1回のみ構築し以降はキャッシュを再利用する
+    expect(
+      cachedService.checkText("テスト 禁止語A", settings, caches).hit,
+    ).toBe(true);
+    expect(
+      cachedService.checkText("テスト 辞書語B", settings, caches).hit,
+    ).toBe(true);
+    expect(cachedService.checkText("安全な投稿", settings, caches).hit).toBe(
+      false,
+    );
+    expect(cachedService.automatonBuildCount).toBe(1);
+
+    // 辞書内容（カスタムワードや除外ワード）が変化した場合のみ再構築される
+    const updatedSettings: NgWordSettings = {
+      ...settings,
+      excludedWords: ["禁止語A"],
+    };
+    expect(
+      cachedService.checkText("テスト 禁止語A", updatedSettings, caches).hit,
+    ).toBe(false);
+    expect(cachedService.automatonBuildCount).toBe(2);
   });
 
   test("sanitizeWordList が 128 文字超ワードの除外と 50,000 語上限を強制する", () => {

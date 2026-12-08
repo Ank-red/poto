@@ -10,7 +10,11 @@ import {
   ImageConverterService,
   isAnimatedGifBytes,
   isImageConvertAbortError,
+  isSvgFile,
+  MAX_IMAGE_DIMENSION,
+  MAX_IMAGE_PIXELS,
   targetRequiresAvifFallback,
+  validateImageDimensions,
 } from "../src/core/media/imageConverter";
 import {
   computeWeightedSsim,
@@ -146,6 +150,49 @@ describe("画像変換: ファイル名生成・無変換保護・GIF判定", ()
     expect(targetRequiresAvifFallback(misskey)).toBe(false);
     expect(targetRequiresAvifFallback(mastodonNoAvif)).toBe(true);
     expect(targetRequiresAvifFallback(mastodonWithAvif)).toBe(false);
+  });
+
+  test("SVG 入力の拒否および高解像度ピクセル数上限チェック (Decompression Bomb 対策) が機能する", async () => {
+    expect(isSvgFile({ name: "vector.svg", type: "image/svg+xml" })).toBe(true);
+    expect(isSvgFile({ name: "vector.svgz", type: "" })).toBe(true);
+    expect(isSvgFile({ name: "photo.png", type: "image/png" })).toBe(false);
+
+    // 解像度上限チェック
+    expect(() => validateImageDimensions(4000, 3000)).not.toThrow();
+    expect(() => validateImageDimensions(0, 100)).toThrow();
+    expect(() => validateImageDimensions(-10, 100)).toThrow();
+    expect(() => validateImageDimensions(Number.NaN, 100)).toThrow();
+    expect(() => validateImageDimensions(MAX_IMAGE_DIMENSION + 1, 100)).toThrow(
+      "最大辺上限",
+    );
+    // 単辺上限以内でも総ピクセル数上限 (40,000,000px) を超えれば拒否
+    expect(() => validateImageDimensions(10_000, 5_000)).toThrow(
+      "総ピクセル数",
+    );
+    expect(10_000 * 5_000).toBeGreaterThan(MAX_IMAGE_PIXELS);
+
+    // prepareBatch は format に関わらず SVG ファイルを拒否する
+    const converter = new ImageConverterService();
+    const svgFile = new File(["<svg></svg>"], "xss.svg", {
+      type: "image/svg+xml",
+    });
+    const baseSettings: ImageConvertSettings = {
+      format: "webp",
+      qualityMode: "manual",
+      targetSsim: 0.95,
+      maxFileSizeKb: 0,
+      webpLossless: false,
+      webpQuality: 80,
+      avifQuality: 65,
+      avifSpeed: 6,
+    };
+
+    await expect(
+      converter.prepareBatch([svgFile], baseSettings),
+    ).rejects.toThrow("SVG");
+    await expect(
+      converter.prepareBatch([svgFile], { ...baseSettings, format: "none" }),
+    ).rejects.toThrow("SVG");
   });
 });
 
