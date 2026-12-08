@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { TargetPostResult } from "../core/types";
+  import { sanitizeExternalHttpUrl } from "../core/url";
   import type { PostHistoryViewModel } from "../states/appState.svelte.ts";
 
   interface PostHistoryListProps {
@@ -47,7 +48,7 @@
           disabled={isDispatching}
           onclick={onRetryFailed}
         >
-          <i>refresh</i>
+          <i aria-hidden="true">refresh</i>
           <span>失敗した投稿先（{failedRetryCount}件）へ再送信</span>
         </button>
       {/if}
@@ -58,6 +59,7 @@
 
     <ul class="result-list poto-stack">
       {#each latestResults as result (result.targetId)}
+        {@const safePostUrl = sanitizeExternalHttpUrl(result.postUrl)}
         <li
           class="result-item poto-stack"
           class:is-ok={result.ok}
@@ -74,15 +76,15 @@
                 {/if}
               </span>
             {/if}
-            {#if result.postUrl}
+            {#if safePostUrl}
               <a
                 class="result-link"
-                href={result.postUrl}
+                href={safePostUrl}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <span>投稿を開く</span>
-                <i>open_in_new</i>
+                <i aria-hidden="true">open_in_new</i>
               </a>
             {/if}
           </div>
@@ -117,7 +119,7 @@
         class="transparent small clear-history-btn"
         onclick={onRequestClearHistory}
       >
-        <i>delete_sweep</i>
+        <i aria-hidden="true">delete_sweep</i>
         <span>履歴クリア</span>
       </button>
     </div>
@@ -141,18 +143,19 @@
 
               <span class="row wrap tiny-space history-targets">
                 {#each item.results as res (res.targetId)}
-                  {#if res.postUrl}
+                  {@const safeResUrl = sanitizeExternalHttpUrl(res.postUrl)}
+                  {#if safeResUrl}
                     <a
                       class="mini-status is-link"
                       class:is-ok={res.ok}
                       class:is-fail={!res.ok}
-                      href={res.postUrl}
+                      href={safeResUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       title={`${res.targetName} の投稿を開く`}
                     >
                       <span>{res.targetName}: {res.ok ? "OK" : "NG"}</span>
-                      <i>open_in_new</i>
+                      <i aria-hidden="true">open_in_new</i>
                     </a>
                   {:else}
                     <span
@@ -178,7 +181,9 @@
                   class="transparent small"
                   onclick={() => onCopyHistory(item.id)}
                 >
-                  <i>{item.isCopied ? "check" : "content_copy"}</i>
+                  <i aria-hidden="true"
+                    >{item.isCopied ? "check" : "content_copy"}</i
+                  >
                   <span>{item.isCopied ? "コピー済み" : "コピー"}</span>
                 </button>
                 <button
@@ -186,7 +191,7 @@
                   class="transparent small"
                   onclick={() => onReuseHistory(item.id)}
                 >
-                  <i>edit_note</i>
+                  <i aria-hidden="true">edit_note</i>
                   <span>本文を再利用</span>
                 </button>
               </div>

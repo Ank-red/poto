@@ -6,11 +6,15 @@ import {
   isImageConvertAbortError,
 } from "../core/media/imageConverter";
 import type { ImageConvertProgress } from "../core/media/types";
+import { DraftSyncController } from "../core/storage/draftSyncController";
 import { settingsService } from "../core/storage/settingsService";
 import { storageService } from "../core/storage/storageService";
 import { postDispatcherService } from "../core/targets/dispatcher";
 import { mastodonTargetService } from "../core/targets/mastodon";
-import { misskeyTargetService } from "../core/targets/misskey";
+import {
+  misskeyTargetService,
+  resolveValidatedMiAuthSessionId,
+} from "../core/targets/misskey";
 import { countXWeightedLength, xTargetService } from "../core/targets/x";
 import { themeService } from "../core/theme/themeService";
 import type {
@@ -717,8 +721,7 @@ export class AppState {
     }));
   });
 
-  private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  private pendingDraftPayload: SendPayload | null = null;
+  private readonly draftSync = new DraftSyncController(storageService, 250);
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
   private historyCopyResetTimer: ReturnType<typeof setTimeout> | null = null;
   private noticeAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
@@ -760,10 +763,14 @@ export class AppState {
     }
 
     if (draftResult.status === "fulfilled" && draftResult.value) {
-      this.initialDraftText = draftResult.value.text;
-      this.initialDraftFiles = draftResult.value.files;
-      this.currentDraftText = draftResult.value.text;
-      this.currentDraftFiles = draftResult.value.files;
+      const restored = this.draftSync.hydrate(
+        draftResult.value.text,
+        draftResult.value.files,
+      );
+      this.initialDraftText = restored.text;
+      this.initialDraftFiles = restored.files;
+      this.currentDraftText = restored.text;
+      this.currentDraftFiles = restored.files;
       this.setNotice({
         tone: "info",
         text: "前回の入力中下書きを IndexedDB から復元しました。",
@@ -809,10 +816,6 @@ export class AppState {
       window.removeEventListener("pagehide", this.flushPendingDraftSave);
     }
 
-    if (this.draftSaveTimer !== null) {
-      clearTimeout(this.draftSaveTimer);
-      this.draftSaveTimer = null;
-    }
     if (this.copyResetTimer !== null) {
       clearTimeout(this.copyResetTimer);
       this.copyResetTimer = null;
@@ -853,9 +856,16 @@ export class AppState {
 
   /**
    * 画面タブ（投稿 / 非公開ログ / 初回セットアップ）を切り替える。
+   * 切替前に最新の編集下書きと保留保存を同期し、戻った際に本文・添付画像が消えないようにする。
    * @param view 遷移先の画面種別
    */
   handleChangeView = (view: ActiveView): void => {
+    const latest = this.draftSync.getSnapshot();
+    this.initialDraftText = latest.text;
+    this.initialDraftFiles = latest.files;
+    this.currentDraftText = latest.text;
+    this.currentDraftFiles = latest.files;
+    this.flushPendingDraftSave();
     this.activeView = view;
   };
 
@@ -1001,13 +1011,15 @@ export class AppState {
   };
 
   /**
-   * `Send.svelte` からの入力変更を受け、現在値更新とデバウンス自動保存を行う。
+   * `Send.svelte` からの入力変更を受け、現在値・再マウント用初期値の両方を同期しデバウンス自動保存を行う。
    * @param payload 最新の本文および添付ファイル一覧
    */
   handleDraftChange = (payload: SendPayload): void => {
-    this.currentDraftText = payload.text;
-    this.currentDraftFiles = payload.files;
-    this.scheduleDraftSave(payload);
+    const synced = this.draftSync.scheduleSave(payload.text, payload.files);
+    this.currentDraftText = synced.text;
+    this.currentDraftFiles = synced.files;
+    this.initialDraftText = synced.text;
+    this.initialDraftFiles = synced.files;
 
     // 入力内容が変化したら、古い判定パネル・NGワード警告・前回の再送信コンテキストをクリアし新下書き消失を防止する
     if (
@@ -1778,8 +1790,13 @@ export class AppState {
   private async completeMiAuthRedirect(
     params: URLSearchParams,
   ): Promise<boolean> {
-    const rawPending = sessionStorage.getItem(PENDING_MIAUTH_KEY);
-    sessionStorage.removeItem(PENDING_MIAUTH_KEY);
+    let rawPending: string | null = null;
+    try {
+      rawPending = sessionStorage.getItem(PENDING_MIAUTH_KEY);
+      sessionStorage.removeItem(PENDING_MIAUTH_KEY);
+    } catch {
+      rawPending = null;
+    }
     cleanCurrentUrlQuery();
 
     if (!rawPending) {
@@ -1797,7 +1814,16 @@ export class AppState {
       return false;
     }
 
-    const sessionId = params.get("session") || pending.sessionId;
+    const validatedSession = resolveValidatedMiAuthSessionId(params, pending);
+    if (!validatedSession.ok) {
+      this.setNotice({
+        tone: "warning",
+        text: validatedSession.error,
+      });
+      return false;
+    }
+
+    const sessionId = validatedSession.sessionId;
 
     try {
       const result = await misskeyTargetService.checkMiAuth(
@@ -1874,8 +1900,13 @@ export class AppState {
   private async completeMastodonOAuthRedirect(
     params: URLSearchParams,
   ): Promise<boolean> {
-    const rawPending = sessionStorage.getItem(PENDING_MASTODON_OAUTH_KEY);
-    sessionStorage.removeItem(PENDING_MASTODON_OAUTH_KEY);
+    let rawPending: string | null = null;
+    try {
+      rawPending = sessionStorage.getItem(PENDING_MASTODON_OAUTH_KEY);
+      sessionStorage.removeItem(PENDING_MASTODON_OAUTH_KEY);
+    } catch {
+      rawPending = null;
+    }
     cleanCurrentUrlQuery();
 
     if (!rawPending) {
@@ -2078,11 +2109,7 @@ export class AppState {
     successMessage: string,
   ): void {
     const apply = (): void => {
-      if (this.draftSaveTimer !== null) {
-        clearTimeout(this.draftSaveTimer);
-        this.draftSaveTimer = null;
-      }
-      this.pendingDraftPayload = null;
+      void this.draftSync.replace(text, []);
       this.initialDraftText = text;
       this.initialDraftFiles = [];
       this.currentDraftText = text;
@@ -2093,9 +2120,6 @@ export class AppState {
       this.retryContext = null;
       this.composerKey += 1;
       this.activeView = "compose";
-      void storageService.saveDraft(text, []).catch(() => {
-        // 下書き保存失敗時は入力操作を妨げない
-      });
       this.setNotice({
         tone: "info",
         text: successMessage,
@@ -2134,41 +2158,11 @@ export class AppState {
   };
 
   private flushPendingDraftSave = (): void => {
-    if (this.draftSaveTimer !== null) {
-      clearTimeout(this.draftSaveTimer);
-      this.draftSaveTimer = null;
-    }
-    if (!this.pendingDraftPayload) {
-      return;
-    }
-    const payload = this.pendingDraftPayload;
-    this.pendingDraftPayload = null;
-    void storageService.saveDraft(payload.text, payload.files).catch(() => {
-      // 下書き保存失敗は画面遷移を妨げない
-    });
+    void this.draftSync.flush();
   };
 
-  private scheduleDraftSave(payload: SendPayload): void {
-    this.pendingDraftPayload = payload;
-    if (this.draftSaveTimer !== null) {
-      clearTimeout(this.draftSaveTimer);
-    }
-
-    this.draftSaveTimer = setTimeout(() => {
-      this.draftSaveTimer = null;
-      this.pendingDraftPayload = null;
-      void storageService.saveDraft(payload.text, payload.files).catch(() => {
-        // 下書き保存失敗は入力操作を妨げない
-      });
-    }, 250);
-  }
-
   private async resetComposerAndDraft(): Promise<void> {
-    if (this.draftSaveTimer !== null) {
-      clearTimeout(this.draftSaveTimer);
-      this.draftSaveTimer = null;
-    }
-    this.pendingDraftPayload = null;
+    this.draftSync.cancelPendingSave();
 
     this.initialDraftText = "";
     this.initialDraftFiles = [];
@@ -2176,11 +2170,7 @@ export class AppState {
     this.currentDraftFiles = [];
     this.composerKey += 1;
 
-    try {
-      await storageService.clearDraft();
-    } catch {
-      // IndexedDB 削除失敗時も入力欄リセットは継続する
-    }
+    await this.draftSync.clear();
   }
 
   private async refreshPrivateLogs(): Promise<void> {

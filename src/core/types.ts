@@ -298,6 +298,8 @@ export interface XOAuthSessionStatus {
   username?: string;
   /** ログイン済みの X 表示名 */
   name?: string;
+  /** セッションに紐づいた投稿先ターゲットID */
+  targetId?: string;
 }
 
 /** AI文面フィルタの判定ステータス */

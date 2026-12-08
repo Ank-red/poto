@@ -1,3 +1,4 @@
+import { validateImageDimensions } from "../media/types";
 import type {
   PostPayload,
   PostTarget,
@@ -6,6 +7,7 @@ import type {
   XAuthMode,
   XOAuthSessionStatus,
 } from "../types";
+import { normalizeSecureRemoteEndpoint, sanitizeExternalHttpUrl } from "../url";
 
 /** X（t.co）における URL 1件あたりの固定換算文字数 */
 export const X_URL_WEIGHTED_LENGTH = 23;
@@ -126,6 +128,7 @@ async function convertAvifForXApi(file: File): Promise<File> {
   try {
     const bitmap = await createImageBitmap(file);
     try {
+      validateImageDimensions(bitmap.width, bitmap.height);
       const canvas = document.createElement("canvas");
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;
@@ -202,6 +205,7 @@ export class XTargetService implements TargetAdapter {
         connected: Boolean(data.connected),
         username: typeof data.username === "string" ? data.username : undefined,
         name: typeof data.name === "string" ? data.name : undefined,
+        targetId: typeof data.targetId === "string" ? data.targetId : undefined,
       };
     } catch {
       return { configured: false, connected: false };
@@ -276,7 +280,7 @@ export class XTargetService implements TargetAdapter {
       return this.postViaWebIntent(baseResult, payload);
     }
     if (mode === "oauth") {
-      return this.postViaWorkerOAuth(baseResult, payload);
+      return this.postViaWorkerOAuth(baseResult, target, payload);
     }
     return this.postViaExternalRelay(baseResult, target, payload);
   }
@@ -293,9 +297,9 @@ export class XTargetService implements TargetAdapter {
       intentUrl.searchParams.set("text", payload.text);
     }
 
-    const urlString = intentUrl.toString();
+    const urlString = sanitizeExternalHttpUrl(intentUrl.toString());
     const opened =
-      typeof window !== "undefined"
+      urlString && typeof window !== "undefined"
         ? window.open(urlString, "_blank", "noopener,noreferrer")
         : null;
 
@@ -332,11 +336,19 @@ export class XTargetService implements TargetAdapter {
       TargetPostResult,
       "targetId" | "targetName" | "targetType"
     >,
+    target: PostTarget,
     payload: PostPayload,
   ): Promise<TargetPostResult> {
     try {
       const formData = new FormData();
       formData.append("text", payload.text);
+      if (target.id.trim().length > 0) {
+        formData.append("targetId", target.id.trim());
+      }
+      const expectedHandle = target.accountHandle?.trim().replace(/^@+/, "");
+      if (expectedHandle) {
+        formData.append("expectedUsername", expectedHandle);
+      }
 
       let convertedAvifCount = 0;
       for (const file of payload.files) {
@@ -373,7 +385,7 @@ export class XTargetService implements TargetAdapter {
         ...baseResult,
         ok: true,
         postId: typeof data?.id === "string" ? data.id : undefined,
-        postUrl: typeof data?.url === "string" ? data.url : undefined,
+        postUrl: sanitizeExternalHttpUrl(data?.url),
         uploadedFileCount: payload.files.length,
         note:
           convertedAvifCount > 0
@@ -443,7 +455,7 @@ export class XTargetService implements TargetAdapter {
         ...baseResult,
         ok: true,
         postId: typeof data?.id === "string" ? data.id : undefined,
-        postUrl: typeof data?.url === "string" ? data.url : undefined,
+        postUrl: sanitizeExternalHttpUrl(data?.url),
         uploadedFileCount: payload.files.length,
       };
     } catch (error: unknown) {
@@ -467,22 +479,7 @@ export class XTargetService implements TargetAdapter {
       );
     }
 
-    let parsed: URL;
-    try {
-      parsed = new URL(trimmed);
-    } catch {
-      throw new Error(
-        `X 中継エンドポイントURLの形式が正しくありません: ${endpoint}`,
-      );
-    }
-
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error(
-        "X 中継エンドポイントURLは http:// または https:// で指定してください。",
-      );
-    }
-
-    return parsed.toString();
+    return normalizeSecureRemoteEndpoint(trimmed, "X 中継エンドポイントURL");
   }
 
   private async parseRelayResponse(

@@ -572,7 +572,13 @@ export class SettingsState {
 
       const snapshot = structuredClone($state.snapshot(this.draft));
       this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
-      sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
+      try {
+        sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
+      } catch {
+        throw new Error(
+          "ブラウザのセッションストレージに書き込めないため MiAuth を開始できません。",
+        );
+      }
 
       window.location.href = misskeyTargetService.buildMiAuthUrl(
         origin,
@@ -709,10 +715,16 @@ export class SettingsState {
 
       const snapshot = structuredClone($state.snapshot(this.draft));
       this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
-      sessionStorage.setItem(
-        PENDING_MASTODON_OAUTH_KEY,
-        JSON.stringify(pending),
-      );
+      try {
+        sessionStorage.setItem(
+          PENDING_MASTODON_OAUTH_KEY,
+          JSON.stringify(pending),
+        );
+      } catch {
+        throw new Error(
+          "ブラウザのセッションストレージに書き込めないため Mastodon OAuth を開始できません。",
+        );
+      }
 
       window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
         clientId: appReg.clientId,

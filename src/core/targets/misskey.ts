@@ -8,6 +8,7 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "../types";
+import { normalizeSecureRemoteOrigin, sanitizeExternalHttpUrl } from "../url";
 
 /** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
 export const MISSKEY_MIAUTH_PERMISSIONS = [
@@ -15,6 +16,37 @@ export const MISSKEY_MIAUTH_PERMISSIONS = [
   "write:drive",
   "read:account",
 ] as const;
+
+/**
+ * Misskey MiAuth コールバックの `session` クエリと `sessionStorage` に保存した `pending.sessionId` を照合する。
+ * Session Fixation / Login CSRF を防ぐため、クエリの `session` が存在しかつ `pending.sessionId` と一致しない場合は拒否し、
+ * 認証完了リクエストには常に `pending.sessionId` のみを返す。
+ */
+export function resolveValidatedMiAuthSessionId(
+  params: URLSearchParams,
+  pending: { sessionId?: unknown } | null | undefined,
+): { ok: true; sessionId: string } | { ok: false; error: string } {
+  const pendingSessionId =
+    typeof pending?.sessionId === "string" ? pending.sessionId.trim() : "";
+  if (!pendingSessionId) {
+    return {
+      ok: false,
+      error:
+        "Misskey MiAuth のセッション情報が無効です。もう一度連携をやり直してください。",
+    };
+  }
+
+  const querySession = params.get("session")?.trim();
+  if (querySession && querySession !== pendingSessionId) {
+    return {
+      ok: false,
+      error:
+        "Misskey MiAuth のセッションIDが一致しないため認証を拒否しました。もう一度連携をやり直してください。",
+    };
+  }
+
+  return { ok: true, sessionId: pendingSessionId };
+}
 
 interface MisskeyErrorBody {
   error?: {
@@ -65,34 +97,11 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。
+   * 平文 `http:`・認証情報付き URL・ローカル/プライベート宛先は拒否する。
    * @param endpoint ユーザー入力のインスタンスURL
    */
   normalizeOrigin(endpoint: string): string {
-    const trimmed = endpoint.trim();
-    if (!trimmed) {
-      throw new Error("MisskeyインスタンスURLを入力してください。");
-    }
-
-    const withProtocol = /^https?:\/\//i.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-
-    let parsed: URL;
-    try {
-      parsed = new URL(withProtocol);
-    } catch {
-      throw new Error(
-        `MisskeyインスタンスURLの形式が正しくありません: ${endpoint}`,
-      );
-    }
-
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error(
-        "MisskeyインスタンスURLは http:// または https:// で指定してください。",
-      );
-    }
-
-    return parsed.origin;
+    return normalizeSecureRemoteOrigin(endpoint, "MisskeyインスタンスURL");
   }
 
   /**
@@ -368,9 +377,10 @@ export class MisskeyTargetService implements TargetAdapter {
       );
     }
 
+    const noteUrl = `${origin}/notes/${encodeURIComponent(noteId)}`;
     return {
       id: noteId,
-      url: `${origin}/notes/${noteId}`,
+      url: sanitizeExternalHttpUrl(noteUrl) ?? noteUrl,
     };
   }
 
@@ -443,7 +453,7 @@ export class MisskeyTargetService implements TargetAdapter {
         ...baseResult,
         ok: true,
         postId: created.id,
-        postUrl: created.url,
+        postUrl: sanitizeExternalHttpUrl(created.url),
         uploadedFileCount: fileIds.length,
       };
     } catch (error: unknown) {

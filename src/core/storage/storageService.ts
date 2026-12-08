@@ -6,7 +6,16 @@ import type {
   RestoredDraft,
   StorageUsageEstimate,
   StoredDraftAttachment,
+  TargetPostResult,
 } from "../types";
+import { sanitizeExternalHttpUrl } from "../url";
+
+function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
+  return {
+    ...result,
+    postUrl: sanitizeExternalHttpUrl(result.postUrl),
+  };
+}
 
 /** IndexedDB データベース名 */
 export const DB_NAME = "poto-db";
@@ -41,6 +50,14 @@ export function formatStorageBytes(bytes: number): string {
   }
   const digits = unitIndex === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
   return `${value.toFixed(digits)} ${units[unitIndex]}`;
+}
+
+/**
+ * オフライン起動に必要な Workbox プリキャッシュなど、削除から保護すべきキャッシュキーかどうかを判定する。
+ * @param key Cache Storage のキー名
+ */
+export function isProtectedBrowserCacheKey(key: string): boolean {
+  return key.toLowerCase().startsWith("workbox-precache");
 }
 
 interface StorageManagerLike {
@@ -152,7 +169,8 @@ export class StorageService {
   }
 
   /**
-   * ブラウザの Cache Storage（PWA / ローカルモデル等のキャッシュ）をすべて削除し、削除件数を返す。
+   * ブラウザの Cache Storage から再取得可能なキャッシュ（ローカルモデル等）を削除し、削除件数を返す。
+   * PWA のオフライン起動を破壊しないよう `workbox-precache*` は保護して残す。
    * @param cacheApi テスト用 CacheStorage 差し替え
    */
   async clearBrowserCaches(
@@ -172,6 +190,9 @@ export class StorageService {
       const keys = await cacheApi.keys();
       let deletedCount = 0;
       for (const key of keys) {
+        if (isProtectedBrowserCacheKey(key)) {
+          continue;
+        }
         if (await cacheApi.delete(key)) {
           deletedCount += 1;
         }
@@ -515,7 +536,7 @@ export class StorageService {
       fileNames: [...input.fileNames],
       filterStatus: input.filterStatus,
       filterReason: input.filterReason,
-      results: input.results.map((item) => ({ ...item })),
+      results: input.results.map(sanitizeTargetPostResult),
       createdAt: new Date().toISOString(),
     };
 
@@ -540,7 +561,13 @@ export class StorageService {
 
     return records
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
+      .slice(0, limit)
+      .map((record) => ({
+        ...record,
+        results: Array.isArray(record.results)
+          ? record.results.map(sanitizeTargetPostResult)
+          : [],
+      }));
   }
 
   /**
