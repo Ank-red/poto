@@ -46,7 +46,7 @@
         onclick={() => onSelectFormat(opt.format)}
       >
         <div class="row tiny-space card-top">
-          <i class="radio-icon">
+          <i class="radio-icon" aria-hidden="true">
             {selected ? "radio_button_checked" : "radio_button_unchecked"}
           </i>
           <strong class="max">{opt.label}</strong>
@@ -74,6 +74,7 @@
             type="button"
             class="small"
             class:active={imageConvert.qualityMode !== "auto"}
+            aria-pressed={imageConvert.qualityMode !== "auto"}
             onclick={() => selectQualityMode("manual")}
           >
             手動品質指定
@@ -82,6 +83,7 @@
             type="button"
             class="small"
             class:active={imageConvert.qualityMode === "auto"}
+            aria-pressed={imageConvert.qualityMode === "auto"}
             onclick={() => selectQualityMode("auto")}
           >
             自動最適化（SSIM 探索）

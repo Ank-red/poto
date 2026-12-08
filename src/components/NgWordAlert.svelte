@@ -67,7 +67,7 @@
         {disabled}
         onclick={onTuckOff}
       >
-        <i>inventory_2</i>
+        <i aria-hidden="true">inventory_2</i>
         <span>非公開ログへ退避</span>
       </button>
       <button
@@ -76,7 +76,7 @@
         {disabled}
         onclick={onBackToEdit}
       >
-        <i>edit</i>
+        <i aria-hidden="true">edit</i>
         <span>編集に戻る</span>
       </button>
       <button
@@ -85,7 +85,7 @@
         {disabled}
         onclick={onContinue}
       >
-        <i>arrow_forward</i>
+        <i aria-hidden="true">arrow_forward</i>
         <span>
           {hasAiStepNext ? "このまま続行（AI判定へ）" : "このまま続行して送信"}
         </span>

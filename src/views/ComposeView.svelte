@@ -65,7 +65,7 @@
         class="border small"
         onclick={app.handleCancelMediaConvert}
       >
-        <i>close</i>
+        <i aria-hidden="true">close</i>
         <span>キャンセル</span>
       </button>
     </div>
@@ -141,7 +141,7 @@
     disabled={!app.canTuckOffManually}
     onclick={() => void app.handleManualTuckOff()}
   >
-    <i>inventory_2</i>
+    <i aria-hidden="true">inventory_2</i>
     <span>投稿せず非公開ログへしまう</span>
   </button>
 </div>
@@ -233,14 +233,19 @@
   .meter-strip {
     gap: 0.4rem;
     padding: 0 0.15rem;
+    min-width: 0;
+    max-inline-size: 100%;
   }
 
   .meter-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    padding: 0.2rem 0.6rem;
-    border-radius: 999px;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.35rem;
+    max-inline-size: 100%;
+    min-width: 0;
+    padding: 0.22rem 0.6rem;
+    border-radius: 0.9rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
     font-size: 0.74rem;
@@ -256,10 +261,13 @@
 
   .meter-name {
     font-weight: 600;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .meter-val {
     font-family: var(--font-mono);
+    white-space: nowrap;
   }
 
   .composer-subbar {

@@ -75,7 +75,17 @@ function isVideoFile(file: File): boolean {
   return /\.(mp4|webm|mov|m4v)$/i.test(file.name);
 }
 
+function isSvgFile(file: File): boolean {
+  return (
+    file.type.toLowerCase().includes("svg") ||
+    /\.svgz?$/i.test(file.name.trim())
+  );
+}
+
 function isAcceptedMedia(file: File): boolean {
+  if (isSvgFile(file)) {
+    return false;
+  }
   if (isAvifFile(file) || isVideoFile(file)) {
     return true;
   }
@@ -469,9 +479,12 @@ export class SendState {
       return;
     }
 
+    const hasSvg = incoming.some((file) => isSvgFile(file));
     const mediaFiles = incoming.filter((file) => isAcceptedMedia(file));
     if (mediaFiles.length === 0) {
-      this.limitNotice = "画像（AVIF含む）または動画ファイルのみ添付できます。";
+      this.limitNotice = hasSvg
+        ? "SVG 画像はセキュリティおよび変換非対応のため添付できません（PNG / JPEG / WebP / AVIF / 動画をご利用ください）。"
+        : "画像（AVIF含む）または動画ファイルのみ添付できます。";
       return;
     }
 

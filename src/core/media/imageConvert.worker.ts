@@ -1,6 +1,10 @@
 import { searchAutoQualityEncode } from "./autoQualitySearch";
 import type { RgbaImageBuffer } from "./qualityMetrics";
-import type { ImageConvertQualityMode } from "./types";
+import {
+  isSvgFile,
+  validateImageDimensions,
+  type ImageConvertQualityMode,
+} from "./types";
 
 type EncodeTargetFormat = "webp" | "avif";
 
@@ -53,6 +57,7 @@ async function decodeToImageData(
   request: WorkerEncodeRequest,
 ): Promise<ImageData> {
   if (request.rgbaBuffer && request.width && request.height) {
+    validateImageDimensions(request.width, request.height);
     return new ImageData(
       new Uint8ClampedArray(request.rgbaBuffer),
       request.width,
@@ -62,6 +67,12 @@ async function decodeToImageData(
 
   if (!request.blob) {
     throw new Error("変換対象の画像データが指定されていません。");
+  }
+
+  if (isSvgFile({ type: request.blob.type })) {
+    throw new Error(
+      "SVG 画像はセキュリティおよび画像変換非対応のため変換できません。",
+    );
   }
 
   if (
@@ -75,6 +86,7 @@ async function decodeToImageData(
 
   const bitmap = await createImageBitmap(request.blob);
   try {
+    validateImageDimensions(bitmap.width, bitmap.height);
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
     const ctx = canvas.getContext("2d");
     if (!ctx) {

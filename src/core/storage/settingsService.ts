@@ -252,14 +252,33 @@ function defaultMaxFiles(type: TargetType): number {
   return 4;
 }
 
+const MAX_STORED_MIME_TYPES = 64;
+const MAX_MIME_TYPE_LENGTH = 128;
+
 function sanitizeMimeTypes(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) {
     return undefined;
   }
-  const filtered = value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
+  const seen = new Set<string>();
+  const filtered: string[] = [];
+  for (const item of value) {
+    if (typeof item !== "string") {
+      continue;
+    }
+    const trimmed = item.trim();
+    if (
+      trimmed.length === 0 ||
+      trimmed.length > MAX_MIME_TYPE_LENGTH ||
+      seen.has(trimmed)
+    ) {
+      continue;
+    }
+    seen.add(trimmed);
+    filtered.push(trimmed);
+    if (filtered.length >= MAX_STORED_MIME_TYPES) {
+      break;
+    }
+  }
   return filtered.length > 0 ? filtered : undefined;
 }
 
@@ -741,14 +760,20 @@ export class SettingsService {
 
   /**
    * 設定を LocalStorage へ保存する。
+   * プライベートブラウジングや `QuotaExceededError` 時も例外を送出せず安全に継続し、成否を返す。
    * @param settings 保存する設定オブジェクト
    */
-  saveSettings(settings: AppSettings): void {
+  saveSettings(settings: AppSettings): boolean {
     if (typeof localStorage === "undefined") {
-      return;
+      return false;
     }
 
-    localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private generateTargetId(prefix: TargetType): string {

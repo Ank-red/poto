@@ -50,7 +50,7 @@
 
       {#if view.mode === "loading"}
         <button type="button" class="border small" onclick={onCancelFilter}>
-          <i>close</i>
+          <i aria-hidden="true">close</i>
           <span>キャンセル</span>
         </button>
       {:else if view.mode === "pass"}
@@ -60,7 +60,7 @@
           aria-label="判定結果を閉じる"
           onclick={onDismiss}
         >
-          <i>close</i>
+          <i aria-hidden="true">close</i>
         </button>
       {/if}
     </div>
@@ -76,7 +76,7 @@
           {disabled}
           onclick={onOpenSettings}
         >
-          <i>settings</i>
+          <i aria-hidden="true">settings</i>
           <span>設定を開く</span>
         </button>
         <button
@@ -85,7 +85,7 @@
           {disabled}
           onclick={onPostWithoutFilter}
         >
-          <i>send</i>
+          <i aria-hidden="true">send</i>
           <span>フィルタなしで投稿する</span>
         </button>
         <button
@@ -135,7 +135,7 @@
           disabled={!view.canPostRevised}
           onclick={onPostRevised}
         >
-          <i>auto_fix_high</i>
+          <i aria-hidden="true">auto_fix_high</i>
           <span>修正案で投稿する</span>
         </button>
         <button
@@ -171,7 +171,7 @@
           {disabled}
           onclick={onTuckOff}
         >
-          <i>inventory_2</i>
+          <i aria-hidden="true">inventory_2</i>
           <span>非公開ログへ保存して終了</span>
         </button>
         <button

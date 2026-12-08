@@ -9,6 +9,7 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "../types";
+import { normalizeSecureRemoteOrigin, sanitizeExternalHttpUrl } from "../url";
 
 /** Mastodon OAuth 2.0 で要求するスコープ一覧（アカウント確認・メディア投稿・ステータス投稿） */
 export const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
@@ -113,34 +114,11 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。
+   * 平文 `http:`・認証情報付き URL・ローカル/プライベート宛先は拒否する。
    * @param endpoint ユーザー入力のインスタンスURL
    */
   normalizeOrigin(endpoint: string): string {
-    const trimmed = endpoint.trim();
-    if (!trimmed) {
-      throw new Error("MastodonインスタンスURLを入力してください。");
-    }
-
-    const withProtocol = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)
-      ? trimmed
-      : `https://${trimmed}`;
-
-    let parsed: URL;
-    try {
-      parsed = new URL(withProtocol);
-    } catch {
-      throw new Error(
-        `MastodonインスタンスURLの形式が正しくありません: ${endpoint}`,
-      );
-    }
-
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-      throw new Error(
-        "MastodonインスタンスURLは http:// または https:// で指定してください。",
-      );
-    }
-
-    return parsed.origin;
+    return normalizeSecureRemoteOrigin(endpoint, "MastodonインスタンスURL");
   }
 
   /**
@@ -512,12 +490,13 @@ export class MastodonTargetService implements TargetAdapter {
       );
     }
 
+    const fallbackUrl = `${origin}/statuses/${encodeURIComponent(statusId)}`;
     return {
       id: statusId,
       url:
-        typeof data.url === "string" && data.url.trim().length > 0
-          ? data.url
-          : `${origin}/statuses/${statusId}`,
+        sanitizeExternalHttpUrl(data.url) ??
+        sanitizeExternalHttpUrl(fallbackUrl) ??
+        fallbackUrl,
     };
   }
 
@@ -588,7 +567,7 @@ export class MastodonTargetService implements TargetAdapter {
         ...baseResult,
         ok: true,
         postId: created.id,
-        postUrl: created.url,
+        postUrl: sanitizeExternalHttpUrl(created.url),
         uploadedFileCount: mediaIds.length,
       };
     } catch (error: unknown) {

@@ -188,7 +188,7 @@
   {#if sendState.isDragging}
     <div class="drop-overlay" aria-hidden="true">
       <div class="drop-overlay-card poto-stack">
-        <i>upload_file</i>
+        <i aria-hidden="true">upload_file</i>
         <span class="drop-title">ここにドロップして添付</span>
         <span class="drop-sub">
           AVIF画像は変換せずそのまま保持されます（残り {sendState.remainingSlots}
@@ -229,7 +229,7 @@
             disabled={sendState.disabled}
             onclick={sendState.clearAttachments}
           >
-            <i>delete_sweep</i>
+            <i aria-hidden="true">delete_sweep</i>
             <span>すべて外す</span>
           </button>
         {/if}
@@ -275,7 +275,7 @@
                 disabled={sendState.disabled}
                 onclick={() => sendState.removeAttachment(item.id)}
               >
-                <i>close</i>
+                <i aria-hidden="true">close</i>
               </button>
 
               {#if sendState.items.length > 1}
@@ -287,7 +287,7 @@
                     disabled={sendState.disabled || index === 0}
                     onclick={() => sendState.moveAttachment(item.id, -1)}
                   >
-                    <i>chevron_left</i>
+                    <i aria-hidden="true">chevron_left</i>
                   </button>
                   <button
                     type="button"
@@ -297,7 +297,7 @@
                       index === sendState.items.length - 1}
                     onclick={() => sendState.moveAttachment(item.id, 1)}
                   >
-                    <i>chevron_right</i>
+                    <i aria-hidden="true">chevron_right</i>
                   </button>
                 </div>
               {/if}
@@ -337,7 +337,7 @@
         disabled={sendState.disabled || sendState.remainingSlots === 0}
         onclick={openFilePicker}
       >
-        <i>image</i>
+        <i aria-hidden="true">image</i>
         <span>画像・動画</span>
         <span class="count-pill">
           {sendState.attachmentCount} / {sendState.maxFiles}
@@ -357,7 +357,7 @@
         disabled={!sendState.canSubmit}
         onclick={sendState.triggerSubmit}
       >
-        <i>send</i>
+        <i aria-hidden="true">send</i>
         <span>{sendState.disabled ? "処理中…" : "送信"}</span>
       </button>
     </div>
@@ -401,7 +401,7 @@
         aria-label="プレビューを閉じる"
         onclick={sendState.closePreview}
       >
-        <i>close</i>
+        <i aria-hidden="true">close</i>
       </button>
     </div>
 
@@ -426,7 +426,7 @@
           class="border small"
           onclick={() => sendState.stepPreview(-1)}
         >
-          <i>chevron_left</i>
+          <i aria-hidden="true">chevron_left</i>
           <span>前へ</span>
         </button>
         <button
@@ -435,7 +435,7 @@
           onclick={() => sendState.stepPreview(1)}
         >
           <span>次へ</span>
-          <i>chevron_right</i>
+          <i aria-hidden="true">chevron_right</i>
         </button>
       </nav>
     {/if}
@@ -550,7 +550,7 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
     gap: 0.6rem;
   }
 
@@ -640,8 +640,10 @@
     position: absolute;
     top: 4px;
     right: 4px;
-    inline-size: 1.6rem;
-    block-size: 1.6rem;
+    inline-size: 2rem;
+    block-size: 2rem;
+    min-inline-size: 32px;
+    min-block-size: 32px;
     background: rgba(16, 18, 22, 0.8);
     color: #ffffff;
   }
@@ -664,12 +666,14 @@
     right: 4px;
     bottom: 4px;
     display: inline-flex;
-    gap: 2px;
+    gap: 4px;
   }
 
   .reorder-btn {
-    inline-size: 1.4rem;
-    block-size: 1.4rem;
+    inline-size: 2rem;
+    block-size: 2rem;
+    min-inline-size: 32px;
+    min-block-size: 32px;
     padding: 0;
     margin: 0;
     border-radius: 999px;
@@ -686,7 +690,7 @@
   }
 
   .reorder-btn i {
-    font-size: 0.95rem;
+    font-size: 1.05rem;
   }
 
   .thumb-meta {

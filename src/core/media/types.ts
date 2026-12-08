@@ -10,6 +10,47 @@ export type {
   ImageConvertSettings,
 };
 
+/** 画像デコード時の単辺最大許容ピクセル数（Decompression Bomb / OOM 対策） */
+export const MAX_IMAGE_DIMENSION = 16_384;
+
+/** 画像デコード時の総ピクセル数上限（4,000万ピクセル ≒ RGBA 約160MB） */
+export const MAX_IMAGE_PIXELS = 40_000_000;
+
+const SVG_EXT_PATTERN = /\.svgz?$/i;
+
+/** ファイルが SVG 画像かどうかを判定する */
+export function isSvgFile(file: { name?: string; type?: string }): boolean {
+  const mime = (file.type ?? "").toLowerCase();
+  const name = (file.name ?? "").trim();
+  return mime.includes("svg") || SVG_EXT_PATTERN.test(name);
+}
+
+/**
+ * デコード後の画像解像度が安全な上限範囲内かを検証する（Decompression Bomb / OOM 対策）。
+ * 上限超過または非有限値の場合はエラーを送出する。
+ */
+export function validateImageDimensions(width: number, height: number): void {
+  if (
+    !Number.isFinite(width) ||
+    !Number.isFinite(height) ||
+    width <= 0 ||
+    height <= 0
+  ) {
+    throw new Error("画像の解像度が不正なため処理できません。");
+  }
+  if (width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION) {
+    throw new Error(
+      `画像サイズ（${width}×${height}）が最大辺上限（${MAX_IMAGE_DIMENSION}px）を超えています。`,
+    );
+  }
+  const totalPixels = width * height;
+  if (!Number.isFinite(totalPixels) || totalPixels > MAX_IMAGE_PIXELS) {
+    throw new Error(
+      `画像の総ピクセル数（${totalPixels.toLocaleString()}px）が上限（${MAX_IMAGE_PIXELS.toLocaleString()}px）を超えているため処理を中止しました。`,
+    );
+  }
+}
+
 /** 画像変換のスキップ（無変換保護）理由 */
 export type ImageConvertSkipReason =
   "none-mode" | "video" | "animated-gif" | "already-avif" | "non-image";

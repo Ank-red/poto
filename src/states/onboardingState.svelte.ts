@@ -600,7 +600,13 @@ export class OnboardingState {
 
       // リダイレクト前に途中入力を保持しておく
       this.persistDraftWithoutCompleting();
-      sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
+      try {
+        sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
+      } catch {
+        throw new Error(
+          "ブラウザのセッションストレージに書き込めないため MiAuth を開始できません。",
+        );
+      }
 
       window.location.href = misskeyTargetService.buildMiAuthUrl(
         origin,
@@ -717,10 +723,16 @@ export class OnboardingState {
 
       target.enabled = true;
       this.persistDraftWithoutCompleting();
-      sessionStorage.setItem(
-        PENDING_MASTODON_OAUTH_KEY,
-        JSON.stringify(pending),
-      );
+      try {
+        sessionStorage.setItem(
+          PENDING_MASTODON_OAUTH_KEY,
+          JSON.stringify(pending),
+        );
+      } catch {
+        throw new Error(
+          "ブラウザのセッションストレージに書き込めないため Mastodon OAuth を開始できません。",
+        );
+      }
 
       window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
         clientId: appReg.clientId,

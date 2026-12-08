@@ -1,5 +1,20 @@
 # 更新履歴
 
+## [0.1.1-pre.3] - 2026-12-08
+
+### ✨ 追加
+
+- 内蔵READMEガイドとPWAのAPI除外を追加しA11yと390px表示を改善 ([`b4de850`](https://github.com/Ank-red/poto/commit/b4de850))
+
+### 🐛 修正
+
+- 外部URLサニタイズとMiAuth検証および下書き同期・ストレージ保護を強化 ([`fb81a19`](https://github.com/Ank-red/poto/commit/fb81a19))
+
+### 📝 その他
+
+- AIプロバイダ・画像デコード・ローカルLLM・HTTPヘッダの安全性を強化 ([`beee765`](https://github.com/Ank-red/poto/commit/beee765))
+- NGワードSSRF防御とAho-CorasickキャッシュおよびWorkerのOAuth・ヘッダ防御を強化 ([`fff970b`](https://github.com/Ank-red/poto/commit/fff970b))
+
 ## [0.1.1-pre.2] - 2026-12-07
 
 ### ✨ 追加

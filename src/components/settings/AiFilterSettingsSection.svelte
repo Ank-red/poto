@@ -74,7 +74,7 @@
       disabled={aiConfig.checking}
       onclick={() => void aiConfig.refreshAvailability()}
     >
-      <i>refresh</i>
+      <i aria-hidden="true">refresh</i>
       <span>{aiConfig.checking ? "確認中…" : "対応状況を再確認"}</span>
     </button>
   </div>
@@ -101,7 +101,7 @@
           onclick={() => onSelectProvider(provider.id)}
         >
           <div class="row wrap tiny-space card-title-row">
-            <i class="radio-icon">
+            <i class="radio-icon" aria-hidden="true">
               {isSelected ? "radio_button_checked" : "radio_button_unchecked"}
             </i>
             <strong class="max">{provider.label}</strong>
@@ -138,7 +138,7 @@
                   disabled={prep.loading}
                   onclick={() => void aiConfig.startPrepare("browser-builtin")}
                 >
-                  <i>download</i>
+                  <i aria-hidden="true">download</i>
                   <span>
                     {prep.loading
                       ? "ダウンロード中…"
@@ -178,7 +178,7 @@
                 disabled={prep.loading}
                 onclick={() => void aiConfig.startPrepare("local-gemma")}
               >
-                <i>download</i>
+                <i aria-hidden="true">download</i>
                 <span>
                   {prep.loading
                     ? "ダウンロード中…"
@@ -249,7 +249,9 @@
             class="border small"
             onclick={onToggleGeminiKeyVisibility}
           >
-            <i>{showGeminiKey ? "visibility_off" : "visibility"}</i>
+            <i aria-hidden="true"
+              >{showGeminiKey ? "visibility_off" : "visibility"}</i
+            >
             <span>{showGeminiKey ? "隠す" : "表示"}</span>
           </button>
           <button
@@ -258,7 +260,7 @@
             disabled={geminiCheck.loading}
             onclick={onVerifyGeminiKey}
           >
-            <i>check_circle</i>
+            <i aria-hidden="true">check_circle</i>
             <span>{geminiCheck.loading ? "確認中…" : "接続テスト"}</span>
           </button>
         </div>
@@ -283,6 +285,7 @@
             type="button"
             class="small"
             class:active={draft.aiThinkingLevel === "low"}
+            aria-pressed={draft.aiThinkingLevel === "low"}
             onclick={() => onSelectThinkingLevel("low")}
           >
             高速（推奨）
@@ -291,6 +294,7 @@
             type="button"
             class="small"
             class:active={draft.aiThinkingLevel === "medium"}
+            aria-pressed={draft.aiThinkingLevel === "medium"}
             onclick={() => onSelectThinkingLevel("medium")}
           >
             標準
@@ -299,6 +303,7 @@
             type="button"
             class="small"
             class:active={draft.aiThinkingLevel === "high"}
+            aria-pressed={draft.aiThinkingLevel === "high"}
             onclick={() => onSelectThinkingLevel("high")}
           >
             精密
@@ -318,6 +323,7 @@
             type="button"
             class="small"
             class:active={draft.aiFilterStrictness === level}
+            aria-pressed={draft.aiFilterStrictness === level}
             onclick={() => onSelectStrictness(level)}
           >
             {STRICTNESS_LABELS[level].label}

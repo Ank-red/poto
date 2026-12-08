@@ -6,6 +6,7 @@ import type {
   NgWordSettings,
   NgWordSubscription,
 } from "../types";
+import { isDisallowedRemoteHost } from "../url";
 import {
   AhoCorasickAutomaton,
   buildNormalizedIndexMap,
@@ -33,7 +34,7 @@ export const DEFAULT_NG_WORD_PRESETS: readonly NgWordSubscription[] = [
   {
     id: "preset-mosasom-ja-offensive",
     name: "MosasoM/inappropriate-words-ja（攻撃・差別表現）",
-    url: "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/offensive.txt",
+    url: "https://raw.githubusercontent.com/MosasoM/inappropriate-words-ja/master/Offensive.txt",
     license: "MIT",
     enabled: true,
     isPreset: true,
@@ -82,8 +83,57 @@ export interface NgWordCacheRepository {
 
 const ASCII_WORD_PATTERN = /^[a-z0-9]+$/;
 const ASCII_ALNUM_PATTERN = /[a-z0-9]/;
-const IPV4_PATTERN = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-const NUMERIC_LABEL_PATTERN = /^(?:\d+|0x[0-9a-f]+|0[0-7]+)$/i;
+
+function hashWordListFingerprint(words: readonly string[]): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b1;
+  let totalChars = 0;
+
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i];
+    totalChars += word.length;
+    h1 ^= word.length;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= word.length + i;
+    h2 = Math.imul(h2, 0x85ebca6b);
+
+    for (let j = 0; j < word.length; j += 1) {
+      const code = word.charCodeAt(j);
+      h1 ^= code;
+      h1 = Math.imul(h1, 0x01000193);
+      h2 = Math.imul(h2 ^ (code + j), 0xc2b2ae35);
+    }
+    h1 ^= 0xff;
+    h1 = Math.imul(h1, 0x01000193);
+  }
+
+  return `${words.length}:${totalChars}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
+}
+
+function computeDictionaryFingerprint(
+  settings: NgWordSettings,
+  cachedLists: Readonly<Record<string, CachedNgWordList>>,
+): string {
+  const parts: string[] = [
+    `c=${hashWordListFingerprint(settings.customWords)}`,
+    `e=${hashWordListFingerprint(settings.excludedWords)}`,
+  ];
+
+  for (const sub of settings.subscriptions) {
+    if (!sub.enabled) {
+      continue;
+    }
+    const cached = cachedLists[sub.id];
+    if (!cached) {
+      continue;
+    }
+    parts.push(
+      `s=${sub.id}\u001f${sub.name}\u001f${cached.fetchedAt}\u001f${cached.etag ?? ""}\u001f${hashWordListFingerprint(cached.words)}`,
+    );
+  }
+
+  return parts.join("\u001e");
+}
 
 /**
  * 単語リストの項目をトリム・空要素除去・文字数上限(128文字)・語数上限(50,000語)・重複排除して整える。
@@ -181,171 +231,12 @@ export function parsePastedNgWords(pastedText: string): string[] {
   return parseNgWordListContent(pastedText);
 }
 
-function parseIpv4Octets(
-  host: string,
-): [number, number, number, number] | null {
-  const match = IPV4_PATTERN.exec(host);
-  if (!match) {
-    return null;
-  }
-  const octets = [
-    Number(match[1]),
-    Number(match[2]),
-    Number(match[3]),
-    Number(match[4]),
-  ];
-  if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
-    return null;
-  }
-  return [octets[0], octets[1], octets[2], octets[3]];
-}
-
-function isDisallowedIpv4Octets(
-  octets: [number, number, number, number],
-): boolean {
-  const [a, b, c] = octets;
-  if (a === 0) return true; // 0.0.0.0/8
-  if (a === 10) return true; // 10.0.0.0/8
-  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (CGNAT)
-  if (a === 127) return true; // 127.0.0.0/8 (ループバック)
-  if (a === 169 && b === 254) return true; // 169.254.0.0/16 (リンクローカル/メタデータ)
-  if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
-  if (a === 192 && b === 168) return true; // 192.168.0.0/16
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true;
-  if (a === 198 && (b === 18 || b === 19)) return true;
-  if (a >= 224) return true; // マルチキャスト・予約領域
-  return false;
-}
-
-function parseIpv6Groups(rawAddress: string): number[] | null {
-  let addr = rawAddress;
-  const lastColon = addr.lastIndexOf(":");
-  if (lastColon !== -1 && addr.slice(lastColon + 1).includes(".")) {
-    const ipv4 = parseIpv4Octets(addr.slice(lastColon + 1));
-    if (!ipv4) {
-      return null;
-    }
-    const hi = ((ipv4[0] << 8) | ipv4[1]).toString(16);
-    const lo = ((ipv4[2] << 8) | ipv4[3]).toString(16);
-    addr = `${addr.slice(0, lastColon)}:${hi}:${lo}`;
-  }
-
-  const doubleColonParts = addr.split("::");
-  if (doubleColonParts.length > 2) {
-    return null;
-  }
-
-  const parseSegment = (segment: string): number[] | null => {
-    if (!segment) {
-      return [];
-    }
-    const items = segment.split(":");
-    const parsed: number[] = [];
-    for (const item of items) {
-      if (!/^[0-9a-f]{1,4}$/i.test(item)) {
-        return null;
-      }
-      parsed.push(Number.parseInt(item, 16));
-    }
-    return parsed;
-  };
-
-  if (doubleColonParts.length === 1) {
-    const groups = parseSegment(doubleColonParts[0]);
-    return groups && groups.length === 8 ? groups : null;
-  }
-
-  const head = parseSegment(doubleColonParts[0]);
-  const tail = parseSegment(doubleColonParts[1]);
-  if (!head || !tail || head.length + tail.length > 7) {
-    return null;
-  }
-
-  const zeros = new Array<number>(8 - head.length - tail.length).fill(0);
-  return [...head, ...zeros, ...tail];
-}
-
-function isDisallowedIpv6(address: string): boolean {
-  const groups = parseIpv6Groups(address);
-  if (!groups) {
-    return true;
-  }
-
-  // 未指定アドレス (::)
-  if (groups.every((g) => g === 0)) {
-    return true;
-  }
-  // ループバック (::1)
-  if (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) {
-    return true;
-  }
-  // IPv4-mapped (::ffff:0:0/96) および IPv4-compatible
-  const isIpv4Mapped =
-    groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff;
-  const isIpv4Compat =
-    groups.slice(0, 6).every((g) => g === 0) &&
-    (groups[6] !== 0 || groups[7] > 1);
-  if (isIpv4Mapped || isIpv4Compat) {
-    const octets: [number, number, number, number] = [
-      (groups[6] >> 8) & 0xff,
-      groups[6] & 0xff,
-      (groups[7] >> 8) & 0xff,
-      groups[7] & 0xff,
-    ];
-    return isDisallowedIpv4Octets(octets);
-  }
-
-  const first = groups[0];
-  if ((first & 0xfe00) === 0xfc00) return true; // ユニークローカル (fc00::/7)
-  if ((first & 0xffc0) === 0xfe80) return true; // リンクローカル (fe80::/10)
-  if ((first & 0xff00) === 0xff00) return true; // マルチキャスト (ff00::/8)
-  return false;
-}
-
 /**
  * 購読先ホスト名がローカル・プライベートネットワーク等の禁止宛先かどうかを判定する。
  * @param hostname URL のホスト名
  */
 export function isDisallowedSubscriptionHost(hostname: string): boolean {
-  const trimmed = hostname.trim().toLowerCase().replace(/\.+$/, "");
-  if (!trimmed) {
-    return true;
-  }
-
-  const unbracketed =
-    trimmed.startsWith("[") && trimmed.endsWith("]")
-      ? trimmed.slice(1, -1)
-      : trimmed;
-  const host = unbracketed.split("%")[0];
-
-  if (
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "local" ||
-    host.endsWith(".local") ||
-    host.endsWith(".localdomain") ||
-    host.endsWith(".internal") ||
-    host.endsWith(".home.arpa")
-  ) {
-    return true;
-  }
-
-  if (host.includes(":")) {
-    return isDisallowedIpv6(host);
-  }
-
-  const ipv4 = parseIpv4Octets(host);
-  if (ipv4) {
-    return isDisallowedIpv4Octets(ipv4);
-  }
-
-  // 単一ラベル（例: intranet / metadata）および数値バイパス表記（10進整数/16進等）を拒否
-  const labels = host.split(".");
-  if (labels.length < 2 || labels.every((l) => NUMERIC_LABEL_PATTERN.test(l))) {
-    return true;
-  }
-
-  return false;
+  return isDisallowedRemoteHost(hostname);
 }
 
 function createFetchTimeoutSignal(timeoutMs: number): {
@@ -464,6 +355,22 @@ export function createDefaultNgWordSettings(): NgWordSettings {
  * AI 判定の前段で同期・オフライン動作する。
  */
 export class NgWordService {
+  private cachedFingerprint: string | null = null;
+  private cachedAutomaton: AhoCorasickAutomaton<string[]> | null = null;
+  private cachedEmpty = false;
+  private buildCount = 0;
+
+  /** Aho-Corasick オートマトンを構築した累計回数（キャッシュ動作確認用） */
+  get automatonBuildCount(): number {
+    return this.buildCount;
+  }
+
+  /** キャッシュ中の Aho-Corasick オートマトンを破棄する */
+  clearAutomatonCache(): void {
+    this.cachedFingerprint = null;
+    this.cachedAutomaton = null;
+    this.cachedEmpty = false;
+  }
   /**
    * 入力 URL が安全な公開 HTTPS URL か検証して正規化済み URL 文字列を返す。
    * - `https:` のみ許可
@@ -564,9 +471,26 @@ export class NgWordService {
         timeout.cleanup();
       }
 
-      // リダイレクト先がプライベートネットワーク等へ差し替えられていないか最終 URL を再検証する
+      // 不透明レスポンスやリダイレクト先の最終 URL を厳格に再検証し、リダイレクト SSRF を遮断する
+      if (response.type === "opaque" || response.type === "opaqueredirect") {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(
+          "リダイレクト先を検証できない応答のため購読辞書の取得を中止しました。",
+        );
+      }
+      if (response.redirected && !response.url) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(
+          "リダイレクト先 URL を確認できないため購読辞書の取得を中止しました。",
+        );
+      }
       if (response.url) {
-        this.normalizeSubscriptionUrl(response.url);
+        try {
+          this.normalizeSubscriptionUrl(response.url);
+        } catch (error: unknown) {
+          await response.body?.cancel().catch(() => undefined);
+          throw error;
+        }
       }
 
       const nowIso = new Date().toISOString();
@@ -698,63 +622,8 @@ export class NgWordService {
       };
     }
 
-    // 除外ワード集合（正規化済み）
-    const excludedSet = new Set<string>();
-    for (const word of settings.excludedWords) {
-      const normalized = normalizeNgWordText(word).trim();
-      if (normalized) {
-        excludedSet.add(normalized);
-      }
-    }
-
-    // 正規化ワード -> 由来ソース名集合 を構築（カスタムワードを優先し、最大語数・最大文字数上限を適用）
-    const dictionary = new Map<string, Set<string>>();
-    const registerWord = (rawWord: string, sourceName: string): void => {
-      const normalized = normalizeNgWordText(rawWord).trim();
-      if (
-        !normalized ||
-        normalized.length > MAX_NG_WORD_LENGTH ||
-        excludedSet.has(normalized)
-      ) {
-        return;
-      }
-      // 英字1文字だけは誤爆率が極端に高いため辞書購読時はスキップ（カスタムは許可）
-      if (
-        sourceName !== "カスタムワード" &&
-        normalized.length === 1 &&
-        ASCII_WORD_PATTERN.test(normalized)
-      ) {
-        return;
-      }
-      let sources = dictionary.get(normalized);
-      if (!sources) {
-        if (dictionary.size >= MAX_SUBSCRIPTION_WORDS) {
-          return;
-        }
-        sources = new Set<string>();
-        dictionary.set(normalized, sources);
-      }
-      sources.add(sourceName);
-    };
-
-    for (const custom of settings.customWords) {
-      registerWord(custom, "カスタムワード");
-    }
-
-    for (const sub of settings.subscriptions) {
-      if (!sub.enabled) {
-        continue;
-      }
-      const cached = cachedLists[sub.id];
-      if (!cached) {
-        continue;
-      }
-      for (const word of cached.words) {
-        registerWord(word, sub.name);
-      }
-    }
-
-    if (dictionary.size === 0) {
+    const automaton = this.resolveCachedAutomaton(settings, cachedLists);
+    if (!automaton) {
       return {
         hit: false,
         matches: [],
@@ -762,13 +631,6 @@ export class NgWordService {
         segments: [{ text, matched: false }],
       };
     }
-
-    // 外部由来ワードでの動的 RegExp コンパイルを禁止し、Aho-Corasick オートマトンで線形時間照合する
-    const automaton = new AhoCorasickAutomaton<string[]>();
-    for (const [word, sources] of dictionary) {
-      automaton.addPattern(word, Array.from(sources));
-    }
-    automaton.build();
 
     const { normalized, origStart, origEnd } = buildNormalizedIndexMap(text);
     const hits = automaton.searchNormalized(normalized);
@@ -858,6 +720,91 @@ export class NgWordService {
       matchedWords,
       segments,
     };
+  }
+
+  private resolveCachedAutomaton(
+    settings: NgWordSettings,
+    cachedLists: Readonly<Record<string, CachedNgWordList>>,
+  ): AhoCorasickAutomaton<string[]> | null {
+    const fingerprint = computeDictionaryFingerprint(settings, cachedLists);
+    if (this.cachedFingerprint === fingerprint) {
+      return this.cachedEmpty ? null : this.cachedAutomaton;
+    }
+
+    // 除外ワード集合（正規化済み）
+    const excludedSet = new Set<string>();
+    for (const word of settings.excludedWords) {
+      const normalized = normalizeNgWordText(word).trim();
+      if (normalized) {
+        excludedSet.add(normalized);
+      }
+    }
+
+    // 正規化ワード -> 由来ソース名集合 を構築（カスタムワードを優先し、最大語数・最大文字数上限を適用）
+    const dictionary = new Map<string, Set<string>>();
+    const registerWord = (rawWord: string, sourceName: string): void => {
+      const normalized = normalizeNgWordText(rawWord).trim();
+      if (
+        !normalized ||
+        normalized.length > MAX_NG_WORD_LENGTH ||
+        excludedSet.has(normalized)
+      ) {
+        return;
+      }
+      // 英字1文字だけは誤爆率が極端に高いため辞書購読時はスキップ（カスタムは許可）
+      if (
+        sourceName !== "カスタムワード" &&
+        normalized.length === 1 &&
+        ASCII_WORD_PATTERN.test(normalized)
+      ) {
+        return;
+      }
+      let sources = dictionary.get(normalized);
+      if (!sources) {
+        if (dictionary.size >= MAX_SUBSCRIPTION_WORDS) {
+          return;
+        }
+        sources = new Set<string>();
+        dictionary.set(normalized, sources);
+      }
+      sources.add(sourceName);
+    };
+
+    for (const custom of settings.customWords) {
+      registerWord(custom, "カスタムワード");
+    }
+
+    for (const sub of settings.subscriptions) {
+      if (!sub.enabled) {
+        continue;
+      }
+      const cached = cachedLists[sub.id];
+      if (!cached) {
+        continue;
+      }
+      for (const word of cached.words) {
+        registerWord(word, sub.name);
+      }
+    }
+
+    this.cachedFingerprint = fingerprint;
+    if (dictionary.size === 0) {
+      this.cachedAutomaton = null;
+      this.cachedEmpty = true;
+      return null;
+    }
+
+    // 外部由来ワードでの動的 RegExp コンパイルを禁止し、Aho-Corasick オートマトンで線形時間照合する
+    const automaton = new AhoCorasickAutomaton<string[]>();
+    for (const [word, sources] of dictionary) {
+      automaton.addPattern(word, Array.from(sources));
+    }
+    automaton.build();
+
+    this.buildCount += 1;
+    this.cachedAutomaton = automaton;
+    this.cachedEmpty = false;
+    return automaton;
   }
 }
 

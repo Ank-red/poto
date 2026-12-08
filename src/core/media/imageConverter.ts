@@ -1,11 +1,22 @@
 import type { PostTarget, TargetType } from "../types";
-import type {
-  ImageConvertFormat,
-  ImageConvertProgress,
-  ImageConvertSettings,
-  ImageConvertSkipReason,
-  PreparedMediaItem,
+import {
+  isSvgFile,
+  MAX_IMAGE_DIMENSION,
+  MAX_IMAGE_PIXELS,
+  validateImageDimensions,
+  type ImageConvertFormat,
+  type ImageConvertProgress,
+  type ImageConvertSettings,
+  type ImageConvertSkipReason,
+  type PreparedMediaItem,
 } from "./types";
+
+export {
+  isSvgFile,
+  MAX_IMAGE_DIMENSION,
+  MAX_IMAGE_PIXELS,
+  validateImageDimensions,
+};
 
 const VIDEO_EXT_PATTERN = /\.(mp4|webm|mov|mkv|m4v|avi)$/i;
 const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
@@ -170,6 +181,10 @@ export function detectImageSkipReason(
     return "video";
   }
 
+  if (isSvgFile(file)) {
+    return "non-image";
+  }
+
   const isImage =
     file.type.toLowerCase().startsWith("image/") ||
     IMAGE_EXT_PATTERN.test(file.name);
@@ -323,6 +338,14 @@ export class ImageConverterService {
     const totalCount = files.length;
     if (totalCount === 0) {
       return [];
+    }
+
+    for (const file of files) {
+      if (isSvgFile(file)) {
+        throw new Error(
+          `SVG 画像「${file.name}」はセキュリティおよび画像変換非対応のため添付・処理できません。`,
+        );
+      }
     }
 
     if (settings.format === "none") {
@@ -540,6 +563,7 @@ export class ImageConverterService {
     try {
       const bitmap = await createImageBitmap(file);
       try {
+        validateImageDimensions(bitmap.width, bitmap.height);
         const canvas = document.createElement("canvas");
         canvas.width = bitmap.width;
         canvas.height = bitmap.height;
@@ -565,6 +589,16 @@ export class ImageConverterService {
     settings: ImageConvertSettings,
     signal?: AbortSignal,
   ): Promise<EncodedImageOutput> {
+    const sourceMeta =
+      sourceBlob instanceof File
+        ? { name: sourceBlob.name, type: sourceBlob.type }
+        : { name: "", type: sourceBlob.type };
+    if (isSvgFile(sourceMeta)) {
+      throw new Error(
+        "SVG 画像はセキュリティおよび画像変換非対応のため変換できません。",
+      );
+    }
+
     if (this.customEncoder) {
       return this.customEncoder(sourceBlob, format, settings, signal);
     }
@@ -688,6 +722,7 @@ export class ImageConverterService {
     }
     const bitmap = await createImageBitmap(blob);
     try {
+      validateImageDimensions(bitmap.width, bitmap.height);
       const canvas = document.createElement("canvas");
       canvas.width = bitmap.width;
       canvas.height = bitmap.height;

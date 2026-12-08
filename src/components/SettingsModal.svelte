@@ -8,6 +8,7 @@
   import { activateModalFocus } from "../core/ui/modalFocus";
   import { SettingsState } from "../states/settingsState.svelte.ts";
   import AiFilterSettingsSection from "./settings/AiFilterSettingsSection.svelte";
+  import AppGuideSection from "./settings/AppGuideSection.svelte";
   import ImageConvertSettingsSection from "./settings/ImageConvertSettingsSection.svelte";
   import NgWordSettingsSection from "./settings/NgWordSettingsSection.svelte";
 
@@ -42,6 +43,7 @@
   }: SettingsModalProps = $props();
 
   let dialogEl = $state<HTMLDialogElement | null>(null);
+  let activeTab = $state<"settings" | "guide">("settings");
 
   const settingsState = new SettingsState({
     onSave: (next) => onSave(next),
@@ -57,6 +59,7 @@
   let wasOpen = false;
   $effect(() => {
     if (open && !wasOpen) {
+      activeTab = "settings";
       settingsState.openFrom(settings, xOAuthSession);
     }
     wasOpen = open;
@@ -107,10 +110,10 @@
 >
   <!-- 固定モーダルヘッダー -->
   <div class="modal-header poto-stack">
-    <div class="row modal-header-top">
+    <div class="row wrap modal-header-top">
       <h5 id="poto-settings-title" class="max">設定</h5>
       <button type="button" class="border small" onclick={onOpenOnboarding}>
-        <i>assistant_direction</i>
+        <i aria-hidden="true">assistant_direction</i>
         <span>セットアップガイド</span>
       </button>
       <button
@@ -119,19 +122,57 @@
         aria-label="設定を閉じる"
         onclick={requestClose}
       >
-        <i>close</i>
+        <i aria-hidden="true">close</i>
       </button>
     </div>
-    <p class="modal-subtitle">
-      APIキー・投稿先設定は端末内の LocalStorage に保存されます（X OAuth
-      のみ暗号化 HttpOnly Cookie）。
-    </p>
+    <div
+      class="group connected modal-tab-nav"
+      role="tablist"
+      aria-label="設定モーダル表示切替"
+    >
+      <button
+        type="button"
+        role="tab"
+        class="small"
+        class:active={activeTab === "settings"}
+        aria-selected={activeTab === "settings"}
+        onclick={() => (activeTab = "settings")}
+      >
+        <i aria-hidden="true">tune</i>
+        <span>各種設定</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="small"
+        class:active={activeTab === "guide"}
+        aria-selected={activeTab === "guide"}
+        onclick={() => (activeTab = "guide")}
+      >
+        <i aria-hidden="true">menu_book</i>
+        <span>使い方 / ガイド</span>
+      </button>
+    </div>
+    {#if activeTab === "settings"}
+      <p class="modal-subtitle">
+        APIキー・投稿先設定は端末内の LocalStorage に保存されます（X OAuth
+        のみ暗号化 HttpOnly Cookie）。
+      </p>
+    {/if}
   </div>
+
+  <!-- 内蔵 README ガイドタブ -->
+  {#if activeTab === "guide"}
+    <div class="modal-guide-body poto-stack" role="tabpanel">
+      <AppGuideSection />
+    </div>
+  {/if}
 
   <!-- スクロール可能な設定入力フォーム -->
   <form
     id="poto-settings-form"
     class="modal-form poto-stack"
+    hidden={activeTab !== "settings"}
     onsubmit={settingsState.handleSubmit}
   >
     <!-- AI文面フィルタ設定（プロバイダ抽象化・選択UI） -->
@@ -217,7 +258,7 @@
             class="border small"
             onclick={settingsState.addMisskeyTarget}
           >
-            <i>add</i>
+            <i aria-hidden="true">add</i>
             <span>Misskey追加</span>
           </button>
           <button
@@ -225,7 +266,7 @@
             class="border small"
             onclick={settingsState.addMastodonTarget}
           >
-            <i>add</i>
+            <i aria-hidden="true">add</i>
             <span>Mastodon追加</span>
           </button>
           <button
@@ -233,7 +274,7 @@
             class="border small"
             onclick={settingsState.addXTarget}
           >
-            <i>add</i>
+            <i aria-hidden="true">add</i>
             <span>X追加</span>
           </button>
         </div>
@@ -280,7 +321,7 @@
                     disabled={index === 0}
                     onclick={() => settingsState.moveTarget(target.id, -1)}
                   >
-                    <i>arrow_upward</i>
+                    <i aria-hidden="true">arrow_upward</i>
                   </button>
                   <button
                     type="button"
@@ -290,14 +331,14 @@
                     disabled={index === settingsState.draft.targets.length - 1}
                     onclick={() => settingsState.moveTarget(target.id, 1)}
                   >
-                    <i>arrow_downward</i>
+                    <i aria-hidden="true">arrow_downward</i>
                   </button>
                   <button
                     type="button"
                     class="transparent small delete-btn"
                     onclick={() => settingsState.removeTarget(target.id)}
                   >
-                    <i>delete</i>
+                    <i aria-hidden="true">delete</i>
                     <span>削除</span>
                   </button>
                 </div>
@@ -342,6 +383,7 @@
                       type="button"
                       class="group-quick-chip"
                       class:is-selected={target.group?.trim() === groupName}
+                      aria-pressed={target.group?.trim() === groupName}
                       onclick={() =>
                         settingsState.setTargetGroup(target.id, groupName)}
                     >
@@ -384,7 +426,7 @@
                       onclick={() =>
                         void settingsState.verifyMisskeyTarget(target)}
                     >
-                      <i>refresh</i>
+                      <i aria-hidden="true">refresh</i>
                       <span>
                         {status?.loading ? "確認中…" : "接続確認 / 上限取得"}
                       </span>
@@ -397,7 +439,7 @@
                       class="small"
                       onclick={() => settingsState.startMisskeyMiAuth(target)}
                     >
-                      <i>login</i>
+                      <i aria-hidden="true">login</i>
                       <span>MiAuth でワンクリック連携</span>
                     </button>
                     <span class="field-hint">
@@ -440,7 +482,7 @@
                       onclick={() =>
                         settingsState.toggleTokenVisibility(target.id)}
                     >
-                      <i>
+                      <i aria-hidden="true">
                         {settingsState.visibleTokens[target.id]
                           ? "visibility_off"
                           : "visibility"}
@@ -475,6 +517,8 @@
                         class="small"
                         class:active={(target.misskeyVisibility ?? "public") ===
                           "public"}
+                        aria-pressed={(target.misskeyVisibility ?? "public") ===
+                          "public"}
                         onclick={() =>
                           settingsState.setMisskeyVisibility(
                             target.id,
@@ -487,6 +531,7 @@
                         type="button"
                         class="small"
                         class:active={target.misskeyVisibility === "home"}
+                        aria-pressed={target.misskeyVisibility === "home"}
                         onclick={() =>
                           settingsState.setMisskeyVisibility(target.id, "home")}
                       >
@@ -496,6 +541,7 @@
                         type="button"
                         class="small"
                         class:active={target.misskeyVisibility === "followers"}
+                        aria-pressed={target.misskeyVisibility === "followers"}
                         onclick={() =>
                           settingsState.setMisskeyVisibility(
                             target.id,
@@ -538,7 +584,7 @@
                       onclick={() =>
                         void settingsState.verifyMastodonTarget(target)}
                     >
-                      <i>refresh</i>
+                      <i aria-hidden="true">refresh</i>
                       <span>
                         {status?.loading ? "確認中…" : "接続確認 / 上限取得"}
                       </span>
@@ -553,7 +599,7 @@
                       onclick={() =>
                         void settingsState.startMastodonOAuth(target)}
                     >
-                      <i>login</i>
+                      <i aria-hidden="true">login</i>
                       <span>
                         {settingsState.mastodonOAuthLoading[target.id]
                           ? "OAuth 準備中…"
@@ -600,7 +646,7 @@
                       onclick={() =>
                         settingsState.toggleTokenVisibility(target.id)}
                     >
-                      <i>
+                      <i aria-hidden="true">
                         {settingsState.visibleTokens[target.id]
                           ? "visibility_off"
                           : "visibility"}
@@ -630,6 +676,8 @@
                       class="small"
                       class:active={(target.mastodonVisibility ?? "public") ===
                         "public"}
+                      aria-pressed={(target.mastodonVisibility ?? "public") ===
+                        "public"}
                       onclick={() =>
                         settingsState.setMastodonVisibility(
                           target.id,
@@ -642,6 +690,7 @@
                       type="button"
                       class="small"
                       class:active={target.mastodonVisibility === "unlisted"}
+                      aria-pressed={target.mastodonVisibility === "unlisted"}
                       onclick={() =>
                         settingsState.setMastodonVisibility(
                           target.id,
@@ -654,6 +703,7 @@
                       type="button"
                       class="small"
                       class:active={target.mastodonVisibility === "private"}
+                      aria-pressed={target.mastodonVisibility === "private"}
                       onclick={() =>
                         settingsState.setMastodonVisibility(
                           target.id,
@@ -666,6 +716,7 @@
                       type="button"
                       class="small"
                       class:active={target.mastodonVisibility === "direct"}
+                      aria-pressed={target.mastodonVisibility === "direct"}
                       onclick={() =>
                         settingsState.setMastodonVisibility(
                           target.id,
@@ -686,6 +737,7 @@
                       type="button"
                       class="small"
                       class:active={xMode === "intent"}
+                      aria-pressed={xMode === "intent"}
                       onclick={() =>
                         settingsState.setXMode(target.id, "intent")}
                     >
@@ -695,6 +747,7 @@
                       type="button"
                       class="small"
                       class:active={xMode === "oauth"}
+                      aria-pressed={xMode === "oauth"}
                       onclick={() => settingsState.setXMode(target.id, "oauth")}
                     >
                       OAuth 自動投稿
@@ -703,6 +756,7 @@
                       type="button"
                       class="small"
                       class:active={xMode === "relay"}
+                      aria-pressed={xMode === "relay"}
                       onclick={() => settingsState.setXMode(target.id, "relay")}
                     >
                       外部中継URL
@@ -730,7 +784,7 @@
                           onclick={() =>
                             void settingsState.logoutXOAuth(target.id)}
                         >
-                          <i>logout</i>
+                          <i aria-hidden="true">logout</i>
                           <span>連携解除</span>
                         </button>
                       {:else if settingsState.xOAuthSession.configured}
@@ -739,7 +793,7 @@
                           class="small"
                           onclick={() => settingsState.startXOAuth(target)}
                         >
-                          <i>login</i>
+                          <i aria-hidden="true">login</i>
                           <span>X でログインして連携（OAuth 2.0）</span>
                         </button>
                       {:else}
@@ -796,7 +850,7 @@
                         onclick={() =>
                           settingsState.toggleTokenVisibility(target.id)}
                       >
-                        <i>
+                        <i aria-hidden="true">
                           {settingsState.visibleTokens[target.id]
                             ? "visibility_off"
                             : "visibility"}
@@ -882,6 +936,7 @@
             type="button"
             class="small"
             class:active={settingsState.draft.themePreference === "auto"}
+            aria-pressed={settingsState.draft.themePreference === "auto"}
             onclick={() => settingsState.setThemePreference("auto")}
           >
             システム自動
@@ -890,6 +945,7 @@
             type="button"
             class="small"
             class:active={settingsState.draft.themePreference === "dark"}
+            aria-pressed={settingsState.draft.themePreference === "dark"}
             onclick={() => settingsState.setThemePreference("dark")}
           >
             ダーク
@@ -898,6 +954,7 @@
             type="button"
             class="small"
             class:active={settingsState.draft.themePreference === "light"}
+            aria-pressed={settingsState.draft.themePreference === "light"}
             onclick={() => settingsState.setThemePreference("light")}
           >
             ライト
@@ -942,7 +999,7 @@
               disabled={settingsState.storageEstimateLoading}
               onclick={() => void settingsState.refreshStorageEstimate()}
             >
-              <i>refresh</i>
+              <i aria-hidden="true">refresh</i>
               <span>
                 {settingsState.storageEstimateLoading ? "計測中…" : "再計測"}
               </span>
@@ -980,8 +1037,7 @@
           <div class="row wrap tiny-space storage-actions">
             {#if settingsState.storageClearConfirming}
               <span class="field-hint max">
-                再取得可能なキャッシュ（NGワード辞書・Cache
-                Storage・ローカルLLMキャッシュ）を削除しますか？（下書き・非公開ログ・設定は保持されます）
+                再取得可能なキャッシュ（NGワード辞書・モデルキャッシュ等）を削除しますか？（PWA起動キャッシュ・下書き・非公開ログ・設定は保持されます）
               </span>
               <button
                 type="button"
@@ -997,14 +1053,14 @@
                 disabled={settingsState.storageClearing}
                 onclick={() => void settingsState.confirmClearCaches()}
               >
-                <i>delete_sweep</i>
+                <i aria-hidden="true">delete_sweep</i>
                 <span>
                   {settingsState.storageClearing ? "削除中…" : "削除を実行"}
                 </span>
               </button>
             {:else}
               <span class="field-hint max">
-                下書き・非公開ログは消さずに、再取得可能なキャッシュのみを空けられます。
+                PWA起動キャッシュ・下書き・非公開ログは消さずに、再取得可能なキャッシュのみを空けられます。
               </span>
               <button
                 type="button"
@@ -1012,7 +1068,7 @@
                 disabled={settingsState.storageClearing}
                 onclick={settingsState.requestClearCaches}
               >
-                <i>cleaning_services</i>
+                <i aria-hidden="true">cleaning_services</i>
                 <span>キャッシュを削除</span>
               </button>
             {/if}
@@ -1033,12 +1089,23 @@
     {/if}
     <span class="max"></span>
     <button type="button" class="transparent" onclick={requestClose}>
-      キャンセル
+      {activeTab === "guide" ? "閉じる" : "キャンセル"}
     </button>
-    <button type="submit" form="poto-settings-form">
-      <i>save</i>
-      <span>設定を保存</span>
-    </button>
+    {#if activeTab === "guide"}
+      <button
+        type="button"
+        class="border"
+        onclick={() => (activeTab = "settings")}
+      >
+        <i aria-hidden="true">tune</i>
+        <span>設定へ戻る</span>
+      </button>
+    {:else}
+      <button type="submit" form="poto-settings-form">
+        <i aria-hidden="true">save</i>
+        <span>設定を保存</span>
+      </button>
+    {/if}
   </div>
 </dialog>
 
@@ -1085,10 +1152,27 @@
     min-width: 0;
   }
 
+  .modal-tab-nav {
+    display: flex;
+    flex-wrap: wrap;
+    max-inline-size: 100%;
+  }
+
   .modal-subtitle {
     font-size: 0.78rem;
     line-height: 1.45;
     color: var(--on-surface-variant);
+  }
+
+  .modal-guide-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 1.1rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
   }
 
   .modal-form {
@@ -1100,6 +1184,10 @@
     display: flex;
     flex-direction: column;
     gap: 1.25rem;
+  }
+
+  .modal-form[hidden] {
+    display: none;
   }
 
   .settings-section {
@@ -1361,7 +1449,8 @@
       padding: 0.8rem 0.9rem;
     }
 
-    .modal-form {
+    .modal-form,
+    .modal-guide-body {
       padding: 0.9rem;
     }
 

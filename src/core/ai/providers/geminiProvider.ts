@@ -11,6 +11,7 @@ import type { AiThinkingLevel, FilterDecision } from "../../types";
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
+  isFilterAbortError,
   parseFilterDecisionJson,
 } from "../promptBuilder";
 import type {
@@ -70,6 +71,34 @@ const filterResponseSchema: Schema = {
   },
   required: ["status", "reason"],
 };
+
+const GEMINI_API_KEY_PATTERN = /AIza[0-9A-Za-z_-]{10,}/g;
+const QUERY_KEY_PARAM_PATTERN = /([?&](?:api_?)?key=)[^&\s"'<>]+/gi;
+const HEADER_KEY_PATTERN = /(x-goog-api-key\s*[:=]\s*)[^\s"',;}\]]+/gi;
+const BEARER_TOKEN_PATTERN = /(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi;
+
+/**
+ * Gemini API エラーメッセージから API キー（`AIza...` / `key=...` / ヘッダ値等）をマスクし、
+ * 画面表示やログへの秘密情報漏えいを防止する。
+ * @param message 元のエラーメッセージ
+ */
+export function sanitizeGeminiErrorMessage(message: string): string {
+  return message
+    .replace(GEMINI_API_KEY_PATTERN, "[REDACTED_API_KEY]")
+    .replace(QUERY_KEY_PARAM_PATTERN, "$1[REDACTED]")
+    .replace(HEADER_KEY_PATTERN, "$1[REDACTED]")
+    .replace(BEARER_TOKEN_PATTERN, "$1[REDACTED]");
+}
+
+function toSanitizedGeminiError(error: unknown, fallback: string): Error {
+  if (error instanceof Error) {
+    const sanitized = sanitizeGeminiErrorMessage(error.message);
+    const wrapped = new Error(sanitized || fallback);
+    wrapped.name = error.name;
+    return wrapped;
+  }
+  return new Error(fallback);
+}
 
 function resolveSdkThinkingLevel(level?: AiThinkingLevel): ThinkingLevel {
   if (level === "high") {
@@ -166,25 +195,36 @@ export class GeminiFilterProvider implements AiFilterProvider {
     const ai = new GoogleGenAI({ apiKey });
 
     // Gemini 4 Hydrogen は既定で high 思考になるため、投稿前フィルタでは低遅延な low を既定にする
-    const response = await ai.models.generateContent({
-      model: GEMINI_FILTER_MODEL,
-      contents: userContent,
-      config: {
-        systemInstruction,
-        temperature: 0.2,
-        safetySettings: GEMINI_SAFETY_SETTINGS,
-        responseMimeType: "application/json",
-        responseSchema: filterResponseSchema,
-        thinkingConfig: {
-          thinkingLevel: resolveSdkThinkingLevel(request.thinkingLevel),
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>>;
+    try {
+      response = await ai.models.generateContent({
+        model: GEMINI_FILTER_MODEL,
+        contents: userContent,
+        config: {
+          systemInstruction,
+          temperature: 0.2,
+          safetySettings: GEMINI_SAFETY_SETTINGS,
+          responseMimeType: "application/json",
+          responseSchema: filterResponseSchema,
+          thinkingConfig: {
+            thinkingLevel: resolveSdkThinkingLevel(request.thinkingLevel),
+          },
+          abortSignal: request.signal,
         },
-        abortSignal: request.signal,
-      },
-    });
+      });
+    } catch (error: unknown) {
+      if (isFilterAbortError(error)) {
+        throw error;
+      }
+      throw toSanitizedGeminiError(
+        error,
+        "Gemini API での文面判定中にエラーが発生しました。",
+      );
+    }
 
     const issue = describeGeminiResponseIssue(response);
     if (issue) {
-      throw new Error(issue);
+      throw new Error(sanitizeGeminiErrorMessage(issue));
     }
 
     const rawText = response.text?.trim() ?? "";
@@ -205,12 +245,18 @@ export class GeminiFilterProvider implements AiFilterProvider {
     }
 
     const ai = new GoogleGenAI({ apiKey: trimmedKey });
-    const info = await ai.models.get({ model: GEMINI_FILTER_MODEL });
-
-    return {
-      model: info.name || GEMINI_FILTER_MODEL,
-      displayName: info.displayName,
-    };
+    try {
+      const info = await ai.models.get({ model: GEMINI_FILTER_MODEL });
+      return {
+        model: info.name || GEMINI_FILTER_MODEL,
+        displayName: info.displayName,
+      };
+    } catch (error: unknown) {
+      throw toSanitizedGeminiError(
+        error,
+        "Gemini APIキーの接続確認に失敗しました。",
+      );
+    }
   }
 }
 

@@ -5,6 +5,7 @@ import {
 } from "../src/core/ai/geminiFilter";
 import {
   formatStorageBytes,
+  isProtectedBrowserCacheKey,
   StorageService,
 } from "../src/core/storage/storageService";
 import type { PrivateLogRecord } from "../src/core/types";
@@ -157,11 +158,16 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
     ).toEqual({ supported: false });
   });
 
-  test("clearBrowserCaches が全キャッシュキーを削除して件数を返す", async () => {
+  test("clearBrowserCaches が workbox-precache* を保護しつつモデル等の再取得可能キャッシュのみ削除する", async () => {
     const deleted: string[] = [];
     const count = await storage.clearBrowserCaches({
       async keys() {
-        return ["workbox-precache", "transformers-cache"];
+        return [
+          "workbox-precache",
+          "workbox-precache-v2-https://poto.ank.red/",
+          "transformers-cache",
+          "custom-runtime-cache",
+        ];
       },
       async delete(key: string) {
         deleted.push(key);
@@ -169,8 +175,10 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
       },
     });
 
+    expect(isProtectedBrowserCacheKey("workbox-precache-v2-origin")).toBe(true);
+    expect(isProtectedBrowserCacheKey("transformers-cache")).toBe(false);
     expect(count).toBe(2);
-    expect(deleted).toEqual(["workbox-precache", "transformers-cache"]);
+    expect(deleted).toEqual(["transformers-cache", "custom-runtime-cache"]);
     expect(await storage.clearBrowserCaches(undefined)).toBe(0);
   });
 });

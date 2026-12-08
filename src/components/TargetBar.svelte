@@ -55,29 +55,33 @@
           : "AIフィルタ OFF（クリックでONに切替）"}
         onclick={onToggleAiFilter}
       >
-        <i>{enableAiFilter ? "auto_awesome" : "block"}</i>
+        <i aria-hidden="true">{enableAiFilter ? "auto_awesome" : "block"}</i>
         <span>{enableAiFilter ? "AI ON" : "AI OFF"}</span>
       </button>
     </div>
 
-    <div class="row tiny-space nav-actions">
+    <div class="row tiny-space wrap nav-actions">
       <nav class="group connected view-nav" aria-label="画面切り替え">
         <button
           type="button"
           class="small"
           class:active={activeView === "compose"}
+          aria-pressed={activeView === "compose"}
+          aria-current={activeView === "compose" ? "page" : undefined}
           onclick={() => onChangeView("compose")}
         >
-          <i>edit_note</i>
+          <i aria-hidden="true">edit_note</i>
           <span>投稿</span>
         </button>
         <button
           type="button"
           class="small"
           class:active={activeView === "private_logs"}
+          aria-pressed={activeView === "private_logs"}
+          aria-current={activeView === "private_logs" ? "page" : undefined}
           onclick={() => onChangeView("private_logs")}
         >
-          <i>inventory_2</i>
+          <i aria-hidden="true">inventory_2</i>
           <span>非公開ログ</span>
           <span class="count-badge">{privateLogCount}</span>
         </button>
@@ -90,7 +94,7 @@
         title={`テーマ: ${themeLabel}（クリックで切替）`}
         onclick={onCycleTheme}
       >
-        <i>{themeIcon}</i>
+        <i aria-hidden="true">{themeIcon}</i>
       </button>
 
       <button
@@ -99,7 +103,7 @@
         aria-label="設定を開く"
         onclick={onOpenSettings}
       >
-        <i>settings</i>
+        <i aria-hidden="true">settings</i>
         <span class="settings-label">設定</span>
       </button>
     </div>
@@ -114,7 +118,7 @@
     >
       {#if chips.length === 0}
         <button type="button" class="border small" onclick={onOpenSettings}>
-          <i>add</i>
+          <i aria-hidden="true">add</i>
           <span>投稿先を設定する</span>
         </button>
       {:else}
@@ -171,7 +175,13 @@
   .brand-group,
   .nav-actions {
     min-width: 0;
+    max-inline-size: 100%;
     align-items: center;
+  }
+
+  .view-nav {
+    max-inline-size: 100%;
+    min-width: 0;
   }
 
   .brand-button {
@@ -240,6 +250,8 @@
     border-radius: 999px;
     gap: 0.35rem;
     max-inline-size: 100%;
+    min-width: 0;
+    overflow: hidden;
   }
 
   .targets-row .chip.fill {

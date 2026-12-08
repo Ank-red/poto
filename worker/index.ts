@@ -36,8 +36,39 @@ interface XSessionCookie {
   accessToken: string;
   refreshToken?: string;
   expiresAt: number;
+  userId?: string;
   username?: string;
   name?: string;
+  targetId?: string;
+}
+
+class XTokenError extends Error {
+  readonly status: number;
+  readonly oauthError?: string;
+  readonly isRevoked: boolean;
+
+  constructor(
+    message: string,
+    status: number,
+    oauthError?: string,
+    isRevoked = false,
+  ) {
+    super(message);
+    this.name = "XTokenError";
+    this.status = status;
+    this.oauthError = oauthError;
+    this.isRevoked = isRevoked;
+  }
+}
+
+class XApiError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "XApiError";
+    this.status = status;
+  }
 }
 
 interface XTokenResponse {
@@ -209,19 +240,27 @@ export async function decryptJson<T>(
   }
 }
 
-function parseCookies(request: Request): Record<string, string> {
+/**
+ * `Cookie` ヘッダを先勝ち（first-match-wins）でパースする。
+ * RFC 6265 §5.4 により最も具体的なホスト・パスの Cookie が先頭に配置されるため、
+ * 同名 Cookie の後勝ち上書きによる兄弟サブドメイン Cookie Shadowing を防止する。
+ */
+export function parseCookies(request: Request): Record<string, string> {
   const header = request.headers.get("Cookie");
   if (!header) {
-    return {};
+    return Object.create(null) as Record<string, string>;
   }
 
-  const cookies: Record<string, string> = {};
+  const cookies = Object.create(null) as Record<string, string>;
   for (const part of header.split(";")) {
     const index = part.indexOf("=");
     if (index <= 0) {
       continue;
     }
     const name = part.slice(0, index).trim();
+    if (!name || Object.prototype.hasOwnProperty.call(cookies, name)) {
+      continue;
+    }
     const value = part.slice(index + 1).trim();
     cookies[name] = value;
   }
@@ -246,14 +285,31 @@ function buildCookieHeader(
   return parts.join("; ");
 }
 
+function buildClearSessionCookieHeader(secure: boolean): string {
+  return buildCookieHeader(COOKIE_X_SESSION, "", { maxAge: 0, secure });
+}
+
+function applyApiSecurityHeaders(headers: Headers): Headers {
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Cache-Control", "no-store");
+  headers.set("Pragma", "no-cache");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  headers.set(
+    "Content-Security-Policy",
+    "default-src 'none'; frame-ancestors 'none'",
+  );
+  return headers;
+}
+
 function jsonResponse(
   body: unknown,
   status = 200,
   extraHeaders?: Headers,
 ): Response {
-  const headers = new Headers(extraHeaders);
+  const headers = applyApiSecurityHeaders(new Headers(extraHeaders));
   headers.set("Content-Type", "application/json; charset=utf-8");
-  headers.set("Cache-Control", "no-store");
   return new Response(JSON.stringify(body), { status, headers });
 }
 
@@ -268,9 +324,8 @@ function redirectToApp(
       target.searchParams.set(key, value);
     }
   }
-  const headers = new Headers(extraHeaders);
+  const headers = applyApiSecurityHeaders(new Headers(extraHeaders));
   headers.set("Location", target.toString());
-  headers.set("Cache-Control", "no-store");
   return new Response(null, { status: 302, headers });
 }
 
@@ -320,14 +375,26 @@ async function requestXToken(
   if (!response.ok || !data.access_token) {
     const detail =
       data.error_description || data.error || `HTTP ${response.status}`;
-    throw new Error(`X OAuth トークン取得に失敗しました (${detail})`);
+    const lowerError = (data.error ?? "").toLowerCase();
+    const isRevoked =
+      response.status === 401 ||
+      (response.status === 400 &&
+        (lowerError === "invalid_grant" ||
+          lowerError === "invalid_token" ||
+          lowerError === "unauthorized_client"));
+    throw new XTokenError(
+      `X OAuth トークン取得に失敗しました (${detail})`,
+      response.status,
+      data.error,
+      isRevoked,
+    );
   }
   return data;
 }
 
 async function fetchXProfile(
   accessToken: string,
-): Promise<{ username?: string; name?: string }> {
+): Promise<{ id?: string; username?: string; name?: string }> {
   const response = await fetch("https://api.x.com/2/users/me", {
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -340,6 +407,7 @@ async function fetchXProfile(
 
   const data = (await response.json().catch(() => ({}))) as XMeResponse;
   return {
+    id: data.data?.id,
     username: data.data?.username,
     name: data.data?.name,
   };
@@ -378,8 +446,9 @@ async function uploadMediaToX(
   const mediaId = data.data?.id;
   if (!response.ok || !mediaId) {
     const detail = data.detail || data.title || `HTTP ${response.status}`;
-    throw new Error(
+    throw new XApiError(
       `X へのメディア「${file.name}」アップロードに失敗しました (${detail})`,
+      response.status || 502,
     );
   }
   return mediaId;
@@ -486,6 +555,7 @@ export function validateXUploadFiles(
 
 async function handleSession(
   request: Request,
+  url: URL,
   env: WorkerEnv,
 ): Promise<Response> {
   const configured = Boolean(env.X_CLIENT_ID?.trim());
@@ -509,13 +579,18 @@ async function handleSession(
   }
 
   const cookies = parseCookies(request);
-  const session = await decryptJson<XSessionCookie>(
-    cookies[COOKIE_X_SESSION] ?? "",
-    secret,
-  );
+  const rawSessionCookie = cookies[COOKIE_X_SESSION] ?? "";
+  const session = await decryptJson<XSessionCookie>(rawSessionCookie, secret);
 
   if (!isSessionUsable(session)) {
-    return jsonResponse({ configured: true, connected: false });
+    const headers = new Headers();
+    if (rawSessionCookie) {
+      headers.append(
+        "Set-Cookie",
+        buildClearSessionCookieHeader(url.protocol === "https:"),
+      );
+    }
+    return jsonResponse({ configured: true, connected: false }, 200, headers);
   }
 
   return jsonResponse({
@@ -523,6 +598,7 @@ async function handleSession(
     connected: true,
     username: session.username,
     name: session.name,
+    targetId: session.targetId,
   });
 }
 
@@ -564,9 +640,8 @@ async function handleAuthStart(url: URL, env: WorkerEnv): Promise<Response> {
   authorizeUrl.searchParams.set("code_challenge", codeChallenge);
   authorizeUrl.searchParams.set("code_challenge_method", "S256");
 
-  const headers = new Headers();
+  const headers = applyApiSecurityHeaders(new Headers());
   headers.set("Location", authorizeUrl.toString());
-  headers.set("Cache-Control", "no-store");
   headers.append(
     "Set-Cookie",
     buildCookieHeader(COOKIE_OAUTH_STATE, encryptedPending, {
@@ -654,8 +729,10 @@ async function handleAuthCallback(
       accessToken,
       refreshToken: tokenData.refresh_token,
       expiresAt: Date.now() + expiresInSec * 1000,
+      userId: profile.id,
       username: profile.username,
       name: profile.name,
+      targetId: pending.targetId.trim() || undefined,
     };
 
     const encryptedSession = await encryptJson(session, secret);
@@ -707,6 +784,10 @@ function handleLogout(request: Request, url: URL): Response {
   return jsonResponse({ ok: true }, 200, headers);
 }
 
+function normalizeHandleForCompare(raw: string | undefined): string {
+  return (raw ?? "").trim().replace(/^@+/, "").toLowerCase();
+}
+
 async function handlePost(
   request: Request,
   url: URL,
@@ -727,25 +808,112 @@ async function handlePost(
     );
   }
 
+  const isSecure = url.protocol === "https:";
   const cookies = parseCookies(request);
-  let session = await decryptJson<XSessionCookie>(
-    cookies[COOKIE_X_SESSION] ?? "",
-    secret,
-  );
+  const rawSessionCookie = cookies[COOKIE_X_SESSION] ?? "";
+  let session = await decryptJson<XSessionCookie>(rawSessionCookie, secret);
 
   if (!isSessionUsable(session)) {
+    const clearHeaders = new Headers();
+    if (rawSessionCookie) {
+      clearHeaders.append(
+        "Set-Cookie",
+        buildClearSessionCookieHeader(isSecure),
+      );
+    }
     return jsonResponse(
       {
         error:
           "X アカウントが未連携またはセッション期限切れです。設定画面または初回セットアップから「Xでログイン」を実行してください。",
       },
       401,
+      clearHeaders,
+    );
+  }
+
+  // 回転式 Refresh Token を消費する前に、サイズ上限・FormData ペイロード・アカウント紐づけを厳格検証する
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader) {
+    const contentLength = Number(contentLengthHeader);
+    if (
+      Number.isFinite(contentLength) &&
+      contentLength > MAX_MULTIPART_BODY_BYTES
+    ) {
+      return jsonResponse(
+        { error: "送信データの合計サイズが上限（20MB）を超えています。" },
+        413,
+      );
+    }
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return jsonResponse(
+      { error: "multipart/form-data の読み取りに失敗しました。" },
+      400,
+    );
+  }
+
+  const rawText = formData.get("text");
+  const text = typeof rawText === "string" ? rawText : "";
+  const files = formData
+    .getAll("files")
+    .filter((entry): entry is File => entry instanceof File);
+
+  if (text.trim().length === 0 && files.length === 0) {
+    return jsonResponse(
+      { error: "投稿する本文または添付ファイルがありません。" },
+      400,
+    );
+  }
+
+  const fileValidation = validateXUploadFiles(files);
+  if (!fileValidation.ok) {
+    return jsonResponse({ error: fileValidation.error }, fileValidation.status);
+  }
+
+  // 複数 X ターゲット登録時の誤アカウント投稿を防ぐため、ターゲットID・ハンドルを照合する
+  const rawRequestedTargetId = formData.get("targetId");
+  const requestedTargetId =
+    typeof rawRequestedTargetId === "string" ? rawRequestedTargetId.trim() : "";
+  if (
+    requestedTargetId &&
+    session.targetId &&
+    requestedTargetId !== session.targetId
+  ) {
+    return jsonResponse(
+      {
+        error:
+          "現在ログイン中の X セッションは別の投稿先ターゲットに紐づいています。対象アカウントで再ログインしてから投稿してください。",
+      },
+      409,
+    );
+  }
+
+  const rawExpectedUsername = formData.get("expectedUsername");
+  const expectedUsername =
+    typeof rawExpectedUsername === "string"
+      ? normalizeHandleForCompare(rawExpectedUsername)
+      : "";
+  const sessionUsername = normalizeHandleForCompare(session.username);
+  if (
+    expectedUsername &&
+    sessionUsername &&
+    expectedUsername !== sessionUsername
+  ) {
+    return jsonResponse(
+      {
+        error: `ログイン中の X アカウント（@${session.username}）が送信先設定（@${rawExpectedUsername?.toString().trim().replace(/^@+/, "")}）と一致しないため投稿を中止しました。`,
+      },
+      409,
     );
   }
 
   const responseHeaders = new Headers();
 
-  // 有効期限が1分以内に迫っている場合は refresh_token で自動更新する
+  // ペイロード・アカウント検証通過後に、有効期限が1分以内に迫っている場合のみ refresh_token を更新する
   if (session.refreshToken && Date.now() >= session.expiresAt - 60_000) {
     try {
       const refreshed = await requestXToken(env, {
@@ -767,69 +935,39 @@ async function handlePost(
         "Set-Cookie",
         buildCookieHeader(COOKIE_X_SESSION, encrypted, {
           maxAge: 60 * 60 * 24 * 30,
-          secure: url.protocol === "https:",
+          secure: isSecure,
         }),
       );
     } catch (error: unknown) {
+      const isRevoked = error instanceof XTokenError ? error.isRevoked : false;
+      if (isRevoked) {
+        const clearHeaders = new Headers();
+        clearHeaders.append(
+          "Set-Cookie",
+          buildClearSessionCookieHeader(isSecure),
+        );
+        return jsonResponse(
+          {
+            error:
+              error instanceof Error
+                ? `${error.message}（再度「Xでログイン」してください）`
+                : "X セッションが失効しました。再度ログインしてください。",
+          },
+          401,
+          clearHeaders,
+        );
+      }
+
       return jsonResponse(
         {
           error:
             error instanceof Error
-              ? `${error.message}（再度「Xでログイン」してください）`
-              : "X トークンの更新に失敗しました。再度ログインしてください。",
+              ? `${error.message}（時間をおいて再試行するか、再度「Xでログイン」してください）`
+              : "X トークンの更新中に一時的なエラーが発生しました。",
         },
-        401,
+        502,
       );
     }
-  }
-
-  const contentLengthHeader = request.headers.get("Content-Length");
-  if (contentLengthHeader) {
-    const contentLength = Number(contentLengthHeader);
-    if (
-      Number.isFinite(contentLength) &&
-      contentLength > MAX_MULTIPART_BODY_BYTES
-    ) {
-      return jsonResponse(
-        { error: "送信データの合計サイズが上限（20MB）を超えています。" },
-        413,
-        responseHeaders,
-      );
-    }
-  }
-
-  let formData: FormData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return jsonResponse(
-      { error: "multipart/form-data の読み取りに失敗しました。" },
-      400,
-      responseHeaders,
-    );
-  }
-
-  const rawText = formData.get("text");
-  const text = typeof rawText === "string" ? rawText : "";
-  const files = formData
-    .getAll("files")
-    .filter((entry): entry is File => entry instanceof File);
-
-  if (text.trim().length === 0 && files.length === 0) {
-    return jsonResponse(
-      { error: "投稿する本文または添付ファイルがありません。" },
-      400,
-      responseHeaders,
-    );
-  }
-
-  const fileValidation = validateXUploadFiles(files);
-  if (!fileValidation.ok) {
-    return jsonResponse(
-      { error: fileValidation.error },
-      fileValidation.status,
-      responseHeaders,
-    );
   }
 
   try {
@@ -868,6 +1006,20 @@ async function handlePost(
     if (!tweetResponse.ok || !tweetId) {
       const detail =
         tweetData.detail || tweetData.title || `HTTP ${tweetResponse.status}`;
+      if (tweetResponse.status === 401) {
+        // 回復不能な 401（失効）時は失効済み Cookie を確実にクリアする
+        responseHeaders.set(
+          "Set-Cookie",
+          buildClearSessionCookieHeader(isSecure),
+        );
+        return jsonResponse(
+          {
+            error: `X セッションが失効しました (${detail})。再度「Xでログイン」してください。`,
+          },
+          401,
+          responseHeaders,
+        );
+      }
       return jsonResponse(
         { error: `X へのポスト作成に失敗しました (${detail})` },
         tweetResponse.status || 502,
@@ -876,11 +1028,24 @@ async function handlePost(
     }
 
     const tweetUrl = session.username
-      ? `https://x.com/${session.username}/status/${tweetId}`
-      : `https://x.com/i/web/status/${tweetId}`;
+      ? `https://x.com/${encodeURIComponent(session.username)}/status/${encodeURIComponent(tweetId)}`
+      : `https://x.com/i/web/status/${encodeURIComponent(tweetId)}`;
 
     return jsonResponse({ id: tweetId, url: tweetUrl }, 200, responseHeaders);
   } catch (error: unknown) {
+    if (error instanceof XApiError && error.status === 401) {
+      responseHeaders.set(
+        "Set-Cookie",
+        buildClearSessionCookieHeader(isSecure),
+      );
+      return jsonResponse(
+        {
+          error: `${error.message}（再度「Xでログイン」してください）`,
+        },
+        401,
+        responseHeaders,
+      );
+    }
     return jsonResponse(
       {
         error:
@@ -899,7 +1064,7 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === "/api/x/session" && request.method === "GET") {
-      return handleSession(request, env);
+      return handleSession(request, url, env);
     }
 
     if (url.pathname === "/api/x/auth" && request.method === "GET") {

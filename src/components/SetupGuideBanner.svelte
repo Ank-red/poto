@@ -27,7 +27,7 @@
     aria-live="polite"
   >
     <div class="row tiny-space guide-head">
-      <i class="warn-icon">tips_and_updates</i>
+      <i class="warn-icon" aria-hidden="true">tips_and_updates</i>
       <strong class="max">
         投稿前に確認が必要な設定があります（{issues.length}件）
       </strong>
@@ -38,7 +38,7 @@
           aria-expanded={!collapsed}
           onclick={onToggleCollapse}
         >
-          <i>{collapsed ? "expand_more" : "expand_less"}</i>
+          <i aria-hidden="true">{collapsed ? "expand_more" : "expand_less"}</i>
           <span>{collapsed ? "詳細" : "折りたたむ"}</span>
         </button>
       {/if}
@@ -53,11 +53,11 @@
 
       <nav class="wrap tiny-space">
         <button type="button" class="small" onclick={onOpenSettings}>
-          <i>settings</i>
+          <i aria-hidden="true">settings</i>
           <span>設定を開く</span>
         </button>
         <button type="button" class="border small" onclick={onOpenOnboarding}>
-          <i>assistant_direction</i>
+          <i aria-hidden="true">assistant_direction</i>
           <span>セットアップガイドを開く</span>
         </button>
       </nav>
