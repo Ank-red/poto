@@ -54,7 +54,7 @@
             class="border small notice-action"
             onclick={app.noticeBanner.onAction}
           >
-            <i>undo</i>
+            <i aria-hidden="true">undo</i>
             <span>{app.noticeBanner.actionLabel}</span>
           </button>
         {/if}
@@ -64,7 +64,7 @@
           aria-label="通知を閉じる"
           onclick={app.handleDismissNotice}
         >
-          <i>close</i>
+          <i aria-hidden="true">close</i>
         </button>
       </article>
     {/if}
@@ -116,6 +116,8 @@
     max-inline-size: 780px;
     margin: 0 auto;
     min-block-size: 100dvh;
+    min-width: 0;
+    overflow-x: clip;
     padding-block-start: max(1rem, env(safe-area-inset-top));
     padding-block-end: max(2rem, env(safe-area-inset-bottom));
     padding-inline-start: max(1rem, env(safe-area-inset-left));
@@ -129,6 +131,7 @@
     display: flex;
     flex-direction: column;
     gap: 0.9rem;
+    min-width: 0;
     padding: 0;
     overflow: visible;
   }

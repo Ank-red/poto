@@ -46,7 +46,7 @@
       />
 
       <button type="button" class="border small" onclick={openImportPicker}>
-        <i>upload</i>
+        <i aria-hidden="true">upload</i>
         <span>JSONL 読込</span>
       </button>
 
@@ -56,7 +56,7 @@
         disabled={app.privateLogCount === 0}
         onclick={app.handleExportPrivateLogs}
       >
-        <i>download</i>
+        <i aria-hidden="true">download</i>
         <span>JSONL 出力 ({app.privateLogCount})</span>
       </button>
 
@@ -66,7 +66,7 @@
           class="border small clear-button"
           onclick={app.handleRequestClearPrivateLogs}
         >
-          <i>delete_sweep</i>
+          <i aria-hidden="true">delete_sweep</i>
           <span>すべて削除</span>
         </button>
       {/if}
@@ -92,6 +92,7 @@
           type="button"
           class="small"
           class:active={app.privateLogFilter === "all"}
+          aria-pressed={app.privateLogFilter === "all"}
           onclick={() => app.handleChangePrivateLogFilter("all")}
         >
           すべて
@@ -100,6 +101,7 @@
           type="button"
           class="small"
           class:active={app.privateLogFilter === "drop"}
+          aria-pressed={app.privateLogFilter === "drop"}
           onclick={() => app.handleChangePrivateLogFilter("drop")}
         >
           AI DROP
@@ -108,6 +110,7 @@
           type="button"
           class="small"
           class:active={app.privateLogFilter === "manual"}
+          aria-pressed={app.privateLogFilter === "manual"}
           onclick={() => app.handleChangePrivateLogFilter("manual")}
         >
           TUCK OFF
@@ -119,7 +122,7 @@
   <!-- 空状態・絞り込み0件・ログカード一覧 -->
   {#if app.privateLogCount === 0}
     <article class="border empty-state poto-stack">
-      <i>inventory_2</i>
+      <i aria-hidden="true">inventory_2</i>
       <p>まだ非公開ログはありません。</p>
       <span>
         AIフィルタで <code>drop</code> 判定された投稿を退避すると、ここに蓄積されます。
@@ -127,7 +130,7 @@
     </article>
   {:else if app.privateLogItems.length === 0}
     <article class="border empty-state poto-stack">
-      <i>search_off</i>
+      <i aria-hidden="true">search_off</i>
       <p>条件に一致する非公開ログが見つかりませんでした。</p>
       {#if app.hasActiveLogFilter}
         <button
@@ -156,7 +159,7 @@
                   class="transparent small"
                   onclick={() => app.handleRestorePrivateLogToComposer(item.id)}
                 >
-                  <i>edit_note</i>
+                  <i aria-hidden="true">edit_note</i>
                   <span>投稿欄へ戻す</span>
                 </button>
                 <button
@@ -164,7 +167,9 @@
                   class="transparent small"
                   onclick={() => void app.handleCopyPrivateLog(item.id)}
                 >
-                  <i>{item.isCopied ? "check" : "content_copy"}</i>
+                  <i aria-hidden="true"
+                    >{item.isCopied ? "check" : "content_copy"}</i
+                  >
                   <span>{item.isCopied ? "コピー済み" : "コピー"}</span>
                 </button>
                 <button
@@ -172,7 +177,7 @@
                   class="transparent small delete-btn"
                   onclick={() => void app.handleRemovePrivateLog(item.id)}
                 >
-                  <i>delete</i>
+                  <i aria-hidden="true">delete</i>
                   <span>削除</span>
                 </button>
               </div>
@@ -254,6 +259,8 @@
 
   .filter-nav {
     flex-shrink: 0;
+    max-inline-size: 100%;
+    flex-wrap: wrap;
   }
 
   .empty-state {

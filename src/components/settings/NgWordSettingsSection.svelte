@@ -52,7 +52,7 @@
         disabled={ngConfig.syncing}
         onclick={() => void ngConfig.syncEnabledSubscriptions(ngWords)}
       >
-        <i>sync</i>
+        <i aria-hidden="true">sync</i>
         <span>{ngConfig.syncing ? "最新化中…" : "辞書を最新化"}</span>
       </button>
     {/if}
@@ -93,7 +93,7 @@
                 onclick={() =>
                   void ngConfig.removeSubscription(ngWords, sub.id)}
               >
-                <i>delete</i>
+                <i aria-hidden="true">delete</i>
               </button>
             {/if}
           </div>
@@ -115,7 +115,9 @@
           class="transparent small"
           onclick={() => (advancedExpanded = !advancedExpanded)}
         >
-          <i>{showAdvanced ? "expand_less" : "expand_more"}</i>
+          <i aria-hidden="true"
+            >{showAdvanced ? "expand_less" : "expand_more"}</i
+          >
           <span>
             {showAdvanced
               ? "カスタムURL追加・個別ワード編集を閉じる"
@@ -163,7 +165,7 @@
             disabled={ngConfig.syncing || !ngConfig.newSubUrl.trim()}
             onclick={() => void ngConfig.addCustomSubscription(ngWords)}
           >
-            <i>add_link</i>
+            <i aria-hidden="true">add_link</i>
             <span>購読 URL を追加して取得</span>
           </button>
         </div>
@@ -189,7 +191,7 @@
             disabled={!ngConfig.pasteImportText.trim()}
             onclick={() => ngConfig.importPastedWords(ngWords)}
           >
-            <i>playlist_add</i>
+            <i aria-hidden="true">playlist_add</i>
             <span>貼り付けテキストをカスタムワードへ取り込む</span>
           </button>
         </div>
@@ -210,7 +212,11 @@
                 placeholder="追加したいNG語"
                 bind:value={ngConfig.newCustomWord}
                 onkeydown={(e) => {
-                  if (e.key === "Enter") {
+                  if (
+                    e.key === "Enter" &&
+                    !e.isComposing &&
+                    e.keyCode !== 229
+                  ) {
                     e.preventDefault();
                     ngConfig.addCustomWord(ngWords);
                   }
@@ -239,7 +245,7 @@
                   onclick={() => ngConfig.removeCustomWord(ngWords, word)}
                 >
                   <span>{word}</span>
-                  <i>close</i>
+                  <i aria-hidden="true">close</i>
                 </button>
               {/each}
             </div>
@@ -259,7 +265,11 @@
                 placeholder="誤検知を避けたい語"
                 bind:value={ngConfig.newExcludedWord}
                 onkeydown={(e) => {
-                  if (e.key === "Enter") {
+                  if (
+                    e.key === "Enter" &&
+                    !e.isComposing &&
+                    e.keyCode !== 229
+                  ) {
                     e.preventDefault();
                     ngConfig.addExcludedWord(ngWords);
                   }
@@ -288,7 +298,7 @@
                   onclick={() => ngConfig.removeExcludedWord(ngWords, word)}
                 >
                   <span>{word}</span>
-                  <i>close</i>
+                  <i aria-hidden="true">close</i>
                 </button>
               {/each}
             </div>

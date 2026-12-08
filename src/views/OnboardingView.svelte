@@ -66,6 +66,7 @@
           type="button"
           class="small"
           class:active={onboarding.step === stepDef.id}
+          aria-pressed={onboarding.step === stepDef.id}
           aria-current={onboarding.step === stepDef.id ? "step" : undefined}
           onclick={() => onboarding.goToStep(stepDef.id)}
         >
@@ -123,7 +124,7 @@
               </button>
               <button type="button" class="small" onclick={onboarding.nextStep}>
                 <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                <i>arrow_forward</i>
+                <i aria-hidden="true">arrow_forward</i>
               </button>
             </nav>
           </article>
@@ -155,7 +156,7 @@
                 class="transparent small"
                 onclick={onboarding.prevStep}
               >
-                <i>arrow_back</i>
+                <i aria-hidden="true">arrow_back</i>
                 <span>戻る</span>
               </button>
               <div class="row wrap tiny-space">
@@ -172,7 +173,7 @@
                   onclick={onboarding.nextStep}
                 >
                   <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i>arrow_forward</i>
+                  <i aria-hidden="true">arrow_forward</i>
                 </button>
               </div>
             </nav>
@@ -217,7 +218,7 @@
                 disabled={onboarding.misskeyCheck.loading}
                 onclick={() => void onboarding.verifyMisskeyConnection()}
               >
-                <i>refresh</i>
+                <i aria-hidden="true">refresh</i>
                 <span>
                   {onboarding.misskeyCheck.loading
                     ? "確認中…"
@@ -228,7 +229,7 @@
 
             {#if mk.accountHandle || mk.token?.trim()}
               <div class="linked-banner">
-                <i>verified</i>
+                <i aria-hidden="true">verified</i>
                 <span>
                   連携済み:
                   <strong>
@@ -247,7 +248,7 @@
                 class="small"
                 onclick={onboarding.startMisskeyMiAuth}
               >
-                <i>login</i>
+                <i aria-hidden="true">login</i>
                 <span>Misskeyでログインして連携（MiAuth・おすすめ）</span>
               </button>
               <button
@@ -291,7 +292,7 @@
                   class="border small"
                   onclick={onboarding.toggleMisskeyTokenVisibility}
                 >
-                  <i>
+                  <i aria-hidden="true">
                     {onboarding.showMisskeyToken
                       ? "visibility_off"
                       : "visibility"}
@@ -333,7 +334,7 @@
                 class="transparent small"
                 onclick={onboarding.prevStep}
               >
-                <i>arrow_back</i>
+                <i aria-hidden="true">arrow_back</i>
                 <span>戻る</span>
               </button>
               <div class="row wrap tiny-space">
@@ -350,7 +351,7 @@
                   onclick={onboarding.nextStep}
                 >
                   <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i>arrow_forward</i>
+                  <i aria-hidden="true">arrow_forward</i>
                 </button>
               </div>
             </nav>
@@ -395,7 +396,7 @@
                 disabled={onboarding.mastodonCheck.loading}
                 onclick={() => void onboarding.verifyMastodonConnection()}
               >
-                <i>refresh</i>
+                <i aria-hidden="true">refresh</i>
                 <span>
                   {onboarding.mastodonCheck.loading
                     ? "確認中…"
@@ -406,7 +407,7 @@
 
             {#if md.accountHandle || md.token?.trim()}
               <div class="linked-banner">
-                <i>verified</i>
+                <i aria-hidden="true">verified</i>
                 <span>
                   連携済み:
                   <strong>
@@ -426,7 +427,7 @@
                 disabled={onboarding.mastodonOAuthLoading}
                 onclick={() => void onboarding.startMastodonOAuth()}
               >
-                <i>login</i>
+                <i aria-hidden="true">login</i>
                 <span>
                   {onboarding.mastodonOAuthLoading
                     ? "OAuth 準備中…"
@@ -474,7 +475,7 @@
                   class="border small"
                   onclick={onboarding.toggleMastodonTokenVisibility}
                 >
-                  <i>
+                  <i aria-hidden="true">
                     {onboarding.showMastodonToken
                       ? "visibility_off"
                       : "visibility"}
@@ -505,6 +506,8 @@
                   class="small"
                   class:active={(md.mastodonVisibility ?? "public") ===
                     "public"}
+                  aria-pressed={(md.mastodonVisibility ?? "public") ===
+                    "public"}
                   onclick={() => onboarding.setMastodonVisibility("public")}
                 >
                   パブリック
@@ -513,6 +516,7 @@
                   type="button"
                   class="small"
                   class:active={md.mastodonVisibility === "unlisted"}
+                  aria-pressed={md.mastodonVisibility === "unlisted"}
                   onclick={() => onboarding.setMastodonVisibility("unlisted")}
                 >
                   未収載
@@ -521,6 +525,7 @@
                   type="button"
                   class="small"
                   class:active={md.mastodonVisibility === "private"}
+                  aria-pressed={md.mastodonVisibility === "private"}
                   onclick={() => onboarding.setMastodonVisibility("private")}
                 >
                   フォロワー
@@ -529,6 +534,7 @@
                   type="button"
                   class="small"
                   class:active={md.mastodonVisibility === "direct"}
+                  aria-pressed={md.mastodonVisibility === "direct"}
                   onclick={() => onboarding.setMastodonVisibility("direct")}
                 >
                   ダイレクト
@@ -542,7 +548,7 @@
                 class="transparent small"
                 onclick={onboarding.prevStep}
               >
-                <i>arrow_back</i>
+                <i aria-hidden="true">arrow_back</i>
                 <span>戻る</span>
               </button>
               <div class="row wrap tiny-space">
@@ -559,7 +565,7 @@
                   onclick={onboarding.nextStep}
                 >
                   <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i>arrow_forward</i>
+                  <i aria-hidden="true">arrow_forward</i>
                 </button>
               </div>
             </nav>
@@ -594,6 +600,7 @@
                   type="button"
                   class="small"
                   class:active={onboarding.currentXMode === "intent"}
+                  aria-pressed={onboarding.currentXMode === "intent"}
                   onclick={() => onboarding.selectXMode("intent")}
                 >
                   無料 Web Intent
@@ -602,6 +609,7 @@
                   type="button"
                   class="small"
                   class:active={onboarding.currentXMode === "oauth"}
+                  aria-pressed={onboarding.currentXMode === "oauth"}
                   onclick={() => onboarding.selectXMode("oauth")}
                 >
                   OAuth 自動投稿
@@ -610,6 +618,7 @@
                   type="button"
                   class="small"
                   class:active={onboarding.currentXMode === "relay"}
+                  aria-pressed={onboarding.currentXMode === "relay"}
                   onclick={() => onboarding.selectXMode("relay")}
                 >
                   外部中継URL
@@ -631,7 +640,7 @@
 
                 {#if onboarding.xOAuthSession.connected}
                   <div class="linked-banner">
-                    <i>verified</i>
+                    <i aria-hidden="true">verified</i>
                     <span class="max">
                       X 連携済み:
                       <strong>
@@ -655,7 +664,7 @@
                       class="small"
                       onclick={onboarding.startXOAuth}
                     >
-                      <i>login</i>
+                      <i aria-hidden="true">login</i>
                       <span>X でログインして連携（OAuth 2.0）</span>
                     </button>
                   </div>
@@ -697,7 +706,7 @@
                 class="transparent small"
                 onclick={onboarding.prevStep}
               >
-                <i>arrow_back</i>
+                <i aria-hidden="true">arrow_back</i>
                 <span>戻る</span>
               </button>
               <div class="row wrap tiny-space">
@@ -714,7 +723,7 @@
                   onclick={onboarding.nextStep}
                 >
                   <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i>arrow_forward</i>
+                  <i aria-hidden="true">arrow_forward</i>
                 </button>
               </div>
             </nav>
@@ -771,11 +780,11 @@
                 class="transparent small"
                 onclick={onboarding.prevStep}
               >
-                <i>arrow_back</i>
+                <i aria-hidden="true">arrow_back</i>
                 <span>戻る</span>
               </button>
               <button type="button" onclick={onboarding.finishSetup}>
-                <i>check</i>
+                <i aria-hidden="true">check</i>
                 <span>セットアップを完了して使い始める</span>
               </button>
             </nav>
