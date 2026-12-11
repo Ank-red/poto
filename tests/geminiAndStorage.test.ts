@@ -18,14 +18,14 @@ describe("GeminiFilterService.parseDecision", () => {
       service.parseDecision(
         JSON.stringify({
           status: "pass",
-          reason: "制作進捗の共有であり問題ありません。",
+          reason: "制作の進み具合を共有したい。",
           revisedText: null,
         }),
         "原文",
       ),
     ).toEqual({
       status: "pass",
-      reason: "制作進捗の共有であり問題ありません。",
+      reason: "制作の進み具合を共有したい。",
     });
 
     expect(

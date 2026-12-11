@@ -60,13 +60,14 @@ const filterResponseSchema: Schema = {
     },
     reason: {
       type: Type.STRING,
-      description: "判定理由を日本語の1文で簡潔に記述する",
+      description:
+        "pass のときは書き手が言いたいことの要点を1〜2文でフラットにまとめる（許可・評価の言い回しは書かない）。revise / drop のときは攻撃・晒しに当たる部分を1文で示す",
     },
     revisedText: {
       type: Type.STRING,
       nullable: true,
       description:
-        "status が revise のときの修正案（元の文体・一人称を維持）。pass や drop のときは null。",
+        "status が revise のときの改善案。元の文体・口調・一人称・熱量を変えず、攻撃的な部分だけを丸める。pass や drop のときは null。",
     },
   },
   required: ["status", "reason"],

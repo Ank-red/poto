@@ -46,6 +46,70 @@ describe("AI プロンプト構築と JSON パーサ", () => {
     expect(strict).toContain("厳格度プリセット: 厳しめ");
   });
 
+  test("検閲せず要点をまとめる方針で、許可・審査の言い回しを例に含めない", () => {
+    const prompt = buildFilterSystemPrompt({ strictness: "standard" });
+    expect(prompt).toContain("検閲者ではありません");
+    expect(prompt).toContain("要点");
+    // 判定例の出力に許可・審査の言い回しを使わない（禁止表現として本文で触れるのは可）
+    const exampleOutputs = prompt
+      .split("\n")
+      .filter((line) => line.startsWith("出力: "));
+    expect(exampleOutputs.length).toBeGreaterThanOrEqual(4);
+    for (const line of exampleOutputs) {
+      expect(line).not.toContain("問題ありません");
+      expect(line).not.toContain("投稿できます");
+      expect(line).not.toContain("公開して");
+    }
+    // 開発や設計への不満は名指しの攻撃でなければ pass
+    const designComplaint = prompt
+      .split("\n")
+      .findIndex((line) => line.includes("ゴミ設計"));
+    expect(prompt.split("\n")[designComplaint + 1]).toContain(
+      '"status":"pass"',
+    );
+  });
+
+  test("例外の revise / drop は特定の相手への攻撃や晒しに限り、厳しめでも愚痴は通す", () => {
+    const standard = buildFilterSystemPrompt({ strictness: "standard" });
+    expect(standard).toContain("誹謗中傷・人格攻撃・脅迫・差別・深刻な暴言");
+    expect(standard).toContain("個人情報や機密の晒し");
+    const strict = buildFilterSystemPrompt({ strictness: "strict" });
+    expect(strict).toContain("厳しめでも pass");
+  });
+
+  test("改善案は元の文体・一人称を保ち、丁寧語への書き換えを禁じる", () => {
+    const prompt = buildFilterSystemPrompt();
+    expect(prompt).toContain("一人称（ボク・ぼく・俺・私など）を変えない");
+    expect(prompt).toContain("「です・ます」調の丁寧語");
+    const lines = prompt.split("\n");
+    const reviseExample = lines.find(
+      (line) => line.startsWith("出力: ") && line.includes('"status":"revise"'),
+    );
+    expect(reviseExample).toBeDefined();
+    const revised = JSON.parse(reviseExample!.slice("出力: ".length)) as {
+      revisedText: string;
+    };
+    // 一人称「俺」と口語の語尾を維持し、です・ます調へ変えていない
+    expect(revised.revisedText).toContain("俺");
+    expect(revised.revisedText).not.toMatch(/です|ます/);
+    // 元の罵倒語は残さない
+    expect(revised.revisedText).not.toContain("無能");
+    expect(revised.revisedText).not.toContain("クソ");
+  });
+
+  test("判定例の出力はすべて JSON として解析でき、pass / drop は revisedText を持たない", () => {
+    const lines = buildFilterSystemPrompt().split("\n");
+    for (const line of lines.filter((l) => l.startsWith("出力: "))) {
+      const parsed = JSON.parse(line.slice("出力: ".length)) as {
+        status: string;
+        revisedText: string | null;
+      };
+      if (parsed.status !== "revise") {
+        expect(parsed.revisedText).toBeNull();
+      }
+    }
+  });
+
   test("コードフェンスや前後説明文が付いた出力からも安全に JSON を抽出・パースできる", () => {
     const fenced = [
       "判定結果は以下の通りです。",
