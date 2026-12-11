@@ -583,7 +583,7 @@ export class AppState {
         mode: "loading",
         pillLabel: "ANALYZING",
         headline: providerHeadline,
-        description: "公開してよい内容か、表現を和らげるべきか判定しています。",
+        description: "書いた内容の要点をまとめています。",
         originalText,
         revisedLength,
         revisedOverLimitLabel: "",
@@ -620,8 +620,8 @@ export class AppState {
     if (this.filterDecision.status === "pass") {
       return {
         mode: "pass",
-        pillLabel: "PASS",
-        headline: "このまま投稿できます",
+        pillLabel: "SUMMARY",
+        headline: "言いたいことの要点",
         description: this.filterDecision.reason,
         originalText,
         revisedLength,
@@ -634,7 +634,7 @@ export class AppState {
       return {
         mode: "revise",
         pillLabel: "REVISE",
-        headline: "表現を少し和らげる提案があります",
+        headline: "相手への攻撃になりそうな部分を丸めた案があります",
         description: this.filterDecision.reason,
         originalText,
         revisedLength,

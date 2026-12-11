@@ -92,10 +92,10 @@
               <span class="step-badge">{onboarding.stepBadgeLabel}</span>
               <h6>AI文面フィルタの選択</h6>
               <p class="guide-text">
-                投稿前に文面を確認し、<strong>pass（そのまま投稿）</strong
-                >・<strong>revise（表現を和らげる提案）</strong>・<strong
-                  >drop（非公開ログへ退避）</strong
-                >を判定します。まず利用する AI
+                投稿前に、書いた内容の要点を1〜2文でまとめて表示します。愚痴や不満は止めずにそのまま投稿し、特定の相手への誹謗中傷や個人情報の晒しなど、よほど攻撃的・危険な場合だけ<strong
+                  >revise（元の口調のまま攻撃部分を丸めた案）</strong
+                >や<strong>drop（非公開ログへ退避）</strong
+                >を提案します。まず利用する AI
                 方式を選んでください（ブラウザ組み込み AI
                 対応端末ではAPIキー不要で利用できます）。
               </p>
