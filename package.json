@@ -30,7 +30,6 @@
     "check:ci": "bun --bun svelte-check --tsconfig ./tsconfig.json && bun check --no-script && bun fmt --check",
     "test": "bun test",
     "update": "ank-update",
-    "context": "ank-context",
     "changelog": "ank-changelog",
     "release:patch": "ank-release patch",
     "release:minor": "ank-release minor",
@@ -41,13 +40,6 @@
   "toolkitDev": {
     "release": {
       "changelogFile": "README/CHANGELOG.md"
-    },
-    "context": {
-      "outputFile": "context_poto.md",
-      "extraIgnore": [
-        "dev-dist/",
-        "public/icons/"
-      ]
     },
     "releaseNotes": {
       "intro": "poto (Poto Or Tuck Off) の最新リリースです。"
@@ -63,7 +55,7 @@
     "svelte": "^5.60.2"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#v1.0.0-pre.8",
+    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "svelte-check": "^4.7.9",
     "typescript": "^5.9.3",

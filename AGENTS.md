@@ -10,11 +10,11 @@
 - 適用スタック規約:
   - `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
 
-※本リポジトリ単体での実装は **Processor（Undertaker）** として進め、横断的な仕様変更・共通化が必要な場合は **Handler One（PM）**（またはユーザー）へ報告すること。単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
+※横断的な仕様変更・共通化が必要な場合はユーザーへ報告すること。単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
 
 ## 2. ブランチ・Worktree・PR 運用原則
 
-- **1 変更 1 ブランチ 1 PR**: `prime` ブランチへの直接コミット／直接 push を禁止し、目的別の作業ブランチ（`feat/*`, `fix/*`, `sec/*`, `docs/*`）から `gh pr create --base prime` で Pull Request を提出する。
+- **1 変更 1 ブランチ 1 PR**: `prime` ブランチへの直接コミット／直接 push を禁止し、目的別の作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）から `gh pr create --base prime` で Pull Request を提出する。
 - **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は、`.worktrees/<branch>`（`.gitignore` 対象）で物理ディレクトリを分離して作業し、PR 統合後に整理する。
 - **PR 同梱プレリリース**: プレリリース更新時は作業ブランチ上で `bun run release:pre -- --no-push` によりバージョン更新および `README/CHANGELOG.md` 更新コミットを同梱し、`prime` マージ後に `.github/workflows/release.yml` で自動タグ作成・GitHub Pre-release 公開を行う。
 
@@ -57,11 +57,26 @@
 - **Web 標準完結**:
   - Tauri や Electron などのネイティブ専用 API に依存せず、標準 Web API / PWA 仕様のみで完結させること。
 
-## 5. 検証ゲート（完了報告前に必須実行）
+## 5. コミット規約
+
+コミットメッセージの先頭には次の 5 種の接頭辞のみを使用する（`README/CHANGELOG.md`・リリースノート・アプリ内更新履歴の自動分類に使われる）。
+
+| 接頭辞    | 用途                                                                                       | 履歴・リリースノート |
+| :-------- | :----------------------------------------------------------------------------------------- | :------------------- |
+| `Add:`    | 機能・画面・オプションの追加                                                               | 掲載する             |
+| `Change:` | 既存の仕様・表示・挙動の変更                                                               | 掲載する             |
+| `Fix:`    | 不具合の修正                                                                               | 掲載する             |
+| `Remove:` | 機能・設定の削除                                                                           | 掲載する             |
+| `Dev:`    | 使う人から見た挙動が変わらない変更（テスト・リファクタ・ドキュメント・CI・バージョン更新） | 掲載しない           |
+
+- `Add:` / `Change:` / `Fix:` / `Remove:` の 1 行目には関数名・ファイル名・技術用語を書かず、使う人から見た変化を平易な日本語で書く。技術的な詳細は PR 本文に記載する。
+- `Dev:` も後から `git log` で意図が分かる平易な日本語で書く。
+
+## 6. 検証ゲート（完了報告前に必須実行）
 
 コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
 
 - 型・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check:ci`）
 - ユニットテスト: `bun test`
 - ビルド検証: `bun run build`
-- UI 実測検証（UI 変更時）: `chrome-devtools` MCP で実描画・レイアウト崩れ（PC 1280px / モバイル 390px）・テーマ切替・コンソールエラーゼロを確認
+- UI 実測検証（UI 変更時）: `chrome-devtools` MCP で実描画・レイアウト崩れ（PC 1280px / モバイル 390px）・テーマ切替・コンソールエラーゼロを確認（利用できない環境ではその旨を PR に明記する）
