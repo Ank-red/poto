@@ -1,8 +1,27 @@
 import { createAppDefines } from "@ankred/toolkit-dev/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json";
+
+/**
+ * ローカル LLM 用 ONNX Runtime の WASM（約 26 MB）を配信物から除外する。
+ * `@huggingface/transformers` はブラウザ実行時に jsDelivr の同一バージョンを読み込む設定（`wasmPaths`）を既定で使うため、
+ * バンドルへ同梱されるコピーは使われず、Cloudflare Workers の 1 ファイル 25 MiB 上限で配備が失敗する原因になる。
+ */
+function excludeOnnxRuntimeWasm(): Plugin {
+  return {
+    name: "poto-exclude-onnx-runtime-wasm",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      for (const fileName of Object.keys(bundle)) {
+        if (/(^|\/)ort-wasm[^/]*\.wasm$/.test(fileName)) {
+          delete bundle[fileName];
+        }
+      }
+    },
+  };
+}
 
 export default defineConfig({
   define: createAppDefines({
@@ -29,6 +48,7 @@ export default defineConfig({
   },
   plugins: [
     svelte(),
+    excludeOnnxRuntimeWasm(),
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
