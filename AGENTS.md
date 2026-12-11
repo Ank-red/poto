@@ -47,10 +47,9 @@
   - 外部由来の NG ワード文字列を `new RegExp` で動的コンパイルすることを絶対禁止とし、`src/core/filter/ahoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）で線形時間照合すること。
   - 購読 URL は `https:` 限定・リダイレクト先検証・認証情報付き拒否・ローカル/プライベート IP（IPv6 変換レンジ含む）拒否・10 秒タイムアウト・ストリーム 2MB 上限・50,000 語 / 128 文字制限を厳守すること。
   - SNS 応答由来の `postUrl` 等は保存時・描画時の双方で `http:` / `https:` スキーム検証を行うこと。
-- **Cloudflare Worker (`/api/x/*`) セキュリティ不変条件と Service Worker 境界**:
-  - `worker/index.ts` の `getCookieSecretMaterial` に公開値 `X_CLIENT_ID` へのフォールバックを持たせず、`X_SESSION_SECRET` / `X_CLIENT_SECRET`（最小 16 文字以上）のみ許可し未設定時は HTTP 500 で Fail-Closed とすること。
-  - `isSameOriginPost` で `Origin`/`Referer` 厳密一致、`Sec-Fetch-Site === "same-origin"` 限定、およびカスタムヘッダ `X-Poto-Request: 1` を必須検証し、添付サイズ上限（4 枚・単一 5MB・合計 20MB）も Worker 側で強制すること。
-  - `vite.config.ts` の `VitePWA` Workbox 設定では `/api/*` をナビゲーションフォールバックから除外し、X OAuth 認証フローを横取りしないこと。
+- **X への共有（サーバー処理・Secrets を持たない）**:
+  - X の API 連携・認証・投稿中継をサーバー側に持たせず、配信は Cloudflare Workers Static Assets の静的配信のみとすること。
+  - X への投稿は利用者の操作から Web Share API（`navigator.share`）で共有し、画像付き共有に非対応の環境では投稿画面（`https://x.com/intent/post`）と画像の保存・コピー補助へ切り替えること。共有用の本文・画像は投稿履歴へ保存しないこと。
 - **不採用文面・下書きの保護**:
   - `drop` 判定された文面を黙って破棄せず、IndexedDB (`poto-db`) の `private_logs` ストアへ退避できるようにし、タブ切替時にも執筆中の下書きが消失しないようにすること。
 - **並列送信のエラー耐性**:

@@ -4,9 +4,6 @@ export type ActiveView = "compose" | "private_logs" | "onboarding";
 /** 対応している投稿先SNSの種別 */
 export type TargetType = "misskey" | "mastodon" | "x";
 
-/** X（旧Twitter）の投稿連携方式 */
-export type XAuthMode = "intent" | "oauth" | "relay";
-
 /** UIカラーテーマ設定 */
 export type ThemePreference = "auto" | "light" | "dark";
 
@@ -140,8 +137,6 @@ export interface PostTarget {
   type: TargetType;
   /** アカウントをまとめる任意のグループ名（空欄時は単体表示） */
   group?: string;
-  /** Xターゲット時の連携方式（`intent`: 無料Web Intent / `oauth`: Workers OAuth / `relay`: 外部中継URL） */
-  xMode?: XAuthMode;
   /** Misskeyターゲット時のノート公開範囲（既定: `public`） */
   misskeyVisibility?: MisskeyVisibility;
   /** Misskeyターゲット時に連合なし（ローカル限定）で投稿するか */
@@ -184,14 +179,19 @@ export interface TargetPostResult {
   ok: boolean;
   /** 作成された投稿ID（取得できた場合） */
   postId?: string;
-  /** 作成された投稿URLまたは Web Intent URL（取得できた場合） */
+  /** 作成された投稿URL、または X の投稿画面 URL（取得できた場合） */
   postUrl?: string;
   /** 実際にアップロードした添付ファイル件数 */
   uploadedFileCount: number;
   /** 上限切り詰めが発生した場合の元の添付件数 */
   truncatedFromCount?: number;
-  /** 補足案内メッセージ（Web Intent 時の画像手動添付案内など） */
+  /** 補足案内メッセージ（X 共有時の画像添付案内など） */
   note?: string;
+  /**
+   * 利用者の操作で共有する本文と画像（X 向け）。
+   * メモリ上でのみ保持し、投稿履歴には保存しない。
+   */
+  share?: { text: string; files: File[] };
   /** 失敗時のエラーメッセージ */
   error?: string;
 }
@@ -286,20 +286,6 @@ export interface MastodonVerifyResult {
   acct?: string;
   /** UI表示用の結果サマリーメッセージ */
   message: string;
-}
-
-/** Cloudflare Workers 上の X OAuth 2.0 セッション状態 */
-export interface XOAuthSessionStatus {
-  /** Worker 側に `X_CLIENT_ID` が設定されているか */
-  configured: boolean;
-  /** 現在のブラウザが X OAuth ログイン済みか */
-  connected: boolean;
-  /** ログイン済みの X ユーザー名 */
-  username?: string;
-  /** ログイン済みの X 表示名 */
-  name?: string;
-  /** セッションに紐づいた投稿先ターゲットID */
-  targetId?: string;
 }
 
 /** AI文面フィルタの判定ステータス */

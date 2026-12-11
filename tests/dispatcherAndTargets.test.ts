@@ -2,9 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { PostDispatcherService } from "../src/core/targets/dispatcher";
 import { MisskeyTargetService } from "../src/core/targets/misskey";
 import {
+  buildXIntentUrl,
   countXWeightedLength,
-  POTO_REQUEST_HEADER_NAME,
-  POTO_REQUEST_HEADER_VALUE,
+  shareToX,
+  X_INTENT_POST_URL,
   X_URL_WEIGHTED_LENGTH,
   XTargetService,
 } from "../src/core/targets/x";
@@ -90,7 +91,6 @@ describe("PostDispatcherService", () => {
         id: "x-1",
         name: "X",
         type: "x",
-        xMode: "intent",
         maxTextLength: 280,
         maxFiles: 4,
         enabled: true,
@@ -236,7 +236,6 @@ describe("XTargetService", () => {
       id: "x-test",
       name: "X",
       type: "x",
-      xMode: "intent",
       maxTextLength: 280,
       maxFiles: 4,
       enabled: true,
@@ -252,94 +251,108 @@ describe("XTargetService", () => {
     expect(overJapanese.error).toContain("X換算 282文字");
   });
 
-  test("外部中継モードで Bearer トークンと原本ファイルを送信する", async () => {
+  test("送信時は API を呼ばず、共有用の本文・画像と投稿画面 URL を返す", async () => {
     const service = new XTargetService();
-    let capturedAuth: string | null = null;
-    let capturedText: FormDataEntryValue | null = null;
-
-    globalThis.fetch = (async (
-      _input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
-      const headers = new Headers(init?.headers);
-      capturedAuth = headers.get("Authorization");
-      const formData = init?.body as FormData;
-      capturedText = formData.get("text");
-      return new Response(
-        JSON.stringify({ id: "tw-1", url: "https://x.com/u/status/tw-1" }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      );
-    }) as typeof fetch;
+    let fetchCalled = false;
+    globalThis.fetch = (async () => {
+      fetchCalled = true;
+      return new Response("{}");
+    }) as unknown as typeof fetch;
 
     const target: PostTarget = {
-      id: "x-relay",
-      name: "X中継",
-      type: "x",
-      xMode: "relay",
-      endpoint: "https://relay.example.com/post",
-      token: "my-bearer",
-      maxTextLength: 280,
-      maxFiles: 20,
-      enabled: true,
-    };
-
-    const result = await service.post(target, {
-      text: "hello relay",
-      files: [],
-    });
-
-    expect(result.ok).toBe(true);
-    expect(result.postUrl).toBe("https://x.com/u/status/tw-1");
-    expect(capturedAuth).toBe("Bearer my-bearer");
-    expect(capturedText).toBe("hello relay");
-  });
-
-  test("OAuth モードの全 /api/x/* POST リクエストへ X-Poto-Request: 1 ヘッダを付与する", async () => {
-    const service = new XTargetService();
-    const sentRequests: Array<{ url: string; header: string | null }> = [];
-
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
-      const headers = new Headers(init?.headers);
-      sentRequests.push({
-        url: String(input),
-        header: headers.get(POTO_REQUEST_HEADER_NAME),
-      });
-      return new Response(
-        JSON.stringify({ id: "tw-2", url: "https://x.com/u/status/tw-2" }),
-        {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        },
-      );
-    }) as typeof fetch;
-
-    const target: PostTarget = {
-      id: "x-oauth",
+      id: "x-share",
       name: "X",
       type: "x",
-      xMode: "oauth",
       maxTextLength: 280,
       maxFiles: 4,
       enabled: true,
     };
+    const image = createDummyFile(
+      "photo.png",
+      "image/png",
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+    );
 
-    const postResult = await service.post(target, {
-      text: "oauth post",
-      files: [],
+    const result = await service.post(target, {
+      text: "共有テスト #poto",
+      files: [image],
     });
-    expect(postResult.ok).toBe(true);
 
-    await service.logoutOAuth();
+    expect(fetchCalled).toBe(false);
+    expect(result.ok).toBe(true);
+    expect(result.uploadedFileCount).toBe(0);
+    expect(result.share?.text).toBe("共有テスト #poto");
+    expect(result.share?.files).toHaveLength(1);
+    expect(result.share?.files[0]).toBe(image);
+    expect(result.postUrl).toBe(buildXIntentUrl("共有テスト #poto"));
+    expect(result.postUrl).toStartWith("https://x.com/intent/post?text=");
+    expect(result.note).toContain("X で共有");
+  });
 
-    expect(sentRequests).toEqual([
-      { url: "/api/x/post", header: POTO_REQUEST_HEADER_VALUE },
-      { url: "/api/x/logout", header: POTO_REQUEST_HEADER_VALUE },
-    ]);
+  test("投稿画面 URL は本文を引き渡し、本文が空ならパラメータを付けない", () => {
+    const url = new URL(buildXIntentUrl("こんにちは & さようなら"));
+    expect(url.origin + url.pathname).toBe(X_INTENT_POST_URL);
+    expect(url.searchParams.get("text")).toBe("こんにちは & さようなら");
+    expect(buildXIntentUrl("   ")).toBe(X_INTENT_POST_URL);
+  });
+
+  test("共有メニューに対応していれば本文と画像をまとめて共有する", async () => {
+    const image = createDummyFile("a.png", "image/png", new Uint8Array([1]));
+    let shared: ShareData | null = null;
+    const outcome = await shareToX(
+      { text: "本文", files: [image] },
+      {
+        canShare: () => true,
+        share: async (data) => {
+          shared = data ?? null;
+        },
+      },
+    );
+    expect(outcome).toBe("shared");
+    expect(shared!.text).toBe("本文");
+    expect(shared!.files).toEqual([image]);
+  });
+
+  test("画像を共有できない環境では本文だけ共有せず、投稿画面方式へ切り替える", async () => {
+    const image = createDummyFile("a.png", "image/png", new Uint8Array([1]));
+    let shareCalled = false;
+    const outcome = await shareToX(
+      { text: "本文", files: [image] },
+      {
+        canShare: () => false,
+        share: async () => {
+          shareCalled = true;
+        },
+      },
+    );
+    expect(outcome).toBe("unsupported");
+    expect(shareCalled).toBe(false);
+
+    expect(await shareToX({ text: "本文", files: [] }, {})).toBe("unsupported");
+    expect(await shareToX({ text: "本文", files: [] }, undefined)).toBe(
+      "unsupported",
+    );
+  });
+
+  test("共有メニューを閉じた場合は取りやめとして扱い、その他の失敗は投稿画面方式へ切り替える", async () => {
+    const cancelled = await shareToX(
+      { text: "本文", files: [] },
+      {
+        share: async () => {
+          throw new DOMException("閉じた", "AbortError");
+        },
+      },
+    );
+    expect(cancelled).toBe("cancelled");
+
+    const denied = await shareToX(
+      { text: "本文", files: [] },
+      {
+        share: async () => {
+          throw new DOMException("拒否", "NotAllowedError");
+        },
+      },
+    );
+    expect(denied).toBe("unsupported");
   });
 });

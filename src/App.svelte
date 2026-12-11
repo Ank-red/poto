@@ -88,10 +88,8 @@
   suspendEscape={app.confirmDialog !== null}
   settings={app.settings}
   storagePersisted={app.storagePersisted}
-  xOAuthSession={app.xOAuthSession}
   onSave={app.handleSaveSettings}
   onPersistSilently={app.handlePersistSettingsSilently}
-  onRefreshXOAuth={app.refreshXOAuthSession}
   onNgWordCachesUpdated={app.handleNgWordCachesUpdated}
   onOpenOnboarding={() => app.openOnboarding("ai")}
   onRequestClose={app.requestCloseSettings}

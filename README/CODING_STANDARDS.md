@@ -13,11 +13,10 @@
 
 階層が深くなりすぎることを避けつつ、**「裏方（ロジック・状態管理）」と「表側（デザイン・レイアウト）」をディレクトリ単位で明確に分離する。**
 
-### 裏方（ロジック・状態管理・Worker）
+### 裏方（ロジック・状態管理）
 
 - `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB・LocalStorage の永続化（`storage/storageService.ts`, `settingsService.ts`）、AI フィルタプロバイダ抽象化（`ai/providerRegistry.ts`, `ai/providers/*`）、Aho-Corasick 前段 NG ワード辞書（`filter/ahoCorasick.ts`, `ngWordService.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`media/imageConverter.ts`, `imageConvert.worker.ts`, `qualityMetrics.ts`, `autoQualitySearch.ts`）、および各 SNS 投稿アダプタ（`targets/misskey.ts`, `mastodon.ts`, `x.ts`, `dispatcher.ts`）など、UI フレームワーク（Svelte）に依存しない純粋な処理を配置する。
 - `src/states/`: Svelte 5 Runes を用いた画面状態・イベントハンドラ・表示用データの算出を担う `.svelte.ts` ファイル群（`appState.svelte.ts`, `settingsState.svelte.ts`, `onboardingState.svelte.ts`, `featureConfigState.svelte.ts`, `sendState.svelte.ts`）。
-- `worker/`: Cloudflare Workers エントリポイント（`index.ts`）。X OAuth 2.0 PKCE 認証・HttpOnly Cookie 暗号化・投稿中継を担う。
 
 ### 表側（デザイン・レイアウト）
 
@@ -58,7 +57,7 @@
 
 ## 4. ドキュメンテーション（JSDoc）
 
-- `src/core/` や `src/states/` や `worker/` など裏方のファイルで、外部から呼ばれるクラス・主要メソッド・重要な型定義には日本語で JSDoc（`/** ... */`）を記述する。
+- `src/core/` や `src/states/` など裏方のファイルで、外部から呼ばれるクラス・主要メソッド・重要な型定義には日本語で JSDoc（`/** ... */`）を記述する。
 - 処理内容が名前や実装から明らかな細かい補助関数や、`.svelte` 側の単純な記述については省略してよい。
 - 関数内部のインラインコメントは、処理の意図や制約（AVIF 再エンコード禁止の理由、Misskey API の仕様上の癖、IndexedDB トランザクションの注意点、CSRF/SSRF 防御の理由など）を補足する上で真に必要な箇所にのみ絞る。
 - Svelte ファイル内のマークアップは、必要に応じて責務ごとのセクションコメントで区切る。
@@ -89,11 +88,10 @@
 
 ## 7. セキュリティ・アルゴリズム規約
 
-- **外部由来 URL のスキーム検証**: SNS 応答や中継 API から受け取った `postUrl` 等の外部 URL は、保存時・描画時の双方で `http:` / `https:` スキームのみを許可し、`javascript:` 等による Stored / Reflected XSS を防止する。
+- **外部由来 URL のスキーム検証**: SNS 応答から受け取った `postUrl` 等の外部 URL は、保存時・描画時の双方で `http:` / `https:` スキームのみを許可し、`javascript:` 等による Stored / Reflected XSS を防止する。
 - **外部由来文字列の動的 `RegExp` 禁止**: NG ワード辞書など外部入力・購読データ由来の文字列から `new RegExp(...)` を生成してはならない。多パターン照合には `src/core/filter/ahoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）を使用し、線形時間計算量と ReDoS 耐性を保証する。
 - **SSRF / DoS 境界防御**: リモート辞書取得では `https:` 限定、リダイレクト先の再検証、ユーザー情報拒否、プライベート/ローカル IP（IPv6 変換レンジ含む）拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限、50,000 語・128 文字制限を必ず通す。
-- **Service Worker の API 除外**: `VitePWA` の Workbox 設定では `/api/*` をナビゲーションフォールバック対象から除外し、X OAuth 認証フロー（`/api/x/auth`, `/api/x/callback`）がキャッシュ済み HTML で横取りされないようにする。
-- **Worker Fail-Closed・CSRF 防御**: Cookie 暗号鍵には公開値（`X_CLIENT_ID`）を絶対に使用せず、16 文字以上のシークレット未設定時は HTTP 500 で Fail-Closed とする。状態変更 POST は `Origin`/`Referer` 厳密検証＋`Sec-Fetch-Site: same-origin`＋`X-Poto-Request: 1` ヘッダを必須とする。
+- **共有用データの非永続化**: X へ共有する本文・画像（`TargetPostResult.share`）はメモリ上でのみ保持し、投稿履歴（IndexedDB）へ保存しない。Web Share API は利用者の操作（クリック等）の中からのみ呼び出す。
 
 ---
 

@@ -81,8 +81,6 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // /api/*（X OAuth 認可開始・コールバック等）を Service Worker の SPA fallback 対象から除外する
-        navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ["**/*.{js,css,html,svg,ico,woff2}"],
         // BeerCSS の未使用フォントと、動的 import される巨大 WASM / ONNX / Worker チャンクを precache から除外する
         globIgnores: [

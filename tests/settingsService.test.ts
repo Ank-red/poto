@@ -39,7 +39,8 @@ describe("SettingsService", () => {
     expect(defaults.targets[1].mastodonVisibility).toBe("public");
     expect(defaults.targets[2].type).toBe("x");
     expect(defaults.targets[2].maxFiles).toBe(4);
-    expect(defaults.targets[2].xMode).toBe("intent");
+    expect(defaults.targets[2].endpoint).toBe("");
+    expect(service.isTargetReady(defaults.targets[2])).toBe(true);
   });
 
   test("sanitizeSettings が数値上限クランプ・トリム・Mastodon/X・reduceMotionを正規化する", () => {
@@ -71,6 +72,9 @@ describe("SettingsService", () => {
         {
           ...defaults.targets[2],
           name: "",
+          // 旧版で保存された中継先 URL・トークンは引き継がない
+          endpoint: "https://relay.example.com/post",
+          token: "old-relay-token",
           maxFiles: 0,
           maxTextLength: 0,
         },
@@ -100,6 +104,8 @@ describe("SettingsService", () => {
     expect(sanitized.targets[2].name).toBe("X");
     expect(sanitized.targets[2].maxFiles).toBe(4);
     expect(sanitized.targets[2].maxTextLength).toBe(280);
+    expect(sanitized.targets[2].endpoint).toBe("");
+    expect(sanitized.targets[2].token).toBe("");
   });
 
   test("moveTargetInList でアカウントの上下並べ替えと境界ガードが機能する", () => {

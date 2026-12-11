@@ -11,8 +11,10 @@ import type {
 import { sanitizeExternalHttpUrl } from "../url";
 
 function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
+  // 共有用の本文・画像はその場限りの操作に使うだけなので、履歴には残さない
+  const { share: _share, ...rest } = result;
   return {
-    ...result,
+    ...rest,
     postUrl: sanitizeExternalHttpUrl(result.postUrl),
   };
 }

@@ -4,10 +4,8 @@ import type {
   PostTarget,
   TargetAdapter,
   TargetPostResult,
-  XAuthMode,
-  XOAuthSessionStatus,
 } from "../types";
-import { normalizeSecureRemoteEndpoint, sanitizeExternalHttpUrl } from "../url";
+import { sanitizeExternalHttpUrl } from "../url";
 
 /** X（t.co）における URL 1件あたりの固定換算文字数 */
 export const X_URL_WEIGHTED_LENGTH = 23;
@@ -15,9 +13,8 @@ export const X_URL_WEIGHTED_LENGTH = 23;
 /** X ターゲットの既定添付ファイル上限 */
 export const X_DEFAULT_MAX_FILES = 4;
 
-/** Worker `/api/x/*` 状態変更 POST リクエストへ必須付与する CSRF 防御ヘッダ */
-export const POTO_REQUEST_HEADER_NAME = "X-Poto-Request";
-export const POTO_REQUEST_HEADER_VALUE = "1";
+/** X の投稿画面を開く URL */
+export const X_INTENT_POST_URL = "https://x.com/intent/post";
 
 const X_URL_PATTERN = /https?:\/\/[^\s\u3000<>"{}|\\^`[\]]+/gi;
 const TRAILING_PUNCTUATION_PATTERN = /[.,!?;:)'"\]}、。！？）」』】]+$/;
@@ -86,24 +83,6 @@ export function countXWeightedLength(text: string): number {
   return total;
 }
 
-/**
- * X 中継プロキシ（Cloudflare Workers `/api/x/post` または任意の外部中継URL）の
- * JSON レスポンス形式。
- *
- * リクエスト仕様:
- * - Method: `POST`
- * - Header: 外部中継URL時は任意で `Authorization: Bearer <target.token>`
- * - Body: `multipart/form-data`
- *   - `text`: 投稿本文 (`string`)
- *   - `files`: 添付ファイル (`File`、複数回 append)
- */
-interface XRelayResponse {
-  id?: string;
-  url?: string;
-  error?: string;
-  message?: string;
-}
-
 function isAvifFile(file: File): boolean {
   return (
     file.type.toLowerCase() === "image/avif" ||
@@ -112,11 +91,10 @@ function isAvifFile(file: File): boolean {
 }
 
 /**
- * X API v2 (`/2/media/upload`) は AVIF 形式に非対応のため、X OAuth 自動投稿時のみ
- * 原本 File とは別コピーを WebP/JPEG へ変換する。
- * ※Misskey 側の原本 AVIF パススルーには一切影響しない。
+ * X の投稿画面は AVIF 画像を受け付けないため、共有用に原本とは別のコピーを JPEG へ変換する。
+ * 変換できない環境では原本をそのまま返す（Misskey 等へ送る原本には影響しない）。
  */
-async function convertAvifForXApi(file: File): Promise<File> {
+export async function convertAvifForX(file: File): Promise<File> {
   if (
     !isAvifFile(file) ||
     typeof document === "undefined" ||
@@ -160,89 +138,88 @@ async function convertAvifForXApi(file: File): Promise<File> {
 }
 
 /**
- * X（旧Twitter）向け投稿アダプタサービスクラス。
- * 以下の3方式に対応する：
- * 1. `intent`: 無料・設定不要の Web Intent（公式投稿画面へ本文を引き渡す）
- * 2. `oauth`: Cloudflare Workers 同居の OAuth 2.0 PKCE エンドポイント（`/api/x/*`）経由の自動投稿
- * 3. `relay`: 設定画面で指定した任意の外部中継プロキシURL経由の自動投稿
+ * 本文を引き渡した X の投稿画面（公式 Web 画面、スマホでは公式アプリ）の URL を組み立てる。
+ * @param text 投稿本文
+ */
+export function buildXIntentUrl(text: string): string {
+  const url = new URL(X_INTENT_POST_URL);
+  if (text.trim().length > 0) {
+    url.searchParams.set("text", text);
+  }
+  return url.toString();
+}
+
+/** 共有シート呼び出しに必要な `navigator` の最小インターフェース */
+export interface ShareCapableNavigator {
+  share?: (data: ShareData) => Promise<void>;
+  canShare?: (data?: ShareData) => boolean;
+}
+
+/** X への共有を試みた結果 */
+export type XShareOutcome =
+  /** 端末の共有シートで共有した */
+  | "shared"
+  /** 共有シートを利用者が閉じた */
+  | "cancelled"
+  /** 共有シートが使えないため、投稿画面を開く方式へ切り替える必要がある */
+  | "unsupported";
+
+/**
+ * 端末の共有シート（Web Share API）で本文と画像を X へ渡す。
+ * 画像付きの共有に対応しない環境（多くの PC ブラウザ等）では `unsupported` を返し、
+ * 呼び出し側で投稿画面を開く方式と画像の保存・コピー補助へ切り替える。
+ * 利用者の操作（クリック等）の中から呼び出すこと。
+ * @param payload 共有する本文と画像
+ * @param nav 共有に使う `navigator`（テスト時の差し替え用）
+ */
+export async function shareToX(
+  payload: { text: string; files: readonly File[] },
+  nav: ShareCapableNavigator | undefined = typeof navigator === "undefined"
+    ? undefined
+    : (navigator as ShareCapableNavigator),
+): Promise<XShareOutcome> {
+  if (!nav || typeof nav.share !== "function") {
+    return "unsupported";
+  }
+
+  const files = [...payload.files];
+  const data: ShareData = {};
+  if (payload.text.trim().length > 0) {
+    data.text = payload.text;
+  }
+  if (files.length > 0) {
+    data.files = files;
+    // 画像を共有できない環境では、本文だけ共有して画像が抜け落ちるのを避ける
+    if (typeof nav.canShare !== "function" || !nav.canShare(data)) {
+      return "unsupported";
+    }
+  }
+
+  try {
+    await nav.share(data);
+    return "shared";
+  } catch (error: unknown) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      return "cancelled";
+    }
+    if (error instanceof Error && error.name === "AbortError") {
+      return "cancelled";
+    }
+    return "unsupported";
+  }
+}
+
+/**
+ * X（旧Twitter）向け投稿アダプタ。
+ * X の API 連携は行わず、送信時には本文と画像を共有用に準備するだけとする。
+ * 実際の共有は結果画面のボタン（利用者の操作）から `shareToX` で端末の共有シートを開くか、
+ * 非対応環境では投稿画面を開いて画像を保存・コピーしてもらう。
  */
 export class XTargetService implements TargetAdapter {
   readonly type = "x" as const;
 
   /**
-   * ターゲット設定から実際に使用する X 連携方式を判定する。
-   * @param target X ターゲット設定
-   */
-  resolveMode(target: PostTarget): XAuthMode {
-    if (
-      target.xMode === "intent" ||
-      target.xMode === "oauth" ||
-      target.xMode === "relay"
-    ) {
-      return target.xMode;
-    }
-    return target.endpoint?.trim() ? "relay" : "intent";
-  }
-
-  /**
-   * 同一オリジンの Cloudflare Worker (`/api/x/session`) から X OAuth 2.0 連携状態を取得する。
-   * ローカル開発サーバー等で Worker が動いていない場合は安全に未設定扱いへフォールバックする。
-   */
-  async fetchOAuthSession(): Promise<XOAuthSessionStatus> {
-    try {
-      const response = await fetch("/api/x/session", {
-        method: "GET",
-        credentials: "same-origin",
-      });
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!response.ok || !contentType.includes("application/json")) {
-        return { configured: false, connected: false };
-      }
-
-      const data = (await response.json()) as Partial<XOAuthSessionStatus>;
-      return {
-        configured: Boolean(data.configured),
-        connected: Boolean(data.connected),
-        username: typeof data.username === "string" ? data.username : undefined,
-        name: typeof data.name === "string" ? data.name : undefined,
-        targetId: typeof data.targetId === "string" ? data.targetId : undefined,
-      };
-    } catch {
-      return { configured: false, connected: false };
-    }
-  }
-
-  /**
-   * Cloudflare Worker 上の X OAuth 2.0 PKCE 認可開始URLを構築する。
-   * @param targetId 連携対象のターゲットID
-   * @param returnTo 認証後に復帰する画面種別
-   */
-  buildOAuthStartUrl(
-    targetId: string,
-    returnTo: "onboarding" | "settings" | "compose",
-  ): string {
-    const params = new URLSearchParams({
-      targetId,
-      returnTo,
-    });
-    return `/api/x/auth?${params.toString()}`;
-  }
-
-  /**
-   * Cloudflare Worker 上の X OAuth セッションCookieを破棄してログアウトする。
-   */
-  async logoutOAuth(): Promise<void> {
-    await fetch("/api/x/logout", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
-      },
-    });
-  }
-
-  /**
-   * 指定された X 連携方式に応じて投稿を実行する。
+   * 文字数を確認し、共有用の本文・画像（AVIF は JPEG へ変換したコピー）と投稿画面 URL を返す。
    * @param target 投稿先の X 設定
    * @param payload 投稿本文と添付ファイル一覧
    */
@@ -275,226 +252,23 @@ export class XTargetService implements TargetAdapter {
       };
     }
 
-    const mode = this.resolveMode(target);
-    if (mode === "intent") {
-      return this.postViaWebIntent(baseResult, payload);
-    }
-    if (mode === "oauth") {
-      return this.postViaWorkerOAuth(baseResult, target, payload);
-    }
-    return this.postViaExternalRelay(baseResult, target, payload);
-  }
-
-  private postViaWebIntent(
-    baseResult: Pick<
-      TargetPostResult,
-      "targetId" | "targetName" | "targetType"
-    >,
-    payload: PostPayload,
-  ): TargetPostResult {
-    const intentUrl = new URL("https://x.com/intent/tweet");
-    if (payload.text.trim().length > 0) {
-      intentUrl.searchParams.set("text", payload.text);
+    const shareFiles: File[] = [];
+    for (const file of payload.files) {
+      shareFiles.push(await convertAvifForX(file));
     }
 
-    const urlString = sanitizeExternalHttpUrl(intentUrl.toString());
-    const opened =
-      urlString && typeof window !== "undefined"
-        ? window.open(urlString, "_blank", "noopener,noreferrer")
-        : null;
-
-    const attachmentNote =
-      payload.files.length > 0
-        ? `Web Intent 仕様上、添付ファイル（${payload.files.length}件）は自動送信されないため X 側画面で手動添付してください。`
-        : undefined;
-
-    if (!opened) {
-      return {
-        ...baseResult,
-        ok: true,
-        postUrl: urlString,
-        uploadedFileCount: 0,
-        note:
-          attachmentNote ??
-          "ポップアップがブロックされた場合は、右の「投稿を開く」リンクから X の投稿画面を開いてください。",
-      };
-    }
-
+    const intentUrl = buildXIntentUrl(payload.text);
     return {
       ...baseResult,
       ok: true,
-      postUrl: urlString,
+      postUrl: sanitizeExternalHttpUrl(intentUrl) ?? intentUrl,
       uploadedFileCount: 0,
+      share: { text: payload.text, files: shareFiles },
       note:
-        attachmentNote ??
-        "X の投稿画面を開きました（無料 Web Intent モード）。",
+        shareFiles.length > 0
+          ? `「X で共有」から共有してください。画像を一緒に共有できない端末では X の投稿画面が開くので、下の画像を保存またはコピーして添付してください（${shareFiles.length}件）。`
+          : "「X で共有」から X の投稿画面を開いて投稿してください。",
     };
-  }
-
-  private async postViaWorkerOAuth(
-    baseResult: Pick<
-      TargetPostResult,
-      "targetId" | "targetName" | "targetType"
-    >,
-    target: PostTarget,
-    payload: PostPayload,
-  ): Promise<TargetPostResult> {
-    try {
-      const formData = new FormData();
-      formData.append("text", payload.text);
-      if (target.id.trim().length > 0) {
-        formData.append("targetId", target.id.trim());
-      }
-      const expectedHandle = target.accountHandle?.trim().replace(/^@+/, "");
-      if (expectedHandle) {
-        formData.append("expectedUsername", expectedHandle);
-      }
-
-      let convertedAvifCount = 0;
-      for (const file of payload.files) {
-        const prepared = await convertAvifForXApi(file);
-        if (prepared !== file) {
-          convertedAvifCount += 1;
-        }
-        formData.append("files", prepared, prepared.name);
-      }
-
-      const response = await fetch("/api/x/post", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          [POTO_REQUEST_HEADER_NAME]: POTO_REQUEST_HEADER_VALUE,
-        },
-        body: formData,
-      });
-
-      const data = await this.parseRelayResponse(response);
-      if (!response.ok) {
-        const serverMessage = data?.error ?? data?.message;
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error:
-            serverMessage ||
-            `X OAuth 自動投稿エンドポイントがエラーを返しました (HTTP ${response.status})`,
-        };
-      }
-
-      return {
-        ...baseResult,
-        ok: true,
-        postId: typeof data?.id === "string" ? data.id : undefined,
-        postUrl: sanitizeExternalHttpUrl(data?.url),
-        uploadedFileCount: payload.files.length,
-        note:
-          convertedAvifCount > 0
-            ? `X API の形式制約に合わせて、AVIF ${convertedAvifCount}件のみ X 宛てに JPEG 変換して送信しました（Misskey には AVIF のまま送信されます）。`
-            : undefined,
-      };
-    } catch (error: unknown) {
-      return {
-        ...baseResult,
-        ok: false,
-        uploadedFileCount: 0,
-        error:
-          error instanceof Error
-            ? error.message
-            : "X OAuth 自動投稿中に不明なエラーが発生しました。",
-      };
-    }
-  }
-
-  private async postViaExternalRelay(
-    baseResult: Pick<
-      TargetPostResult,
-      "targetId" | "targetName" | "targetType"
-    >,
-    target: PostTarget,
-    payload: PostPayload,
-  ): Promise<TargetPostResult> {
-    try {
-      const endpointUrl = this.normalizeRelayEndpoint(target.endpoint ?? "");
-
-      // 外部中継プロキシへは原本 File / Blob を無変換のまま渡す
-      const formData = new FormData();
-      formData.append("text", payload.text);
-      for (const file of payload.files) {
-        formData.append("files", file, file.name);
-      }
-
-      const headers = new Headers();
-      const token = target.token?.trim();
-      if (token) {
-        headers.set("Authorization", `Bearer ${token}`);
-      }
-
-      const response = await fetch(endpointUrl, {
-        method: "POST",
-        headers,
-        body: formData,
-      });
-
-      const data = await this.parseRelayResponse(response);
-
-      if (!response.ok) {
-        const serverMessage = data?.error ?? data?.message;
-        const detail = serverMessage
-          ? `X 中継エンドポイントがエラーを返しました (HTTP ${response.status}: ${serverMessage})`
-          : `X 中継エンドポイントがエラーを返しました (HTTP ${response.status})`;
-
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error: detail,
-        };
-      }
-
-      return {
-        ...baseResult,
-        ok: true,
-        postId: typeof data?.id === "string" ? data.id : undefined,
-        postUrl: sanitizeExternalHttpUrl(data?.url),
-        uploadedFileCount: payload.files.length,
-      };
-    } catch (error: unknown) {
-      return {
-        ...baseResult,
-        ok: false,
-        uploadedFileCount: 0,
-        error:
-          error instanceof Error
-            ? error.message
-            : "X への投稿中に不明なエラーが発生しました。",
-      };
-    }
-  }
-
-  private normalizeRelayEndpoint(endpoint: string): string {
-    const trimmed = endpoint.trim();
-    if (!trimmed) {
-      throw new Error(
-        "X 投稿用の中継エンドポイントURLが未設定です。設定画面から中継URLを指定するか、無料の Web Intent モードへ切り替えてください。",
-      );
-    }
-
-    return normalizeSecureRemoteEndpoint(trimmed, "X 中継エンドポイントURL");
-  }
-
-  private async parseRelayResponse(
-    response: Response,
-  ): Promise<XRelayResponse | null> {
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!contentType.includes("application/json")) {
-      return null;
-    }
-
-    try {
-      return (await response.json()) as XRelayResponse;
-    } catch {
-      return null;
-    }
   }
 }
 

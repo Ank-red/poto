@@ -19,7 +19,6 @@ import type {
   SetupIssue,
   TargetType,
   ThemePreference,
-  XAuthMode,
 } from "../types";
 
 const SETTINGS_STORAGE_KEY = "poto:settings:v1";
@@ -41,10 +40,6 @@ function sanitizePositiveInt(
     return max !== undefined ? Math.min(floored, max) : floored;
   }
   return fallback;
-}
-
-function isXAuthMode(value: unknown): value is XAuthMode {
-  return value === "intent" || value === "oauth" || value === "relay";
 }
 
 function isThemePreference(value: unknown): value is ThemePreference {
@@ -331,7 +326,7 @@ export class SettingsService {
   }
 
   /**
-   * X 用の初期ターゲット設定を生成する（デフォルトは無料・設定不要の Web Intent、最大4枚・280文字）。
+   * X 用の初期ターゲット設定を生成する（設定不要の共有方式、最大4枚・280文字）。
    * @param overrides 上書きする初期プロパティ
    */
   createXTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -340,7 +335,6 @@ export class SettingsService {
       name: "X",
       type: "x",
       group: "",
-      xMode: "intent",
       endpoint: "",
       token: "",
       accountHandle: "",
@@ -474,42 +468,22 @@ export class SettingsService {
   }
 
   /**
-   * X ターゲットの有効な連携方式を解決する（未指定時は既存URLの有無から後方互換判定）。
-   * @param target 対象のターゲット設定
-   */
-  resolveXMode(target: PostTarget): XAuthMode {
-    if (isXAuthMode(target.xMode)) {
-      return target.xMode;
-    }
-    return target.endpoint?.trim() ? "relay" : "intent";
-  }
-
-  /**
    * 指定ターゲットが投稿可能な設定状態を満たしているかを判定する。
+   * X は共有シートや投稿画面を使うため、追加の設定なしで常に投稿可能とする。
    * @param target 判定対象のターゲット
-   * @param xOAuthConnected Cloudflare Workers の X OAuth ログイン済み状態
    */
-  isTargetReady(target: PostTarget, xOAuthConnected = false): boolean {
+  isTargetReady(target: PostTarget): boolean {
     if (target.type === "misskey" || target.type === "mastodon") {
       return Boolean(target.endpoint?.trim() && target.token?.trim());
     }
-
-    const mode = this.resolveXMode(target);
-    if (mode === "intent") {
-      return true;
-    }
-    if (mode === "oauth") {
-      return xOAuthConnected;
-    }
-    return Boolean(target.endpoint?.trim());
+    return true;
   }
 
   /**
    * 現在の設定内容から未設定項目や不足している必須設定を洗い出して返す。
    * @param settings 現在のアプリ設定
-   * @param xOAuthConnected Cloudflare Workers の X OAuth ログイン済み状態
    */
-  getSetupIssues(settings: AppSettings, xOAuthConnected = false): SetupIssue[] {
+  getSetupIssues(settings: AppSettings): SetupIssue[] {
     const issues: SetupIssue[] = [];
 
     if (
@@ -584,22 +558,6 @@ export class SettingsService {
             severity: "warning",
           });
         }
-        continue;
-      }
-
-      const mode = this.resolveXMode(target);
-      if (mode === "oauth" && !xOAuthConnected) {
-        issues.push({
-          id: `target-${target.id}`,
-          message: `「${target.name}」は X OAuth 自動投稿モードですが未ログインです。設定画面から「Xでログイン」するか、無料の Web Intent モードへ切り替えてください。`,
-          severity: "warning",
-        });
-      } else if (mode === "relay" && !target.endpoint?.trim()) {
-        issues.push({
-          id: `target-${target.id}`,
-          message: `「${target.name}」の中継エンドポイントURLが未設定です。URLを指定するか、無料の Web Intent モードへ切り替えてください。`,
-          severity: "warning",
-        });
       }
     }
 
@@ -725,7 +683,6 @@ export class SettingsService {
         ...target,
         name: target.name.trim() || defaultTargetName(target.type),
         group: target.group?.trim() ?? "",
-        xMode: target.type === "x" ? this.resolveXMode(target) : undefined,
         misskeyVisibility:
           target.type === "misskey"
             ? this.resolveMisskeyVisibility(target)
@@ -742,8 +699,9 @@ export class SettingsService {
           target.type === "mastodon"
             ? sanitizeMimeTypes(target.mastodonSupportedMimeTypes)
             : undefined,
-        endpoint: target.endpoint?.trim() ?? "",
-        token: target.token?.trim() ?? "",
+        // X は外部連携を持たないため、旧版で保存した中継先 URL・トークンは保持しない
+        endpoint: target.type === "x" ? "" : (target.endpoint?.trim() ?? ""),
+        token: target.type === "x" ? "" : (target.token?.trim() ?? ""),
         accountHandle: target.accountHandle?.trim() ?? "",
         maxTextLength: sanitizePositiveInt(
           target.maxTextLength,
@@ -804,22 +762,15 @@ export class SettingsService {
       typeof raw.name === "string" && raw.name.trim().length > 0
         ? raw.name
         : defaultTargetName(type);
-    const endpoint = typeof raw.endpoint === "string" ? raw.endpoint : "";
-    const xMode: XAuthMode | undefined =
-      type === "x"
-        ? isXAuthMode(raw.xMode)
-          ? raw.xMode
-          : endpoint.trim()
-            ? "relay"
-            : "intent"
-        : undefined;
+    // X は外部連携を持たないため、旧版で保存した中継先 URL・トークンは読み込まない
+    const endpoint =
+      type !== "x" && typeof raw.endpoint === "string" ? raw.endpoint : "";
 
     return {
       id,
       name,
       type,
       group: typeof raw.group === "string" ? raw.group.trim() : "",
-      xMode,
       misskeyVisibility:
         type === "misskey"
           ? isMisskeyVisibility(raw.misskeyVisibility)
@@ -839,7 +790,7 @@ export class SettingsService {
           ? sanitizeMimeTypes(raw.mastodonSupportedMimeTypes)
           : undefined,
       endpoint,
-      token: typeof raw.token === "string" ? raw.token : "",
+      token: type !== "x" && typeof raw.token === "string" ? raw.token : "",
       accountHandle:
         typeof raw.accountHandle === "string" ? raw.accountHandle : "",
       maxTextLength: sanitizePositiveInt(

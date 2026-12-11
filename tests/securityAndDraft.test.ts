@@ -91,45 +91,28 @@ describe("[PT-01] 外部投稿 URL サニタイズ (sanitizeExternalHttpUrl)", (
         { status: 200, headers: { "Content-Type": "application/json" } },
       )) as typeof fetch;
 
+    // X は外部応答を使わず、自前で組み立てた https の投稿画面 URL だけを返す
     const xService = new XTargetService();
-    const xOAuthRes = await xService.post(
+    const xRes = await xService.post(
       {
-        id: "x-oauth",
+        id: "x-share",
         name: "X",
         type: "x",
-        xMode: "oauth",
         maxTextLength: 280,
         maxFiles: 4,
         enabled: true,
       },
-      { text: "hello", files: [] },
+      { text: "javascript:alert(1)", files: [] },
     );
-    expect(xOAuthRes.ok).toBe(true);
-    expect(xOAuthRes.postUrl).toBeUndefined();
-
-    const xRelayRes = await xService.post(
-      {
-        id: "x-relay",
-        name: "X Relay",
-        type: "x",
-        xMode: "relay",
-        endpoint: "https://relay.example.com/post",
-        maxTextLength: 280,
-        maxFiles: 4,
-        enabled: true,
-      },
-      { text: "hello", files: [] },
-    );
-    expect(xRelayRes.ok).toBe(true);
-    expect(xRelayRes.postUrl).toBeUndefined();
+    expect(xRes.ok).toBe(true);
+    expect(xRes.postUrl).toStartWith("https://x.com/intent/post?");
   });
 });
 
 describe("[PT-07] リモート SNS URL の https 強制・SSRF 拒否・localStorage 保護", () => {
-  test("Misskey / Mastodon / X Relay が平文 http やプライベート IP を拒否する", async () => {
+  test("Misskey / Mastodon が平文 http やプライベート IP を拒否する", () => {
     const misskey = new MisskeyTargetService();
     const mastodon = new MastodonTargetService();
-    const xService = new XTargetService();
 
     const blockedOrigins = [
       "http://misskey.io",
@@ -152,22 +135,6 @@ describe("[PT-07] リモート SNS URL の https 強制・SSRF 拒否・localSto
     expect(mastodon.normalizeOrigin("mastodon.social")).toBe(
       "https://mastodon.social",
     );
-
-    const relayResult = await xService.post(
-      {
-        id: "x-http",
-        name: "X Relay",
-        type: "x",
-        xMode: "relay",
-        endpoint: "http://relay.example.com/post",
-        maxTextLength: 280,
-        maxFiles: 4,
-        enabled: true,
-      },
-      { text: "test", files: [] },
-    );
-    expect(relayResult.ok).toBe(false);
-    expect(relayResult.error).toContain("https://");
   });
 
   test("SettingsService.saveSettings が QuotaExceededError 時にクラッシュせず false を返す", () => {

@@ -1,10 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type {
-    AppSettings,
-    CachedNgWordList,
-    XOAuthSessionStatus,
-  } from "../core/types";
+  import type { AppSettings, CachedNgWordList } from "../core/types";
   import { activateModalFocus } from "../core/ui/modalFocus";
   import { SettingsState } from "../states/settingsState.svelte.ts";
   import AiFilterSettingsSection from "./settings/AiFilterSettingsSection.svelte";
@@ -17,10 +13,8 @@
     suspendEscape?: boolean;
     settings: AppSettings;
     storagePersisted: boolean;
-    xOAuthSession: XOAuthSessionStatus;
     onSave: (nextSettings: AppSettings) => void;
     onPersistSilently: (nextSettings: AppSettings) => void;
-    onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
     onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
     onOpenOnboarding: () => void;
     onRequestClose: (isDirty: boolean) => void;
@@ -32,10 +26,8 @@
     suspendEscape = false,
     settings,
     storagePersisted,
-    xOAuthSession,
     onSave,
     onPersistSilently,
-    onRefreshXOAuth,
     onNgWordCachesUpdated,
     onOpenOnboarding,
     onRequestClose,
@@ -49,7 +41,6 @@
     onSave: (next) => onSave(next),
     onPersistSilently: (next) => onPersistSilently(next),
     onClose: () => onClose(),
-    onRefreshXOAuth: () => onRefreshXOAuth(),
     onNgWordCachesUpdated: (caches) => onNgWordCachesUpdated?.(caches),
   });
 
@@ -60,16 +51,9 @@
   $effect(() => {
     if (open && !wasOpen) {
       activeTab = "settings";
-      settingsState.openFrom(settings, xOAuthSession);
+      settingsState.openFrom(settings);
     }
     wasOpen = open;
-  });
-
-  // モーダル開放中の X OAuth セッション更新はドラフトを壊さずセッション情報のみ同期する
-  $effect(() => {
-    if (open) {
-      settingsState.syncXOAuthSession(xOAuthSession);
-    }
   });
 
   // モーダル開放時のフォーカス移動・Tab トラップ・閉時フォーカス復帰
@@ -155,8 +139,7 @@
     </div>
     {#if activeTab === "settings"}
       <p class="modal-subtitle">
-        APIキー・投稿先設定は端末内の LocalStorage に保存されます（X OAuth
-        のみ暗号化 HttpOnly Cookie）。
+        APIキー・投稿先設定は端末内の LocalStorage に保存されます。
       </p>
     {/if}
   </div>
@@ -728,141 +711,15 @@
                   </nav>
                 </div>
               {:else}
-                <!-- X 固有設定（3モード選択: Web Intent / Workers OAuth / 外部中継URL） -->
-                {@const xMode = target.xMode ?? "intent"}
+                <!-- X 固有設定（共有メニュー・投稿画面のみ） -->
                 <div class="field-block poto-stack">
-                  <span class="mini-label">X 連携方式</span>
-                  <nav class="group connected mode-nav" aria-label="X連携方式">
-                    <button
-                      type="button"
-                      class="small"
-                      class:active={xMode === "intent"}
-                      aria-pressed={xMode === "intent"}
-                      onclick={() =>
-                        settingsState.setXMode(target.id, "intent")}
-                    >
-                      無料 Web Intent
-                    </button>
-                    <button
-                      type="button"
-                      class="small"
-                      class:active={xMode === "oauth"}
-                      aria-pressed={xMode === "oauth"}
-                      onclick={() => settingsState.setXMode(target.id, "oauth")}
-                    >
-                      OAuth 自動投稿
-                    </button>
-                    <button
-                      type="button"
-                      class="small"
-                      class:active={xMode === "relay"}
-                      aria-pressed={xMode === "relay"}
-                      onclick={() => settingsState.setXMode(target.id, "relay")}
-                    >
-                      外部中継URL
-                    </button>
-                  </nav>
-
-                  {#if xMode === "intent"}
-                    <p class="field-hint">
-                      APIキー・課金不要。送信時に X
-                      の公式投稿画面へ本文を自動入力して開きます（添付ファイルは
-                      X 側画面で手動追加します）。
-                    </p>
-                  {:else if xMode === "oauth"}
-                    <div class="row wrap tiny-space auth-row">
-                      {#if settingsState.xOAuthSession.connected}
-                        <span class="field-hint is-ok">
-                          連携済み:
-                          {settingsState.xOAuthSession.username
-                            ? `@${settingsState.xOAuthSession.username}`
-                            : "ログイン中"}
-                        </span>
-                        <button
-                          type="button"
-                          class="border small"
-                          onclick={() =>
-                            void settingsState.logoutXOAuth(target.id)}
-                        >
-                          <i aria-hidden="true">logout</i>
-                          <span>連携解除</span>
-                        </button>
-                      {:else if settingsState.xOAuthSession.configured}
-                        <button
-                          type="button"
-                          class="small"
-                          onclick={() => settingsState.startXOAuth(target)}
-                        >
-                          <i aria-hidden="true">login</i>
-                          <span>X でログインして連携（OAuth 2.0）</span>
-                        </button>
-                      {:else}
-                        <p class="field-hint is-error">
-                          Cloudflare Workers に <code>X_CLIENT_ID</code>
-                          が未設定です。Worker Secrets に設定（Callback URL:
-                          <code>https://poto.ank.red/api/x/callback</code
-                          >）するか、無料の Web Intent をご利用ください。
-                        </p>
-                      {/if}
-                    </div>
-                    <p class="field-hint">
-                      Cloudflare Workers 同居の <code>/api/x/*</code> を利用します（X
-                      API の従量課金クレジットが必要。X宛ての AVIF のみ JPEG へ自動変換）。
-                    </p>
-                  {:else}
-                    <div class="field label border">
-                      <input
-                        id={`endpoint-${target.id}`}
-                        class="active"
-                        type="url"
-                        bind:value={target.endpoint}
-                        placeholder="https://your-worker.workers.dev/x/post"
-                      />
-                      <label class="active" for={`endpoint-${target.id}`}>
-                        中継エンドポイントURL
-                      </label>
-                    </div>
-                    <p class="field-hint">
-                      <code>POST multipart/form-data</code>（<code>text</code>,
-                      <code>files</code>）を受け取り
-                      <code>{"{ id, url }"}</code> を返す中継プロキシURLを指定します。
-                    </p>
-
-                    <div class="row wrap tiny-space secret-row">
-                      <div class="field label border input-grow">
-                        <input
-                          id={`token-${target.id}`}
-                          class="active"
-                          type={settingsState.visibleTokens[target.id]
-                            ? "text"
-                            : "password"}
-                          autocomplete="off"
-                          bind:value={target.token}
-                          placeholder="Authorization: Bearer に付与するトークン（任意）"
-                        />
-                        <label class="active" for={`token-${target.id}`}>
-                          中継用 Bearer トークン（任意）
-                        </label>
-                      </div>
-                      <button
-                        type="button"
-                        class="border small"
-                        onclick={() =>
-                          settingsState.toggleTokenVisibility(target.id)}
-                      >
-                        <i aria-hidden="true">
-                          {settingsState.visibleTokens[target.id]
-                            ? "visibility_off"
-                            : "visibility"}
-                        </i>
-                        <span>
-                          {settingsState.visibleTokens[target.id]
-                            ? "隠す"
-                            : "表示"}
-                        </span>
-                      </button>
-                    </div>
-                  {/if}
+                  <span class="mini-label">X への投稿方法</span>
+                  <p class="field-hint">
+                    ログインや API キーは不要です。送信後に表示される「X
+                    で共有」から、端末の共有メニューで本文と画像を X
+                    へ渡します。共有メニューで画像を渡せない端末では X
+                    の投稿画面を開き、画像を保存・コピーして添付できます。
+                  </p>
                 </div>
               {/if}
 

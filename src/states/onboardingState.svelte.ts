@@ -3,7 +3,6 @@ import { IMAGE_FORMAT_OPTIONS } from "../core/media/types";
 import { settingsService } from "../core/storage/settingsService";
 import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
-import { xTargetService } from "../core/targets/x";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -14,8 +13,6 @@ import type {
   ImageConvertQualityMode,
   MastodonVisibility,
   PostTarget,
-  XAuthMode,
-  XOAuthSessionStatus,
 } from "../core/types";
 import {
   AiConfigController,
@@ -175,12 +172,6 @@ export class OnboardingState {
   /** Mastodon の接続確認状態 */
   mastodonCheck = $state<CheckStatus>({ loading: false });
 
-  /** Cloudflare Workers 側の X OAuth セッション状態 */
-  xOAuthSession = $state<XOAuthSessionStatus>({
-    configured: false,
-    connected: false,
-  });
-
   /** AI プロバイダ可用性診断・モデルダウンロード制御 */
   readonly aiConfig = new AiConfigController();
 
@@ -230,11 +221,6 @@ export class OnboardingState {
   /** 編集対象の X ターゲット（無ければ null） */
   readonly xTarget = $derived.by<PostTarget | null>(
     () => this.draft.targets.find((target) => target.type === "x") ?? null,
-  );
-
-  /** 現在選択中の X 連携モード */
-  readonly currentXMode = $derived.by<XAuthMode>(() =>
-    this.xTarget ? settingsService.resolveXMode(this.xTarget) : "intent",
   );
 
   /** 完了サマリー用の AI フィルタ表示文字列 */
@@ -309,34 +295,20 @@ export class OnboardingState {
           return `${target.name}${handle}`;
         }
 
-        const mode = settingsService.resolveXMode(target);
-        if (mode === "intent") {
-          return `${target.name}（無料 Web Intent）`;
-        }
-        if (mode === "oauth") {
-          return this.xOAuthSession.connected
-            ? `${target.name}（OAuth 連携済み${this.xOAuthSession.username ? `: @${this.xOAuthSession.username}` : ""}）`
-            : `${target.name}（OAuth 未ログイン）`;
-        }
-        return target.endpoint?.trim()
-          ? `${target.name}（外部中継URL設定済み）`
-          : `${target.name}（外部中継URL未設定）`;
+        return `${target.name}（共有メニュー・投稿画面）`;
       }),
   );
 
   private readonly onPersistDraft: (draft: AppSettings) => void;
   private readonly onComplete: (finalSettings: AppSettings) => void;
-  private readonly onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
 
   constructor(options: {
     onPersistDraft: (draft: AppSettings) => void;
     onComplete: (finalSettings: AppSettings) => void;
-    onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
     onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
   }) {
     this.onPersistDraft = options.onPersistDraft;
     this.onComplete = options.onComplete;
-    this.onRefreshXOAuth = options.onRefreshXOAuth;
     this.ngConfig = new NgWordConfigController({
       onCachesUpdated: options.onNgWordCachesUpdated,
     });
@@ -350,14 +322,9 @@ export class OnboardingState {
   /**
    * 現在の設定と X OAuth セッション状態からセットアップ画面を初期化する。
    * @param source 現在のアプリ設定
-   * @param xSession 現在の X OAuth 状態
    * @param initialStep 初期表示するステップ識別子
    */
-  loadFrom(
-    source: AppSettings,
-    xSession: XOAuthSessionStatus,
-    initialStep: OnboardingStepId = "ai",
-  ): void {
+  loadFrom(source: AppSettings, initialStep: OnboardingStepId = "ai"): void {
     const cloned = structuredClone($state.snapshot(source));
 
     if (!cloned.targets.some((target) => target.type === "misskey")) {
@@ -385,8 +352,6 @@ export class OnboardingState {
       endpoint: target.endpoint ?? "",
       token: target.token ?? "",
       accountHandle: target.accountHandle ?? "",
-      xMode:
-        target.type === "x" ? settingsService.resolveXMode(target) : undefined,
       misskeyVisibility:
         target.type === "misskey"
           ? settingsService.resolveMisskeyVisibility(target)
@@ -402,7 +367,6 @@ export class OnboardingState {
     }));
 
     this.draft = cloned;
-    this.xOAuthSession = { ...xSession };
     this.step = initialStep;
     this.transitionDirection = 1;
     this.geminiCheck = { loading: false };
@@ -465,14 +429,6 @@ export class OnboardingState {
       this.draft.imageConvert.webpLossless = false;
     }
   };
-
-  /**
-   * 初期化後に非同期解決された X OAuth セッション状態をドラフトを壊さず同期する。
-   * @param xSession 最新の X OAuth セッション状態
-   */
-  syncXOAuthSession(xSession: XOAuthSessionStatus): void {
-    this.xOAuthSession = { ...xSession };
-  }
 
   /** 指定ステップへ移動し、移動方向を記録する。 */
   goToStep = (nextStep: OnboardingStepId): void => {
@@ -811,43 +767,6 @@ export class OnboardingState {
       target.enabled = false;
     }
     this.nextStep();
-  };
-
-  /** X ターゲットの連携方式を切り替える。 */
-  selectXMode = (mode: XAuthMode): void => {
-    const target = this.xTarget;
-    if (!target) {
-      return;
-    }
-    target.xMode = mode;
-    if (mode === "intent") {
-      target.enabled = true;
-    }
-  };
-
-  /**
-   * 現在のドラフトを保存した上で Cloudflare Workers の X OAuth 2.0 PKCE 認可へ遷移する。
-   */
-  startXOAuth = (): void => {
-    const target = this.xTarget;
-    if (!target) {
-      return;
-    }
-    target.xMode = "oauth";
-    this.persistDraftWithoutCompleting();
-    window.location.href = xTargetService.buildOAuthStartUrl(
-      target.id,
-      "onboarding",
-    );
-  };
-
-  /** X OAuth セッションからログアウトし状態を更新する。 */
-  logoutXOAuth = async (): Promise<void> => {
-    await xTargetService.logoutOAuth();
-    this.xOAuthSession = await this.onRefreshXOAuth();
-    if (this.xTarget) {
-      this.xTarget.accountHandle = "";
-    }
   };
 
   /** X ステップを個別スキップする（OFF にして完了サマリーへ進む）。 */

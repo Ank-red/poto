@@ -2,6 +2,7 @@
   import type { TargetPostResult } from "../core/types";
   import { sanitizeExternalHttpUrl } from "../core/url";
   import type { PostHistoryViewModel } from "../states/appState.svelte.ts";
+  import XSharePanel from "./XSharePanel.svelte";
 
   interface PostHistoryListProps {
     latestResults: TargetPostResult[] | null;
@@ -66,7 +67,9 @@
           class:is-fail={!result.ok}
         >
           <div class="row wrap tiny-space result-main">
-            <span class="result-badge">{result.ok ? "成功" : "失敗"}</span>
+            <span class="result-badge"
+              >{result.ok ? (result.share ? "共有待ち" : "成功") : "失敗"}</span
+            >
             <span class="result-name">{result.targetName}</span>
             {#if result.uploadedFileCount > 0}
               <span class="result-files">
@@ -76,7 +79,7 @@
                 {/if}
               </span>
             {/if}
-            {#if safePostUrl}
+            {#if safePostUrl && !result.share}
               <a
                 class="result-link"
                 href={safePostUrl}
@@ -90,6 +93,13 @@
           </div>
           {#if result.note}
             <p class="result-note">{result.note}</p>
+          {/if}
+          {#if result.ok && result.share}
+            <XSharePanel
+              text={result.share.text}
+              files={result.share.files}
+              intentUrl={result.postUrl}
+            />
           {/if}
           {#if result.error}
             <p class="result-error">{result.error}</p>
