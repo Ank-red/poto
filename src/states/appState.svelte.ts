@@ -16,6 +16,7 @@ import {
   resolveValidatedMiAuthSessionId,
 } from "../core/targets/misskey";
 import { countXWeightedLength } from "../core/targets/x";
+import { runViewTransition } from "../core/ui/viewTransition";
 import { themeService } from "../core/theme/themeService";
 import type {
   ActiveView,
@@ -833,7 +834,12 @@ export class AppState {
     this.currentDraftText = latest.text;
     this.currentDraftFiles = latest.files;
     this.flushPendingDraftSave();
-    this.activeView = view;
+    runViewTransition(
+      () => {
+        this.activeView = view;
+      },
+      { reduceMotion: this.settings.reduceMotion },
+    );
   };
 
   /** 未設定ガイドバナーの折りたたみ状態を切り替える。 */
@@ -882,7 +888,12 @@ export class AppState {
     this.settingsOpen = false;
     this.onboardingInitialStep = step;
     this.onboardingKey += 1;
-    this.activeView = "onboarding";
+    runViewTransition(
+      () => {
+        this.activeView = "onboarding";
+      },
+      { reduceMotion: this.settings.reduceMotion },
+    );
   };
 
   /** 初回セットアップ完了時に設定を保存して通常の投稿画面へ遷移する。 */
@@ -890,7 +901,12 @@ export class AppState {
     this.settings = nextSettings;
     settingsService.saveSettings(nextSettings);
     themeService.applyPreference(nextSettings.themePreference);
-    this.activeView = "compose";
+    runViewTransition(
+      () => {
+        this.activeView = "compose";
+      },
+      { reduceMotion: nextSettings.reduceMotion },
+    );
     this.setNotice({
       tone: "success",
       text: "初回セットアップを保存しました。いつでも上部の「設定」から変更できます。",

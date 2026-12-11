@@ -1,5 +1,16 @@
 # 更新履歴
 
+## [1.0.0-pre.1] - 2026-12-11
+
+### 🛠️ 変更・改善
+
+- アプリとしてインストールしたときの見た目と画面の切り替えを改善 ([`4ccd5fb`](https://github.com/Ank-red/poto/commit/4ccd5fb))
+- AI チェックを検閲ではなく言いたいことの要点まとめに変え、改善案は元の口調のまま出すように変更 ([`1ae0de1`](https://github.com/Ank-red/poto/commit/1ae0de1))
+
+### 🗑️ 削除
+
+- X への自動投稿とログイン連携をやめ、送信後の「X で共有」から投稿する形に変更 ([`5558d1c`](https://github.com/Ank-red/poto/commit/5558d1c))
+
 ## [0.1.1-pre.3] - 2026-12-08
 
 ### ✨ 追加
@@ -8,6 +19,7 @@
 
 ### 🐛 修正
 
+- 共有NGワード辞書プリセットの大文字ファイル名URLを修正 ([`cfb2fb2`](https://github.com/Ank-red/poto/commit/cfb2fb2))
 - 外部URLサニタイズとMiAuth検証および下書き同期・ストレージ保護を強化 ([`fb81a19`](https://github.com/Ank-red/poto/commit/fb81a19))
 
 ### 📝 その他
