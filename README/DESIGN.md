@@ -12,7 +12,7 @@
 
 - **フロントエンド**: Svelte 5 (Runes: `$state`, `$derived`, `$derived.by`, `$props`, `$effect`) + TypeScript + BeerCSS
 - **ビルド / ランタイム**: Vite + Bun + `vite-plugin-pwa` (Service Worker / Workbox)
-- **エッジ中継**: Cloudflare Workers (`worker/index.ts`, X OAuth 2.0 PKCE 認証・AES-GCM HttpOnly Cookie・投稿中継)
+- **配信**: Cloudflare Workers Static Assets（静的配信のみ・サーバー側処理なし）
 - **AI フィルタ (`AiFilterProvider` 抽象化)**:
   - ブラウザ組み込み AI（Chrome Prompt API `LanguageModel`）
   - クラウド API（`@google/genai` SDK / `gemini-4-hydrogen`）
@@ -55,19 +55,12 @@
    - `Promise.allSettled` で全有効ターゲットへ並列送信し、一部失敗時は下書き保持＋失敗ターゲットのみの再送信を提供する。
    - **Misskey**: `/api/drive/files/create` へ AVIF を無変換アップロードし `/api/notes/create` で投稿（MiAuth 対応）。
    - **Mastodon**: 動的アプリ登録 OAuth 2.0 PKCE、`/api/v2/media` の `HTTP 202` 指数バックオフポーリング、`/api/v1/statuses` 投稿。インスタンスの対応 MIME に `image/avif` が無い場合のみ自動フォールバックする。
-   - **X**: `intent`（Web Intent）/ `oauth`（Cloudflare Workers `/api/x/*`）/ `relay`（外部中継 URL）の 3 方式に対応。CJK 2 ウェイト・URL 23 文字換算を適用し、X OAuth 時の AVIF のみ別コピーを WebP/JPEG へフォールバックする。
+   - **X**: API 連携は行わず、送信時は本文と画像（AVIF は別コピーを WebP/JPEG へ変換）を共有用に準備するだけとする。結果欄の「X で共有」（利用者の操作）から Web Share API（`navigator.share`）で共有し、画像付き共有に非対応の環境では `https://x.com/intent/post` を開いて画像の保存・クリップボードコピーを補助する。CJK 2 ウェイト・URL 23 文字換算を適用する。共有用の画像は投稿履歴へ保存しない。
 
-## 5. Cloudflare Worker セキュリティ設計 (`worker/index.ts`)
+## 5. 配信とセキュリティヘッダー
 
-- **Cookie 暗号鍵の Fail-Closed 検証 (`getCookieSecretMaterial`)**:
-  - 公開値 `X_CLIENT_ID` へのフォールバックを完全に禁止し、`X_SESSION_SECRET` または `X_CLIENT_SECRET`（最小 16 文字以上）のみ許可する。未設定・16 文字未満の状態で認可／投稿／構成済みセッション確認が行われた場合は HTTP 500 で Fail-Closed とする。
-- **CSRF 厳格防御 (`isSameOriginPost`)**:
-  - `Origin` ヘッダが存在する場合は `url.origin` との厳密一致を必須化。
-  - `Origin` 欠落時は `Referer` のオリジン一致を要求し、両方欠落は 403 拒否する。
-  - `Sec-Fetch-Site` は `"same-origin"` のみ許可し、`"same-site"` / `"cross-site"` / `"none"` は 403 拒否する。
-  - フロントエンド (`src/core/targets/x.ts`) の全 `/api/x/*` POST リクエストに `X-Poto-Request: 1` カスタムヘッダを付与し、Worker 側で必須検証する。
-- **添付サイズ・枚数上限**:
-  - Worker 側でも X へのアップロード上限（最大 4 枚、単一ファイル 5MB、合計 20MB）と `Content-Length` 事前上限を検証し、超過時は 400 / 413 を返却する。
+- `poto.ank.red` は Cloudflare Workers Static Assets で `./dist` を静的配信するのみで、サーバー側の処理・Secrets・Cookie を持たない。
+- セキュリティヘッダー（CSP・`X-Frame-Options`・`Permissions-Policy` 等）は `public/_headers` で全レスポンスへ付与する。
 
 ## 6. ストレージ設計
 
@@ -83,8 +76,6 @@
 ## 7. ディレクトリ構成
 
 ```text
-├── worker/
-│   └── index.ts                  # Cloudflare Worker (/api/x/* OAuth・投稿中継・CSRF/サイズ検証)
 ├── src/
 │   ├── core/
 │   │   ├── ai/                   # AiFilterProvider 抽象化・Gemini / Chrome Prompt API / Gemma 4 E2B

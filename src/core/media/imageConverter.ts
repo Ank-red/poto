@@ -244,12 +244,11 @@ export function buildTargetMediaFileName(
 
 /**
  * 指定ターゲットが AVIF アップロード非対応かどうかを判定する。
- * X OAuth 自動投稿および `mastodonSupportedMimeTypes` に `image/avif` が含まれない Mastodon が該当する。
+ * X（投稿画面が AVIF を受け付けない）および `mastodonSupportedMimeTypes` に `image/avif` が含まれない Mastodon が該当する。
  */
 export function targetRequiresAvifFallback(target: PostTarget): boolean {
   if (target.type === "x") {
-    // X API v2 (`/2/media/upload`) は AVIF 非対応のため互換形式へ自動フォールバック
-    return target.xMode === "oauth";
+    return true;
   }
   if (
     target.type === "mastodon" &&

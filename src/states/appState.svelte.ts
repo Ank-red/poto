@@ -15,7 +15,7 @@ import {
   misskeyTargetService,
   resolveValidatedMiAuthSessionId,
 } from "../core/targets/misskey";
-import { countXWeightedLength, xTargetService } from "../core/targets/x";
+import { countXWeightedLength } from "../core/targets/x";
 import { themeService } from "../core/theme/themeService";
 import type {
   ActiveView,
@@ -30,7 +30,6 @@ import type {
   SetupIssue,
   StoredFilterStatus,
   TargetPostResult,
-  XOAuthSessionStatus,
 } from "../core/types";
 import {
   PENDING_MASTODON_OAUTH_KEY,
@@ -264,12 +263,6 @@ export class AppState {
   /** `navigator.storage.persist()` による永続化保護の有無 */
   storagePersisted = $state<boolean>(false);
 
-  /** Cloudflare Workers 側の X OAuth セッション状態 */
-  xOAuthSession = $state<XOAuthSessionStatus>({
-    configured: false,
-    connected: false,
-  });
-
   /** IndexedDB からの初期下書き読み込みが完了したか */
   draftReady = $state<boolean>(false);
 
@@ -402,7 +395,7 @@ export class AppState {
 
   /** メイン画面に表示する未設定項目・構成不備の一覧 */
   readonly setupIssues = $derived.by<SetupIssue[]>(() =>
-    settingsService.getSetupIssues(this.settings, this.xOAuthSession.connected),
+    settingsService.getSetupIssues(this.settings),
   );
 
   /** 手動で非公開ログへ退避できるか */
@@ -471,8 +464,7 @@ export class AppState {
             item.maxTextLength,
         );
         const incomplete = enabledMembers.some(
-          (item) =>
-            !settingsService.isTargetReady(item, this.xOAuthSession.connected),
+          (item) => !settingsService.isTargetReady(item),
         );
 
         const warnings: string[] = [];
@@ -512,17 +504,9 @@ export class AppState {
         countTargetTextLength(target, this.currentDraftText) >
           target.maxTextLength;
       const incomplete =
-        target.enabled &&
-        !settingsService.isTargetReady(target, this.xOAuthSession.connected);
+        target.enabled && !settingsService.isTargetReady(target);
 
-      const modeHint =
-        target.type === "x"
-          ? settingsService.resolveXMode(target) === "intent"
-            ? "Web"
-            : settingsService.resolveXMode(target) === "oauth"
-              ? "OAuth"
-              : "中継"
-          : "";
+      const modeHint = target.type === "x" ? "共有" : "";
 
       const parts = [`最大${target.maxFiles}枚`];
       if (modeHint) parts.push(modeHint);
@@ -735,23 +719,13 @@ export class AppState {
   initialize = async (): Promise<void> => {
     this.storagePersisted = await storageService.requestPersistentStorage();
 
-    const [
-      draftResult,
-      logsResult,
-      historyResult,
-      xSessionResult,
-      ngCacheResult,
-    ] = await Promise.allSettled([
-      storageService.loadDraft(),
-      storageService.loadPrivateLogs(),
-      storageService.loadPostHistory(),
-      xTargetService.fetchOAuthSession(),
-      storageService.loadNgWordLists(),
-    ]);
-
-    if (xSessionResult.status === "fulfilled") {
-      this.xOAuthSession = xSessionResult.value;
-    }
+    const [draftResult, logsResult, historyResult, ngCacheResult] =
+      await Promise.allSettled([
+        storageService.loadDraft(),
+        storageService.loadPrivateLogs(),
+        storageService.loadPostHistory(),
+        storageService.loadNgWordLists(),
+      ]);
 
     if (ngCacheResult.status === "fulfilled") {
       const map: Record<string, CachedNgWordList> = {};
@@ -847,13 +821,6 @@ export class AppState {
     this.ngWordCaches = { ...nextCaches };
   };
 
-  /** Cloudflare Workers の X OAuth セッション状態を再取得する。 */
-  refreshXOAuthSession = async (): Promise<XOAuthSessionStatus> => {
-    const next = await xTargetService.fetchOAuthSession();
-    this.xOAuthSession = next;
-    return next;
-  };
-
   /**
    * 画面タブ（投稿 / 非公開ログ / 初回セットアップ）を切り替える。
    * 切替前に最新の編集下書きと保留保存を同期し、戻った際に本文・添付画像が消えないようにする。
@@ -939,7 +906,6 @@ export class AppState {
   /** 設定モーダルを開く。 */
   openSettings = (): void => {
     this.settingsOpen = true;
-    void this.refreshXOAuthSession();
   };
 
   /** 設定モーダルを閉じる。 */
@@ -1780,10 +1746,6 @@ export class AppState {
       return this.completeMastodonOAuthRedirect(params);
     }
 
-    if (params.get("x_oauth") === "ok" || params.has("x_oauth_error")) {
-      return this.completeXOAuthRedirect(params);
-    }
-
     return false;
   }
 
@@ -2014,69 +1976,6 @@ export class AppState {
     }
 
     if (pending.returnTo === "settings") {
-      this.activeView = "compose";
-      this.settingsOpen = true;
-      return true;
-    }
-
-    return false;
-  }
-
-  private async completeXOAuthRedirect(
-    params: URLSearchParams,
-  ): Promise<boolean> {
-    const status = params.get("x_oauth");
-    const errorMsg = params.get("x_oauth_error");
-    const targetId = params.get("targetId") ?? "";
-    const username = params.get("username") ?? "";
-    const returnTo = params.get("returnTo") ?? "compose";
-
-    cleanCurrentUrlQuery();
-    await this.refreshXOAuthSession();
-
-    if (errorMsg) {
-      this.setNotice({
-        tone: "warning",
-        text: errorMsg,
-      });
-    } else if (status === "ok") {
-      const resolvedUsername = username || this.xOAuthSession.username || "";
-      const nextSettings: AppSettings = {
-        ...this.settings,
-        targets: this.settings.targets.map((target) => {
-          const isMatch = targetId
-            ? target.id === targetId
-            : target.type === "x";
-          if (!isMatch) {
-            return target;
-          }
-          return {
-            ...target,
-            xMode: "oauth",
-            accountHandle: resolvedUsername || target.accountHandle,
-            enabled: true,
-          };
-        }),
-      };
-
-      this.settings = nextSettings;
-      settingsService.saveSettings(nextSettings);
-
-      const handleLabel = resolvedUsername ? `@${resolvedUsername}` : "X";
-      this.setNotice({
-        tone: "success",
-        text: `${handleLabel} との X OAuth 2.0 連携が完了しました！`,
-      });
-    }
-
-    if (returnTo === "onboarding") {
-      this.onboardingInitialStep = "x";
-      this.onboardingKey += 1;
-      this.activeView = "onboarding";
-      return true;
-    }
-
-    if (returnTo === "settings") {
       this.activeView = "compose";
       this.settingsOpen = true;
       return true;

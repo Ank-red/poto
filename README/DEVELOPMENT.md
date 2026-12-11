@@ -51,36 +51,17 @@ bun run changelog
 
 ---
 
-## 3. Cloudflare Workers 開発・シークレット設定
+## 3. Cloudflare Workers 配信設定
 
-`poto` は **Cloudflare Workers Static Assets** 構成（`wrangler.toml`）で静的 PWA（`./dist`）と X OAuth 2.0 PKCE 中継 API（`worker/index.ts`, `/api/*`）を単一オリジン（`https://poto.ank.red/`）で一体運用しています。
+`poto` は **Cloudflare Workers Static Assets** 構成（`wrangler.toml`）で静的 PWA（`./dist`）のみを `https://poto.ank.red/` から配信します。サーバー側の処理や Secrets は持ちません。
 
 - `wrangler.toml` の主要設定:
-  - `main = "./worker/index.ts"`
-  - `[assets]`: `directory = "./dist"`, `not_found_handling = "single-page-application"`, `run_worker_first = ["/api/*"]`
+  - `[assets]`: `directory = "./dist"`, `not_found_handling = "single-page-application"`
   - `workers_dev = false`（カスタムドメイン `poto.ank.red` のみに限定）
+- セキュリティヘッダー・CSP は `public/_headers` で付与します。
 
-### ローカル開発用シークレット（`.dev.vars`）
+### 自動デプロイ
 
-X OAuth 2.0 自動投稿エンドポイント（`/api/x/*`）をローカルで検証する場合は、プロジェクトルートに `.dev.vars`（`.gitignore` 除外済み・**コミット厳禁**）を作成します。
-
-```dotenv
-X_CLIENT_ID="your-x-oauth-client-id"
-X_CLIENT_SECRET="your-x-oauth-client-secret-optional-for-public-client"
-X_SESSION_SECRET="random-secret-at-least-16-characters"
-```
-
-| 変数名             | 必須条件                                                                                                       |
-| :----------------- | :------------------------------------------------------------------------------------------------------------- |
-| `X_CLIENT_ID`      | X OAuth 2.0 利用時は必須（X Developer Portal の Client ID）                                                    |
-| `X_CLIENT_SECRET`  | Confidential Client の場合に設定（16 文字以上なら Cookie 暗号化鍵としても使用可能）                            |
-| `X_SESSION_SECRET` | Cookie 暗号化用ランダム文字列（**16 文字以上必須**）。`X_CLIENT_SECRET` 未設定または 16 文字未満の場合は必須。 |
-
-> **Fail-Closed 原則:** 公開値 `X_CLIENT_ID` は暗号鍵へフォールバックしません。有効な秘密鍵が設定されていない状態で認証・投稿エンドポイントへアクセスすると、セキュリティのため HTTP 500 で停止します。
-
-### 本番シークレット登録と自動デプロイ
-
-- 本番環境（`poto.ank.red`）のシークレットは Cloudflare ダッシュボードまたは `bunx wrangler secret put <KEY>` で登録します。
 - `prime` ブランチへの push 時に `.github/workflows/deploy.yml` が `check:ci` → `bun test` → `bun run build` を通過した上で `cloudflare/wrangler-action@v3` により自動デプロイします（要リポジトリ Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`）。
 
 ---
@@ -107,7 +88,6 @@ X_SESSION_SECRET="random-secret-at-least-16-characters"
 | **フロントエンド**    | Svelte 5 / TypeScript (Bun)             | Runes (`$state`, `$derived`, `$derived.by`, `$props`, `$effect`)＋境界での `$state.snapshot()` 必須  |
 | **UI / スタイリング** | BeerCSS + 独自 CSS                      | Material 3 ベース。コンポーネント単位で `<style>` へ分離                                             |
 | **ビルド / PWA**      | Vite + `vite-plugin-pwa`                | Web App Manifest (`short_name: "poto"`), Workbox Service Worker（`/api/*` はナビゲーション除外）     |
-| **エッジ中継**        | Cloudflare Workers (`worker/index.ts`)  | X OAuth 2.0 PKCE・AES-GCM HttpOnly Cookie・CSRF / サイズ検証・投稿中継                               |
 | **AI フィルタ**       | `AiFilterProvider` 抽象化               | Chrome Prompt API (`LanguageModel`) / Gemini API (`gemini-4-hydrogen`) / ローカル Gemma 4 E2B WebGPU |
 | **前段 NG ワード**    | Aho-Corasick オートマトン               | NFKC＋小文字化・線形時間照合・動的 `RegExp` 不使用・公開辞書購読（IndexedDB キャッシュ）             |
 | **画像変換・最適化**  | Web Worker + WASM (`@jsquash/*`)        | WebP / AVIF エンコード・BT.601 YCbCr 重み付き SSIM 2 段階自動品質探索                                |
@@ -118,8 +98,6 @@ X_SESSION_SECRET="random-secret-at-least-16-characters"
 │   ├── ci.yml                    # PR / prime 検証ゲート (check:ci / test / build)
 │   ├── deploy.yml                # Cloudflare Workers 本番自動デプロイ (poto.ank.red)
 │   └── release.yml               # prime 自動プレリリース / v* タグ / 手動リリース統合
-├── worker/
-│   └── index.ts                  # Cloudflare Worker (/api/x/* OAuth・投稿中継・CSRF/サイズ検証)
 ├── src/
 │   ├── core/
 │   │   ├── ai/                   # AiFilterProvider 抽象化・Gemini / Chrome AI / Gemma 4 E2B

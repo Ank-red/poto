@@ -19,17 +19,11 @@
   const onboarding = new OnboardingState({
     onPersistDraft: (draft) => app.handlePersistSettingsSilently(draft),
     onComplete: (finalSettings) => app.handleCompleteOnboarding(finalSettings),
-    onRefreshXOAuth: () => app.refreshXOAuthSession(),
     onNgWordCachesUpdated: (caches) => app.handleNgWordCachesUpdated(caches),
   });
 
   // svelte-ignore state_referenced_locally
-  onboarding.loadFrom(app.settings, app.xOAuthSession, initialStep);
-
-  // 起動直後に非同期解決される X OAuth セッション状態をドラフトを壊さず追従同期する
-  $effect(() => {
-    onboarding.syncXOAuthSession(app.xOAuthSession);
-  });
+  onboarding.loadFrom(app.settings, initialStep);
 
   onDestroy(onboarding.destroy);
 </script>
@@ -578,10 +572,13 @@
           <article class="border step-card poto-stack">
             <div class="step-title-block poto-stack">
               <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>X（旧Twitter）の連携（任意・後回しOK）</h6>
+              <h6>X（旧Twitter）への共有（任意・後回しOK）</h6>
               <p class="guide-text">
-                X API は従量課金・CORS制約があるため、用途に合わせて 3
-                つの方式から選べます。添付上限は 4 枚・日本語は約 140 文字（280
+                X へはログインや API 連携をせず、送信後に表示される「X
+                で共有」から端末の共有メニューで本文と画像を渡します。共有メニューで画像を渡せない端末（多くの
+                PC）では X
+                の投稿画面を開き、画像を保存・コピーして添付できます。添付上限は
+                4 枚・日本語は約 140 文字（280
                 ウェイト）です。使わない場合はスキップできます。
               </p>
             </div>
@@ -590,115 +587,6 @@
               <input type="checkbox" bind:checked={xt.enabled} />
               <span>X を投稿先として有効にする</span>
             </label>
-
-            {#if xt.enabled}
-              <nav
-                class="group connected mode-nav"
-                aria-label="X 連携方式の選択"
-              >
-                <button
-                  type="button"
-                  class="small"
-                  class:active={onboarding.currentXMode === "intent"}
-                  aria-pressed={onboarding.currentXMode === "intent"}
-                  onclick={() => onboarding.selectXMode("intent")}
-                >
-                  無料 Web Intent
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  class:active={onboarding.currentXMode === "oauth"}
-                  aria-pressed={onboarding.currentXMode === "oauth"}
-                  onclick={() => onboarding.selectXMode("oauth")}
-                >
-                  OAuth 自動投稿
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  class:active={onboarding.currentXMode === "relay"}
-                  aria-pressed={onboarding.currentXMode === "relay"}
-                  onclick={() => onboarding.selectXMode("relay")}
-                >
-                  外部中継URL
-                </button>
-              </nav>
-
-              {#if onboarding.currentXMode === "intent"}
-                <div class="guide-box">
-                  <strong>無料・設定ゼロ（おすすめ）:</strong>
-                  AIフィルタを通過した本文を X の公式投稿画面（スマホは公式アプリ）へ自動入力して開きます。API課金は不要です（添付画像のみ
-                  X 側画面で手動選択します）。
-                </div>
-              {:else if onboarding.currentXMode === "oauth"}
-                <div class="guide-box">
-                  <strong>Cloudflare Workers 同居 OAuth 2.0 PKCE:</strong>
-                  <code>poto.ank.red</code> の Worker 経由で完全自動投稿します（X
-                  API の従量課金クレジットが必要・X宛てのAVIF画像のみ自動でJPEG変換して送信します）。
-                </div>
-
-                {#if onboarding.xOAuthSession.connected}
-                  <div class="linked-banner">
-                    <i aria-hidden="true">verified</i>
-                    <span class="max">
-                      X 連携済み:
-                      <strong>
-                        {onboarding.xOAuthSession.username
-                          ? `@${onboarding.xOAuthSession.username}`
-                          : "ログイン済み"}
-                      </strong>
-                    </span>
-                    <button
-                      type="button"
-                      class="transparent small"
-                      onclick={() => void onboarding.logoutXOAuth()}
-                    >
-                      連携解除
-                    </button>
-                  </div>
-                {:else if onboarding.xOAuthSession.configured}
-                  <div>
-                    <button
-                      type="button"
-                      class="small"
-                      onclick={onboarding.startXOAuth}
-                    >
-                      <i aria-hidden="true">login</i>
-                      <span>X でログインして連携（OAuth 2.0）</span>
-                    </button>
-                  </div>
-                {:else}
-                  <p class="status-msg is-error">
-                    この環境では <code>X_CLIENT_ID</code> が未設定のため OAuth
-                    ログインを利用できません。Cloudflare Workers の Secrets に
-                    <code>X_CLIENT_ID</code>（と必要に応じ
-                    <code>X_CLIENT_SECRET</code>）を設定するか、「無料 Web
-                    Intent」を選んでください。
-                  </p>
-                {/if}
-              {:else}
-                <div class="guide-box">
-                  自前の Cloudflare Workers 等で構築した中継プロキシ（<code
-                    >POST multipart/form-data</code
-                  >
-                  の <code>text</code>, <code>files</code> を受理）のURLを指定します。
-                </div>
-
-                <div class="field label border">
-                  <input
-                    id="onb-x-endpoint"
-                    class="active"
-                    type="url"
-                    placeholder="https://your-worker.workers.dev/x/post"
-                    bind:value={xt.endpoint}
-                  />
-                  <label class="active" for="onb-x-endpoint">
-                    X 中継エンドポイントURL
-                  </label>
-                </div>
-              {/if}
-            {/if}
 
             <nav class="wrap step-footer">
               <button

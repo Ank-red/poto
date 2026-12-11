@@ -7,7 +7,6 @@ import {
 } from "../core/storage/storageService";
 import { mastodonTargetService } from "../core/targets/mastodon";
 import { misskeyTargetService } from "../core/targets/misskey";
-import { xTargetService } from "../core/targets/x";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -21,8 +20,6 @@ import type {
   PostTarget,
   StorageUsageEstimate,
   ThemePreference,
-  XAuthMode,
-  XOAuthSessionStatus,
 } from "../core/types";
 import {
   AiConfigController,
@@ -68,12 +65,6 @@ export class SettingsState {
 
   /** ターゲットIDごとの Mastodon OAuth 開始処理中フラグ */
   mastodonOAuthLoading = $state<Record<string, boolean>>({});
-
-  /** Cloudflare Workers の X OAuth セッション状態 */
-  xOAuthSession = $state<XOAuthSessionStatus>({
-    configured: false,
-    connected: false,
-  });
 
   /** AI プロバイダ可用性診断・モデルダウンロード制御 */
   readonly aiConfig = new AiConfigController();
@@ -165,19 +156,16 @@ export class SettingsState {
   private readonly onSaveCallback: (nextSettings: AppSettings) => void;
   private readonly onPersistSilently: (nextSettings: AppSettings) => void;
   private readonly onCloseCallback: () => void;
-  private readonly onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
 
   constructor(options: {
     onSave: (nextSettings: AppSettings) => void;
     onPersistSilently: (nextSettings: AppSettings) => void;
     onClose: () => void;
-    onRefreshXOAuth: () => Promise<XOAuthSessionStatus>;
     onNgWordCachesUpdated?: (caches: Record<string, CachedNgWordList>) => void;
   }) {
     this.onSaveCallback = options.onSave;
     this.onPersistSilently = options.onPersistSilently;
     this.onCloseCallback = options.onClose;
-    this.onRefreshXOAuth = options.onRefreshXOAuth;
     this.ngConfig = new NgWordConfigController({
       onCachesUpdated: options.onNgWordCachesUpdated,
     });
@@ -192,9 +180,8 @@ export class SettingsState {
    * モーダルを開いた際、現在の設定を `$state.snapshot()` と `structuredClone()` で
    * 安全にディープコピーして編集ドラフトへ読み込む。
    * @param source 現在のアプリ設定
-   * @param xSession 現在の X OAuth セッション状態
    */
-  openFrom(source: AppSettings, xSession: XOAuthSessionStatus): void {
+  openFrom(source: AppSettings): void {
     const cloned = structuredClone($state.snapshot(source));
     cloned.targets = cloned.targets.map((target) => ({
       ...target,
@@ -202,8 +189,6 @@ export class SettingsState {
       endpoint: target.endpoint ?? "",
       token: target.token ?? "",
       accountHandle: target.accountHandle ?? "",
-      xMode:
-        target.type === "x" ? settingsService.resolveXMode(target) : undefined,
       misskeyVisibility:
         target.type === "misskey"
           ? settingsService.resolveMisskeyVisibility(target)
@@ -219,7 +204,6 @@ export class SettingsState {
     }));
     this.draft = cloned;
     this.initialDraftJson = JSON.stringify(cloned);
-    this.xOAuthSession = { ...xSession };
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
     this.mastodonOAuthLoading = {};
@@ -305,14 +289,6 @@ export class SettingsState {
       this.draft.imageConvert.webpLossless = false;
     }
   };
-
-  /**
-   * 編集中の設定ドラフトを壊さずに、非同期取得された X OAuth セッション状態だけを同期する。
-   * @param xSession 最新の X OAuth セッション状態
-   */
-  syncXOAuthSession(xSession: XOAuthSessionStatus): void {
-    this.xOAuthSession = { ...xSession };
-  }
 
   /** AIフィルタの推論レベルを切り替える。 */
   setAiThinkingLevel = (level: AiThinkingLevel): void => {
@@ -470,17 +446,6 @@ export class SettingsState {
       target.id === targetId
         ? { ...target, mastodonVisibility: visibility }
         : target,
-    );
-  };
-
-  /**
-   * X ターゲットの連携方式を切り替える。
-   * @param targetId 対象ターゲットID
-   * @param mode 変更後の連携方式
-   */
-  setXMode = (targetId: string, mode: XAuthMode): void => {
-    this.draft.targets = this.draft.targets.map((target) =>
-      target.id === targetId ? { ...target, xMode: mode } : target,
     );
   };
 
@@ -750,29 +715,6 @@ export class SettingsState {
         [target.id]: false,
       };
     }
-  };
-
-  /**
-   * 編集中の設定を退避保存した上で、Cloudflare Workers の X OAuth 2.0 PKCE 認可を開始する。
-   * @param target 連携対象の X ターゲット
-   */
-  startXOAuth = (target: PostTarget): void => {
-    this.setXMode(target.id, "oauth");
-    const snapshot = structuredClone($state.snapshot(this.draft));
-    this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
-    window.location.href = xTargetService.buildOAuthStartUrl(
-      target.id,
-      "settings",
-    );
-  };
-
-  /** X OAuth セッションからログアウトする。 */
-  logoutXOAuth = async (targetId: string): Promise<void> => {
-    await xTargetService.logoutOAuth();
-    this.xOAuthSession = await this.onRefreshXOAuth();
-    this.draft.targets = this.draft.targets.map((target) =>
-      target.id === targetId ? { ...target, accountHandle: "" } : target,
-    );
   };
 
   /** フォーム送信時にドラフトを正規化して保存し、モーダルを閉じる。 */

@@ -1,26 +1,15 @@
-# Cloudflare Workers Static Assets + X OAuth 2.0 PKCE 中継API設定 (https://poto.ank.red/)
+# Cloudflare Workers Static Assets 設定 (https://poto.ank.red/)
+# ビルド成果物 ./dist を静的配信のみで公開する（サーバー側の処理・Secrets は持たない）
 name = "poto"
-main = "./worker/index.ts"
 compatibility_date = "2026-12-05"
 workers_dev = false
 
 [assets]
 directory = "./dist"
-binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*"]
 
 [observability]
 enabled = true
-
-[observability.traces]
-enabled = true
-
-# X OAuth 2.0 PKCE 自動投稿を使う場合のみ、Cloudflare Workers Secrets に以下を設定:
-#   X_CLIENT_ID      (必須: X Developer Portal の OAuth 2.0 Client ID)
-#   X_CLIENT_SECRET  (Confidential Client の場合に設定。16文字以上ならCookie暗号化にも使用可)
-#   X_SESSION_SECRET (Cookie暗号化用ランダム文字列・最小16文字以上。X_CLIENT_SECRET未設定時は必須)
-# Callback URL: https://poto.ank.red/api/x/callback
 
 # 完全一致のサブドメインのみに紐づけ、machirun.ank.red 等には影響させない
 [[routes]]
