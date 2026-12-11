@@ -116,7 +116,12 @@
     min-block-size: 100dvh;
     min-width: 0;
     overflow-x: clip;
-    padding-block-start: max(1rem, env(safe-area-inset-top));
+    /* ノッチ・ステータスバーと、ウィンドウ操作部を重ねた PWA 表示（Window Controls Overlay）のタイトルバー領域を避ける */
+    padding-block-start: max(
+      1rem,
+      env(safe-area-inset-top),
+      env(titlebar-area-height, 0px)
+    );
     padding-block-end: max(2rem, env(safe-area-inset-bottom));
     padding-inline-start: max(1rem, env(safe-area-inset-left));
     padding-inline-end: max(1rem, env(safe-area-inset-right));

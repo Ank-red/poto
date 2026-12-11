@@ -43,6 +43,7 @@ export default defineConfig({
         theme_color: "#1b1d22",
         background_color: "#14161a",
         display: "standalone",
+        display_override: ["window-controls-overlay", "standalone"],
         start_url: "/",
         scope: "/",
         icons: [
@@ -57,6 +58,22 @@ export default defineConfig({
             sizes: "any",
             type: "image/svg+xml",
             purpose: "maskable",
+          },
+        ],
+        screenshots: [
+          {
+            src: "screenshots/wide.png",
+            sizes: "1280x720",
+            type: "image/png",
+            form_factor: "wide",
+            label: "poto の投稿画面（PC）",
+          },
+          {
+            src: "screenshots/narrow.png",
+            sizes: "720x1280",
+            type: "image/png",
+            form_factor: "narrow",
+            label: "poto の投稿画面（スマホ）",
           },
         ],
       },

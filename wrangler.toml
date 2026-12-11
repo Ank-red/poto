@@ -3,6 +3,8 @@
 name = "poto"
 compatibility_date = "2026-12-05"
 workers_dev = false
+# prime へのマージ時はプレビュー版（versions upload）として配信し、プレビュー URL で確認できるようにする
+preview_urls = true
 
 [assets]
 directory = "./dist"

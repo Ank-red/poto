@@ -39,11 +39,8 @@ bun run build
 # ビルド成果物のローカル確認 (bun --bun vite preview)
 bun run preview
 
-# 依存パッケージ更新・タグ追従 (@ankred/toolkit-dev)
+# 依存パッケージ更新 (@ankred/toolkit-dev#prime の最新へ追従)
 bun run update
-
-# AI コンテキスト用 Markdown 出力 (context_poto.md)
-bun run context
 
 # 更新履歴 (README/CHANGELOG.md) 再生成
 bun run changelog
@@ -60,9 +57,12 @@ bun run changelog
   - `workers_dev = false`（カスタムドメイン `poto.ank.red` のみに限定）
 - セキュリティヘッダー・CSP は `public/_headers` で付与します。
 
-### 自動デプロイ
+### 自動デプロイ（プレビューと本番）
 
-- `prime` ブランチへの push 時に `.github/workflows/deploy.yml` が `check:ci` → `bun test` → `bun run build` を通過した上で `cloudflare/wrangler-action@v3` により自動デプロイします（要リポジトリ Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`）。
+- `prime` へのマージ（push）時は、`.github/workflows/deploy.yml` がプレビュー版としてアップロードします（`wrangler versions upload`。`poto.ank.red` は更新されず、プレビュー URL で確認できます）。
+- 安定版タグ（`vX.Y.Z`）の push 時のみ本番（`poto.ank.red`）へ配信します（`wrangler deploy`）。プレリリースタグ（`-pre` 等を含むタグ）では配信しません。
+- 手動実行（`workflow_dispatch`）では配信先（`preview` / `production`）を選べます。`production` は安定版タグを選んで実行した場合のみ通ります。
+- いずれも `check:ci` → `bun test` → `bun run build` を通過した上で `cloudflare/wrangler-action@v3` により配信します（要リポジトリ Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`）。
 
 ---
 

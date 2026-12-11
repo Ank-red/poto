@@ -1,27 +1,63 @@
 name: Deploy PWA to Cloudflare Workers
 
+# prime へのマージ（push）はプレビュー版として配信し、本番（poto.ank.red）は安定版タグ（vX.Y.Z）でのみ更新する
 on:
   push:
     branches:
       - prime
+    tags:
+      - "v*"
   workflow_dispatch:
+    inputs:
+      target:
+        description: "配信先（production は安定版タグ vX.Y.Z を選んだ場合のみ実行できます）"
+        required: true
+        default: preview
+        type: choice
+        options:
+          - preview
+          - production
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-poto
+  group: deploy-poto-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: Build & Deploy (poto.ank.red)
+    # プレリリースタグ（-pre 等を含むタグ）は配信しない
+    if: github.ref_type != 'tag' || !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
-    environment:
-      name: production
-      url: https://poto.ank.red/
 
     steps:
+      - name: Resolve deploy target
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+        run: |
+          target="preview"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            target="$INPUT_TARGET"
+          elif [ "$REF_TYPE" = "tag" ]; then
+            target="production"
+          fi
+          if [ "$target" = "production" ]; then
+            if [ "$REF_TYPE" != "tag" ] || ! echo "$REF_NAME" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "本番配信は安定版タグ（vX.Y.Z）からのみ実行できます: $REF_NAME" >&2
+              exit 1
+            fi
+            echo "command=deploy" >> "$GITHUB_OUTPUT"
+          else
+            echo "command=versions upload" >> "$GITHUB_OUTPUT"
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
@@ -44,9 +80,9 @@ jobs:
       - name: Build PWA
         run: bun run build
 
-      - name: Deploy to Cloudflare Workers
+      - name: Deploy to Cloudflare Workers (${{ steps.target.outputs.target }})
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+          command: ${{ steps.target.outputs.command }}

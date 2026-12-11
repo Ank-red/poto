@@ -73,9 +73,20 @@ label.switch.poto-switch > span {
   border-radius: 50% !important;
 }
 
+/* 対応ブラウザでは画面の切り替えを View Transitions API で滑らかに表示する */
+@view-transition {
+  navigation: auto;
+}
+
 /* アプリ全体で prefers-reduced-motion を尊重 */
 @media (prefers-reduced-motion: reduce) {
   dialog {
     transition: none !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
