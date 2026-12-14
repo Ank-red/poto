@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import ConfirmDialog from "./components/ConfirmDialog.svelte";
-  import SettingsModal from "./components/SettingsModal.svelte";
-  import TargetBar from "./components/TargetBar.svelte";
+  import BarTarget from "./components/BarTarget.svelte";
+  import DialogConfirm from "./components/DialogConfirm.svelte";
+  import DialogSettings from "./components/DialogSettings.svelte";
   import { AppState } from "./states/appState.svelte.ts";
-  import ComposeView from "./views/ComposeView.svelte";
-  import OnboardingView from "./views/OnboardingView.svelte";
-  import PrivateLogsView from "./views/PrivateLogsView.svelte";
+  import Compose from "./views/Compose.svelte";
+  import Onboarding from "./views/Onboarding.svelte";
+  import PrivateLogs from "./views/PrivateLogs.svelte";
 
   const app = new AppState();
 
@@ -23,7 +23,7 @@
   inert={app.settingsOpen || app.confirmDialog !== null}
 >
   <!-- ヘッダーおよび投稿先ターゲットバー -->
-  <TargetBar
+  <BarTarget
     chips={app.targetChips}
     activeView={app.activeView}
     privateLogCount={app.privateLogCount}
@@ -72,18 +72,18 @@
     <!-- 画面ビュー切替 -->
     {#if app.activeView === "onboarding"}
       {#key app.onboardingKey}
-        <OnboardingView {app} initialStep={app.onboardingInitialStep} />
+        <Onboarding {app} initialStep={app.onboardingInitialStep} />
       {/key}
     {:else if app.activeView === "compose"}
-      <ComposeView {app} />
+      <Compose {app} />
     {:else}
-      <PrivateLogsView {app} />
+      <PrivateLogs {app} />
     {/if}
   </main>
 </div>
 
 <!-- 設定モーダル -->
-<SettingsModal
+<DialogSettings
   open={app.settingsOpen}
   suspendEscape={app.confirmDialog !== null}
   settings={app.settings}
@@ -97,7 +97,7 @@
 />
 
 <!-- 枚数上限超過・全削除の確認ダイアログ -->
-<ConfirmDialog
+<DialogConfirm
   open={app.confirmDialog !== null}
   title={app.confirmDialog?.title ?? ""}
   message={app.confirmDialog?.message ?? ""}

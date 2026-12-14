@@ -99,18 +99,10 @@ bun run changelog
 │   ├── deploy.yml                # Cloudflare Workers 本番自動デプロイ (poto.ank.red)
 │   └── release.yml               # prime 自動プレリリース / v* タグ / 手動リリース統合
 ├── src/
-│   ├── core/
-│   │   ├── ai/                   # AiFilterProvider 抽象化・Gemini / Chrome AI / Gemma 4 E2B
-│   │   ├── filter/               # Aho-Corasick 照合・NG ワード辞書同期 (SSRF/サイズ制限)
-│   │   ├── media/                # YCbCr SSIM 算出・2 段階自動探索・WASM Web Worker
-│   │   ├── storage/              # IndexedDB (poto-db v2) + LocalStorage 設定
-│   │   ├── targets/              # Misskey / Mastodon / X アダプタ・並列ディスパッチャ
-│   │   ├── theme/                # BeerCSS テーマ制御
-│   │   ├── ui/                   # モーダルフォーカストラップ
-│   │   └── types.ts              # 共通ドメイン型定義
+│   ├── core/                     # ai* / filter* / media* / storage* / target* / themeService / ui* / types.ts
 │   ├── states/                   # Svelte 5 Runes 状態クラス群 (*.svelte.ts)
-│   ├── components/               # 汎用 UI パーツ・settings/ セクション群
-│   ├── views/                    # ComposeView / PrivateLogsView / OnboardingView
+│   ├── components/               # 汎用 UI パーツ（Bar* / Dialog* / Field*）
+│   ├── views/                    # Compose / Compose* / PrivateLogs / Onboarding
 │   ├── App.svelte
 │   └── main.ts
 ├── public/                       # アイコン・_headers 等の静的アセット

@@ -3,8 +3,8 @@ import "material-dynamic-colors";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
-import { settingsService } from "./core/storage/settingsService";
-import { themeService } from "./core/theme/themeService";
+import { settingsService } from "./core/storageSettings";
+import { themeService } from "./core/themeService";
 
 const initialSettings = settingsService.loadSettings();
 themeService.initialize(initialSettings.themePreference);

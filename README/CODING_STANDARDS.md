@@ -15,14 +15,13 @@
 
 ### 裏方（ロジック・状態管理）
 
-- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB・LocalStorage の永続化（`storage/storageService.ts`, `settingsService.ts`）、AI フィルタプロバイダ抽象化（`ai/providerRegistry.ts`, `ai/providers/*`）、Aho-Corasick 前段 NG ワード辞書（`filter/ahoCorasick.ts`, `ngWordService.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`media/imageConverter.ts`, `imageConvert.worker.ts`, `qualityMetrics.ts`, `autoQualitySearch.ts`）、および各 SNS 投稿アダプタ（`targets/misskey.ts`, `mastodon.ts`, `x.ts`, `dispatcher.ts`）など、UI フレームワーク（Svelte）に依存しない純粋な処理を配置する。
+- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB・LocalStorage の永続化（`storageService.ts`, `storageSettings.ts`, `storageDraftSync.ts`）、AI フィルタプロバイダ抽象化（`aiProviderRegistry.ts`, `ai*Provider.ts`, `aiLocalGemma.worker.ts`）、Aho-Corasick 前段 NG ワード辞書（`filterAhoCorasick.ts`, `filterNgWordService.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`mediaConverter.ts`, `mediaConverter.worker.ts`, `mediaQualityMetrics.ts`, `mediaAutoQualitySearch.ts`）、および各 SNS 投稿アダプタ（`targetMisskey.ts`, `targetMastodon.ts`, `targetX.ts`, `targetDispatcher.ts`）など、UI フレームワーク（Svelte）に依存しない純粋な処理をフラットに配置する。
 - `src/states/`: Svelte 5 Runes を用いた画面状態・イベントハンドラ・表示用データの算出を担う `.svelte.ts` ファイル群（`appState.svelte.ts`, `settingsState.svelte.ts`, `onboardingState.svelte.ts`, `featureConfigState.svelte.ts`, `sendState.svelte.ts`）。
 
 ### 表側（デザイン・レイアウト）
 
-- `src/components/`: 複数の画面や別用途で再利用される汎用 UI パーツ（`Send.svelte`, `ConfirmDialog.svelte`, `TargetBar.svelte`, `FilterResult.svelte`, `NgWordAlert.svelte`, `PostHistoryList.svelte`, `SetupGuideBanner.svelte`, `SettingsModal.svelte`, および設定セクション群 `src/components/settings/`）。
-- `src/views/`: 画面（ビュー）単位の Svelte コンポーネント（`ComposeView.svelte`, `PrivateLogsView.svelte`, `OnboardingView.svelte`）。
-  - 基本は `src/views/` 直下で管理するが、専用パーツが多い画面に限り、画面単位のサブフォルダでまとめてよい。
+- `src/components/`: 複数の画面やアプリ枠で再利用される汎用 UI パーツ（`BarTarget.svelte`, `DialogConfirm.svelte`, `DialogSettings.svelte`, `DialogSettingsGuide.svelte`, `FieldSend.svelte`, `FieldAiFilterSettings.svelte`, `FieldImageConvertSettings.svelte`, `FieldNgWordSettings.svelte`）。
+- `src/views/`: 画面（ビュー）単位の Svelte コンポーネントと各画面専用サブコンポーネント（`Compose.svelte`, `Compose*.svelte`, `PrivateLogs.svelte`, `Onboarding.svelte`）。
 
 ---
 
@@ -89,7 +88,7 @@
 ## 7. セキュリティ・アルゴリズム規約
 
 - **外部由来 URL のスキーム検証**: SNS 応答から受け取った `postUrl` 等の外部 URL は、保存時・描画時の双方で `http:` / `https:` スキームのみを許可し、`javascript:` 等による Stored / Reflected XSS を防止する。
-- **外部由来文字列の動的 `RegExp` 禁止**: NG ワード辞書など外部入力・購読データ由来の文字列から `new RegExp(...)` を生成してはならない。多パターン照合には `src/core/filter/ahoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）を使用し、線形時間計算量と ReDoS 耐性を保証する。
+- **外部由来文字列の動的 `RegExp` 禁止**: NG ワード辞書など外部入力・購読データ由来の文字列から `new RegExp(...)` を生成してはならない。多パターン照合には `src/core/filterAhoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）を使用し、線形時間計算量と ReDoS 耐性を保証する。
 - **SSRF / DoS 境界防御**: リモート辞書取得では `https:` 限定、リダイレクト先の再検証、ユーザー情報拒否、プライベート/ローカル IP（IPv6 変換レンジ含む）拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限、50,000 語・128 文字制限を必ず通す。
 - **共有用データの非永続化**: X へ共有する本文・画像（`TargetPostResult.share`）はメモリ上でのみ保持し、投稿履歴（IndexedDB）へ保存しない。Web Share API は利用者の操作（クリック等）の中からのみ呼び出す。
 

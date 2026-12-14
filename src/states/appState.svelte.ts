@@ -1,23 +1,23 @@
-import { isFilterAbortError } from "../core/ai/promptBuilder";
-import { aiProviderRegistry } from "../core/ai/providerRegistry";
-import { ngWordService } from "../core/filter/ngWordService";
+import { isFilterAbortError } from "../core/aiPromptBuilder";
+import { aiProviderRegistry } from "../core/aiProviderRegistry";
+import { ngWordService } from "../core/filterNgWordService";
 import {
   imageConverterService,
   isImageConvertAbortError,
-} from "../core/media/imageConverter";
-import type { ImageConvertProgress } from "../core/media/types";
-import { DraftSyncController } from "../core/storage/draftSyncController";
-import { settingsService } from "../core/storage/settingsService";
-import { storageService } from "../core/storage/storageService";
-import { postDispatcherService } from "../core/targets/dispatcher";
-import { mastodonTargetService } from "../core/targets/mastodon";
+} from "../core/mediaConverter";
+import type { ImageConvertProgress } from "../core/mediaTypes";
+import { DraftSyncController } from "../core/storageDraftSync";
+import { settingsService } from "../core/storageSettings";
+import { storageService } from "../core/storageService";
+import { postDispatcherService } from "../core/targetDispatcher";
+import { mastodonTargetService } from "../core/targetMastodon";
 import {
   misskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "../core/targets/misskey";
-import { countXWeightedLength } from "../core/targets/x";
-import { runViewTransition } from "../core/ui/viewTransition";
-import { themeService } from "../core/theme/themeService";
+} from "../core/targetMisskey";
+import { countXWeightedLength } from "../core/targetX";
+import { runViewTransition } from "../core/uiViewTransition";
+import { themeService } from "../core/themeService";
 import type {
   ActiveView,
   AiProviderId,

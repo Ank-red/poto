@@ -1,12 +1,9 @@
-import { geminiFilterService } from "../core/ai/geminiFilter";
-import { localGemmaFilterProvider } from "../core/ai/providers/localGemmaProvider";
-import { settingsService } from "../core/storage/settingsService";
-import {
-  formatStorageBytes,
-  storageService,
-} from "../core/storage/storageService";
-import { mastodonTargetService } from "../core/targets/mastodon";
-import { misskeyTargetService } from "../core/targets/misskey";
+import { geminiFilterService } from "../core/aiGeminiFilter";
+import { localGemmaFilterProvider } from "../core/aiLocalGemmaProvider";
+import { settingsService } from "../core/storageSettings";
+import { formatStorageBytes, storageService } from "../core/storageService";
+import { mastodonTargetService } from "../core/targetMastodon";
+import { misskeyTargetService } from "../core/targetMisskey";
 import type {
   AiFilterStrictness,
   AiProviderId,

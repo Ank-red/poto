@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { MastodonTargetService } from "../src/core/targets/mastodon";
+import { MastodonTargetService } from "../src/core/targetMastodon";
 import type { PostTarget } from "../src/core/types";
 
 const originalFetch = globalThis.fetch;

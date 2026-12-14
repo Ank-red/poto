@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   MAX_TARGET_FILES_LIMIT,
   SettingsService,
-} from "../src/core/storage/settingsService";
+} from "../src/core/storageSettings";
 
 describe("SettingsService", () => {
   const service = new SettingsService();

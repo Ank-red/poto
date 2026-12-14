@@ -6,7 +6,7 @@
 
 - **ストア不要のクロスプラットフォーム運用**: PC・スマートフォン双方から標準 Web API ベースの PWA として利用する。
 - **AVIF のネイティブ維持と互換フォールバック**: Misskey・AVIF 対応 Mastodon には AVIF をそのままアップロードし、X API 等 AVIF 非対応ターゲットのみ別コピーを互換形式へ変換する。
-- **再利用可能な入力コンポーネント**: 入力 UI を `src/components/Send.svelte` として独立させ、他画面や別用途にも流用可能にする。
+- **再利用可能な入力コンポーネント**: 入力 UI を `src/components/FieldSend.svelte` として独立させ、他画面や別用途にも流用可能にする。
 
 ## 2. 技術スタック
 
@@ -22,36 +22,36 @@
 
 ## 3. 画面構成と UI 設計
 
-1. **ヘッダー / ターゲットバー (`TargetBar.svelte`)**
+1. **ヘッダー / ターゲットバー (`BarTarget.svelte`)**
    - 投稿先（Misskey / Mastodon / X、およびグループまとめチップ）の ON/OFF トグル
    - AI フィルタ ON/OFF、テーマ切替（自動 / ダーク / ライト）、設定モーダル、投稿 / 非公開ログ画面の切り替え
-2. **確認・判定結果領域 (`NgWordAlert.svelte`, `FilterResult.svelte`)**
+2. **確認・判定結果領域 (`ComposeNgWordAlert.svelte`, `ComposeFilterResult.svelte`)**
    - 前段ローカル NG ワード辞書ヒット時の原文ハイライト警告・非公開ログ退避・続行選択
    - AI フィルタ判定結果（`pass` / `revise` / `drop`）と日本語 1 文の理由表示、`revise` 時の修正案編集、`drop` 時の「非公開ログへ保存して終了」または「強制投稿」
-3. **入力コンポーネント (`Send.svelte` + `sendState.svelte.ts`)**
+3. **入力コンポーネント (`FieldSend.svelte` + `sendState.svelte.ts`)**
    - 自動リサイズ対応 `<textarea>`（`Ctrl+Enter` / `Cmd+Enter` で送信、IME 変換中ガード）
    - 画像・動画添付（最大 20 件、D&D・クリップボード貼り付け・前後並べ替え・拡大ライトボックス対応）
-4. **初回セットアップウィザード (`OnboardingView.svelte`)・設定モーダル (`SettingsModal.svelte`)・非公開ログ画面 (`PrivateLogsView.svelte`)**
+4. **初回セットアップウィザード (`Onboarding.svelte`)・設定モーダル (`DialogSettings.svelte`)・非公開ログ画面 (`PrivateLogs.svelte`)**
 
 ## 4. 投稿フローと各機能設計
 
 ### 4-1. ターゲット定義と送信パイプライン
 
 1. **前段ローカル NG ワード辞書（同期・オフライン）**:
-   - `src/core/filter/ahoCorasick.ts` の `AhoCorasickAutomaton`（失敗遷移リンク＋辞書出力リンク付きトライ木）により、外部由来ワードの動的 `RegExp` コンパイルを一切行わず線形時間 $O(N + M + Z)$ で照合する。
+   - `src/core/filterAhoCorasick.ts` の `AhoCorasickAutomaton`（失敗遷移リンク＋辞書出力リンク付きトライ木）により、外部由来ワードの動的 `RegExp` コンパイルを一切行わず線形時間 $O(N + M + Z)$ で照合する。
    - Unicode NFKC 正規化＋小文字化により全角英数・半角カナ濁音（例: `ｶﾞﾁｷﾞﾚ`）・大文字小文字を統一し、結合文字チャンク単位で原文オフセットへ逆写像して正確なハイライトセグメントを生成する。英数字単語は単語境界もチェックする。
-   - リモート辞書購読 (`src/core/filter/ngWordService.ts`) は `https:` 限定、認証情報付き URL 拒否、`localhost` / `127.0.0.0/8` / `10.0.0.0/8` / `172.16.0.0/12` / `192.168.0.0/16` / `169.254.0.0/16` / `[::1]` / `fe80::/10` / `fc00::/7` / `.local` / 単一ラベルホスト等の SSRF 宛先拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限打ち切り、最大 50,000 語・1 語最大 128 文字制限を強制する。
-2. **AI フィルタリング (`src/core/ai/`)**:
+   - リモート辞書購読 (`src/core/filterNgWordService.ts`) は `https:` 限定、認証情報付き URL 拒否、`localhost` / `127.0.0.0/8` / `10.0.0.0/8` / `172.16.0.0/12` / `192.168.0.0/16` / `169.254.0.0/16` / `[::1]` / `fe80::/10` / `fc00::/7` / `.local` / 単一ラベルホスト等の SSRF 宛先拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限打ち切り、最大 50,000 語・1 語最大 128 文字制限を強制する。
+2. **AI フィルタリング (`src/core/ai*.ts`)**:
    - `AiFilterProvider` 共通契約（`checkAvailability`, `prepare?`, `evaluate`, `dispose?`）と `AiProviderRegistry` により、端末環境に応じたプロバイダ切替・例外隔離・`AbortSignal` 中断を行う。
    - `gemini-4-hydrogen` 等では原則 `pass` ベースライン＋厳格度プリセット（`relaxed` / `standard` / `strict`）＋日本語 few-shot 例・主要 4 カテゴリ `BLOCK_NONE` により過剰ブロックを抑止する。
 3. **枚数上限チェック**:
    - 有効ターゲットごとに `files.length > target.maxFiles` を検証（既定: Misskey=16, Mastodon=4, X=4）。超過時は確認ダイアログで明示承認を得た後に `files.slice(0, target.maxFiles)` で切り詰める。
-4. **送信前画像変換と `ab-av1` 相当 SSIM 自動品質探索 (`src/core/media/`)**:
-   - Web Worker (`imageConvert.worker.ts`) 内で `@jsquash/webp` / `@jsquash/avif` を使って 1 回だけエンコードし、複数ターゲット間でバイナリを共有・送信直前に `{sns}_{YYYYMMDD_HHmmss}.{ext}` へファイル名差し替えを行う。動画・アニメーション GIF・AVIF 指定時の既 AVIF・無変換モードは無変換保護する。
-   - **自動最適化モード (`qualityMode: "auto"`)**: `qualityMetrics.ts`（BT.601 YCbCr 重み `0.8 / 0.1 / 0.1`・8×8 ブロック MSSIM）と `autoQualitySearch.ts` による 2 段階探索を実行する：
+4. **送信前画像変換と `ab-av1` 相当 SSIM 自動品質探索 (`src/core/media*.ts`)**:
+   - Web Worker (`mediaConverter.worker.ts`) 内で `@jsquash/webp` / `@jsquash/avif` を使って 1 回だけエンコードし、複数ターゲット間でバイナリを共有・送信直前に `{sns}_{YYYYMMDD_HHmmss}.{ext}` へファイル名差し替えを行う。動画・アニメーション GIF・AVIF 指定時の既 AVIF・無変換モードは無変換保護する。
+   - **自動最適化モード (`qualityMode: "auto"`)**: `mediaQualityMetrics.ts`（BT.601 YCbCr 重み `0.8 / 0.1 / 0.1`・8×8 ブロック MSSIM）と `mediaAutoQualitySearch.ts` による 2 段階探索を実行する：
      1. **Stage 1**: 長辺最大 1024px の縮小プロキシ（AVIF 時は高速プリセット `speed: 8`）に対し、3〜4 ステップの二分探索で目標 SSIM（既定 `0.95`）を満たす最小品質を決定。
      2. **Stage 2**: 決定品質・本番プリセットでフル解像度を 1 回エンコード。`maxFileSizeKb` 指定を超過した場合のみ品質を減衰させ最大 2 回まで再エンコードする。
-5. **並列ディスパッチ (`src/core/targets/`)**:
+5. **並列ディスパッチ (`src/core/target*.ts`)**:
    - `Promise.allSettled` で全有効ターゲットへ並列送信し、一部失敗時は下書き保持＋失敗ターゲットのみの再送信を提供する。
    - **Misskey**: `/api/drive/files/create` へ AVIF を無変換アップロードし `/api/notes/create` で投稿（MiAuth 対応）。
    - **Mastodon**: 動的アプリ登録 OAuth 2.0 PKCE、`/api/v2/media` の `HTTP 202` 指数バックオフポーリング、`/api/v1/statuses` 投稿。インスタンスの対応 MIME に `image/avif` が無い場合のみ自動フォールバックする。
@@ -78,26 +78,25 @@
 ```text
 ├── src/
 │   ├── core/
-│   │   ├── ai/                   # AiFilterProvider 抽象化・Gemini / Chrome Prompt API / Gemma 4 E2B
-│   │   ├── filter/
-│   │   │   ├── ahoCorasick.ts    # Aho-Corasick オートマトン（NFKC＋小文字化・ReDoS耐性）
-│   │   │   └── ngWordService.ts  # 共有NGワード辞書同期（HTTPS/SSRF/2MB/50,000語制限）
-│   │   ├── media/
-│   │   │   ├── qualityMetrics.ts # YCbCr 重み付き SSIM 算出・1024px 縮小プロキシ
-│   │   │   ├── autoQualitySearch.ts # ab-av1 相当 2 段階品質・最大サイズ探索
-│   │   │   ├── imageConvert.worker.ts # WASM + Web Worker エンコード実行
-│   │   │   ├── imageConverter.ts # 画像変換バッチ・共有キャッシュ・互換フォールバック
-│   │   │   └── types.ts
-│   │   ├── storage/
-│   │   │   ├── storageService.ts # IndexedDB (poto-db v2) + storage.estimate + キャッシュ削除
-│   │   │   └── settingsService.ts # LocalStorage 設定・ターゲット正規化
-│   │   ├── targets/              # Misskey / Mastodon / X アダプタ・並列ディスパッチャ
-│   │   ├── theme/                # BeerCSS テーマ制御
-│   │   ├── ui/                   # モーダルフォーカストラップ
-│   │   └── types.ts              # 共通ドメイン型定義
-│   ├── states/                   # Svelte 5 Runes 状態クラス群 (*.svelte.ts)
-│   ├── components/               # 再利用 UI コンポーネント・settings/ セクション
-│   ├── views/                    # ComposeView / PrivateLogsView / OnboardingView
+│   │   ├── ai*.ts                  # AiFilterProvider 抽象化・Gemini / Chrome Prompt API / Gemma 4 E2B Worker
+│   │   ├── filterAhoCorasick.ts    # Aho-Corasick オートマトン（NFKC＋小文字化・ReDoS耐性）
+│   │   ├── filterNgWordService.ts  # 共有NGワード辞書同期（HTTPS/SSRF/2MB/50,000語制限）
+│   │   ├── mediaQualityMetrics.ts  # YCbCr 重み付き SSIM 算出・1024px 縮小プロキシ
+│   │   ├── mediaAutoQualitySearch.ts # ab-av1 相当 2 段階品質・最大サイズ探索
+│   │   ├── mediaConverter.worker.ts # WASM + Web Worker エンコード実行
+│   │   ├── mediaConverter.ts       # 画像変換バッチ・共有キャッシュ・互換フォールバック
+│   │   ├── mediaTypes.ts
+│   │   ├── storageService.ts       # IndexedDB (poto-db v2) + storage.estimate + キャッシュ削除
+│   │   ├── storageSettings.ts      # LocalStorage 設定・ターゲット正規化
+│   │   ├── storageDraftSync.ts     # 下書きデバウンス同期・世代管理
+│   │   ├── target*.ts              # Misskey / Mastodon / X アダプタ・並列ディスパッチャ
+│   │   ├── themeService.ts         # BeerCSS テーマ制御
+│   │   ├── uiDialogFocus.ts        # モーダルフォーカストラップ
+│   │   ├── uiViewTransition.ts     # View Transitions 制御
+│   │   └── types.ts                # 共通ドメイン型定義
+│   ├── states/                     # Svelte 5 Runes 状態クラス群 (*.svelte.ts)
+│   ├── components/                 # 再利用 UI コンポーネント（Bar* / Dialog* / Field*）
+│   ├── views/                      # Compose / Compose* / PrivateLogs / Onboarding
 │   ├── App.svelte
 │   └── main.ts
 └── tests/                        # Bun ユニットテスト群

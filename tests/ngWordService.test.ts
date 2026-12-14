@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { AhoCorasickAutomaton } from "../src/core/filter/ahoCorasick";
+import { AhoCorasickAutomaton } from "../src/core/filterAhoCorasick";
 import {
   createDefaultNgWordSettings,
   DEFAULT_NG_WORD_PRESETS,
@@ -10,8 +10,8 @@ import {
   normalizeNgWordText,
   parseNgWordListContent,
   sanitizeWordList,
-} from "../src/core/filter/ngWordService";
-import { DB_VERSION } from "../src/core/storage/storageService";
+} from "../src/core/filterNgWordService";
+import { DB_VERSION } from "../src/core/storageService";
 import type { CachedNgWordList, NgWordSettings } from "../src/core/types";
 
 const originalFetch = globalThis.fetch;

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { DraftSyncController } from "../src/core/storage/draftSyncController";
-import { SettingsService } from "../src/core/storage/settingsService";
-import { MastodonTargetService } from "../src/core/targets/mastodon";
+import { DraftSyncController } from "../src/core/storageDraftSync";
+import { SettingsService } from "../src/core/storageSettings";
+import { MastodonTargetService } from "../src/core/targetMastodon";
 import {
   MisskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "../src/core/targets/misskey";
-import { XTargetService } from "../src/core/targets/x";
+} from "../src/core/targetMisskey";
+import { XTargetService } from "../src/core/targetX";
 import type { PostTarget } from "../src/core/types";
 import { sanitizeExternalHttpUrl } from "../src/core/url";
 

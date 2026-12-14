@@ -6,27 +6,27 @@ import {
   escapePromptDelimiterText,
   extractJsonObjectString,
   parseFilterDecisionJson,
-} from "../src/core/ai/promptBuilder";
-import { AiProviderRegistry } from "../src/core/ai/providerRegistry";
+} from "../src/core/aiPromptBuilder";
+import { AiProviderRegistry } from "../src/core/aiProviderRegistry";
 import {
   BrowserAiFilterProvider,
   detectBrowserLanguageModel,
   normalizeBrowserAvailability,
   type BrowserLanguageModelDetector,
   type BrowserLanguageModelHandle,
-} from "../src/core/ai/providers/browserAiProvider";
+} from "../src/core/aiBrowserProvider";
 import {
   describeGeminiResponseIssue,
   GEMINI_SAFETY_SETTINGS,
   GeminiFilterProvider,
   sanitizeGeminiErrorMessage,
-} from "../src/core/ai/providers/geminiProvider";
+} from "../src/core/aiGeminiProvider";
 import {
   checkLocalGemmaCapability,
   LOCAL_GEMMA_MODEL_REVISION,
   LocalGemmaFilterProvider,
   MIN_LOCAL_GEMMA_BUFFER_BYTES,
-} from "../src/core/ai/providers/localGemmaProvider";
+} from "../src/core/aiLocalGemmaProvider";
 
 describe("AI プロンプト構築と JSON パーサ", () => {
   test("原則 pass・日本語 few-shot 例・厳格度プリセット・カスタム方針が反映される", () => {

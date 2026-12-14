@@ -1,8 +1,8 @@
-import { geminiFilterService } from "../core/ai/geminiFilter";
-import { IMAGE_FORMAT_OPTIONS } from "../core/media/types";
-import { settingsService } from "../core/storage/settingsService";
-import { mastodonTargetService } from "../core/targets/mastodon";
-import { misskeyTargetService } from "../core/targets/misskey";
+import { geminiFilterService } from "../core/aiGeminiFilter";
+import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+import { settingsService } from "../core/storageSettings";
+import { mastodonTargetService } from "../core/targetMastodon";
+import { misskeyTargetService } from "../core/targetMisskey";
 import type {
   AiFilterStrictness,
   AiProviderId,

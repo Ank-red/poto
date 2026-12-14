@@ -1,12 +1,12 @@
-import { isFilterAbortError } from "../core/ai/promptBuilder";
-import { aiProviderRegistry } from "../core/ai/providerRegistry";
-import type { AiProviderAvailability, AiProviderId } from "../core/ai/types";
+import { isFilterAbortError } from "../core/aiPromptBuilder";
+import { aiProviderRegistry } from "../core/aiProviderRegistry";
+import type { AiProviderAvailability, AiProviderId } from "../core/aiTypes";
 import {
   ngWordService,
   parsePastedNgWords,
   sanitizeWordList,
-} from "../core/filter/ngWordService";
-import { storageService } from "../core/storage/storageService";
+} from "../core/filterNgWordService";
+import { storageService } from "../core/storageService";
 import type { CachedNgWordList, NgWordSettings } from "../core/types";
 
 /** ダウンロード対応プロバイダの進捗表示状態 */
