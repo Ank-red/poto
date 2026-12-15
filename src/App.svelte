@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BarTitle } from "@ankred/toolkit-ui/svelte";
   import { onDestroy, onMount } from "svelte";
   import BarTarget from "./components/BarTarget.svelte";
   import DialogConfirm from "./components/DialogConfirm.svelte";
@@ -16,6 +17,15 @@
 
   onDestroy(app.destroy);
 </script>
+
+<!-- インストール版 PWA（Window Controls Overlay 有効時）向け共通アプリタイトルバー -->
+<BarTitle
+  title={__APP_TITLE__}
+  version={__APP_VERSION__}
+  icon="send"
+  titleAlign="left"
+  visibility="auto"
+/>
 
 <!-- アプリケーション全体レイアウト -->
 <div
@@ -120,6 +130,7 @@
     padding-block-start: max(
       1rem,
       env(safe-area-inset-top),
+      calc(var(--ank-titlebar-height, 0px) + 0.5rem),
       env(titlebar-area-height, 0px)
     );
     padding-block-end: max(2rem, env(safe-area-inset-bottom));

@@ -46,6 +46,7 @@
     }
   },
   "dependencies": {
+    "@ankred/toolkit-ui": "github:Ank-red/toolkit-ui#prime",
     "@google/genai": "^3.9.0",
     "@huggingface/transformers": "^4.3.2",
     "@jsquash/avif": "^2.1.1",
