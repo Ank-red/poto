@@ -46,8 +46,8 @@
     }
   },
   "dependencies": {
-    "@ankred/toolkit-ui": "github:Ank-red/toolkit-ui#prime",
-    "@google/genai": "^3.10.0",
+    "@ankred/toolkit-ui": "^1.0.0",
+    "@google/genai": "^3.11.0",
     "@huggingface/transformers": "^4.3.2",
     "@jsquash/avif": "^2.1.1",
     "@jsquash/webp": "^1.5.0",
@@ -56,7 +56,7 @@
     "svelte": "^5.61.1"
   },
   "devDependencies": {
-    "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
+    "@ankred/toolkit-dev": "^1.1.0",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "svelte-check": "^4.8.1",
     "typescript": "^5.9.3",

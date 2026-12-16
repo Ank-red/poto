@@ -5,8 +5,8 @@
     "": {
       "name": "poto",
       "dependencies": {
-        "@ankred/toolkit-ui": "github:Ank-red/toolkit-ui#prime",
-        "@google/genai": "^3.10.0",
+        "@ankred/toolkit-ui": "^1.0.0",
+        "@google/genai": "^3.11.0",
         "@huggingface/transformers": "^4.3.2",
         "@jsquash/avif": "^2.1.1",
         "@jsquash/webp": "^1.5.0",
@@ -15,7 +15,7 @@
         "svelte": "^5.61.1",
       },
       "devDependencies": {
-        "@ankred/toolkit-dev": "github:Ank-red/toolkit-dev#prime",
+        "@ankred/toolkit-dev": "^1.1.0",
         "@sveltejs/vite-plugin-svelte": "^6.2.4",
         "svelte-check": "^4.8.1",
         "typescript": "^5.9.3",
@@ -25,9 +25,9 @@
     },
   },
   "packages": {
-    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@github:Ank-red/toolkit-dev#a312e79", { "bin": { "toolkit-dev": "./cli.ts", "ank-dev": "./cli.ts", "ank-release": "./src/release.ts", "ank-context": "./src/context.ts", "ank-release-notes": "./src/releaseNotes.ts", "ank-changelog": "./src/changelog.ts", "ank-update": "./src/update.ts" } }, "Ank-red-toolkit-dev-a312e79", "sha512-k6nE3gfVG+om97Wtn3EOt2ZQWSc4OT+jb+Gz7zaetLjpe45+KBV+i2ErU/J1aGM/Sx5NbzyW4eOXQIJHP11eUw=="],
+    "@ankred/toolkit-dev": ["@ankred/toolkit-dev@1.1.0", "", { "bin": { "ank-dev": "cli.ts", "ank-context": "src/context.ts", "ank-release": "src/release.ts", "toolkit-dev": "cli.ts", "ank-changelog": "src/changelog.ts", "ank-ci-release": "src/ciRelease.ts", "ank-release-notes": "src/releaseNotes.ts" } }, "sha512-h2cR/zdbb08Lt+h5i7hrySOCB7Nco35uq1QK08CBaqxjBbJsOgqGf/7kK/F2n4Ytmwq3QjpSv7IjXn+kxhMKCQ=="],
 
-    "@ankred/toolkit-ui": ["@ankred/toolkit-ui@github:Ank-red/toolkit-ui#72ecf9a", { "dependencies": { "beercss": "^5.0.3" }, "peerDependencies": { "@tauri-apps/api": "^2.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "Ank-red-toolkit-ui-72ecf9a", "sha512-H+FsknG+0swhwVNe7D4yVQsV4Q81GO1AmB1140zy/od2JhYz/IlWBesnnP9VXGRVovmR3HGx85CxjQGsoBES2Q=="],
+    "@ankred/toolkit-ui": ["@ankred/toolkit-ui@1.0.0", "", { "peerDependencies": { "@tauri-apps/api": "^2.0.0", "beercss": "^5.0.0", "svelte": "^5.0.0" }, "optionalPeers": ["@tauri-apps/api"] }, "sha512-gPgAqGNfsUOHFirRHti6pPPqgB0tM0voVabPuO2eFEg7o8FOEz99ZoenHr3BFPlDPiY0Y5LU03iCmDXmnrBCAQ=="],
 
     "@apideck/better-ajv-errors": ["@apideck/better-ajv-errors@0.3.7", "", { "dependencies": { "jsonpointer": "^5.0.1", "leven": "^3.1.0" }, "peerDependencies": { "ajv": ">=8" } }, "sha512-TajUJwGWbDwkCx/CZi7tRE8PVB7simCvKJfHUsSdvps+aTM/PDPP4gkLmKnc+x3CE//y9i/nj74GqdL/hwk7Iw=="],
 
@@ -267,7 +267,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.28.2", "", { "os": "win32", "cpu": "x64" }, "sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g=="],
 
-    "@google/genai": ["@google/genai@3.10.0", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-xO4h7tWdiF31qod070vzGdPgZOQl7RJGIGh3AJV0Qy3UpoQYDI0IEv4LaL6jRyC913I90dSYLEq05VUXBh471A=="],
+    "@google/genai": ["@google/genai@3.11.0", "", { "dependencies": { "google-auth-library": "^10.3.0", "p-retry": "^4.6.2", "protobufjs": "^7.6.5", "ws": "^8.21.0" }, "peerDependencies": { "@modelcontextprotocol/sdk": "^1.25.2" }, "optionalPeers": ["@modelcontextprotocol/sdk"] }, "sha512-1ddrRXIK3Zf1JPetLkTtNKr0f4aCOuk5GP+BVDdYocdfy/q8btK1nZdMVy0Z382ciJBYpfsOUCeFEOdoEGloiA=="],
 
     "@huggingface/jinja": ["@huggingface/jinja@0.5.13", "", {}, "sha512-jM17MqFily1iyT/1LD3r5w8/CZiyapVB0+7vOw48PfVtzyKsXStmHE4jVTyDAD05Tqv3un1xrS9ILUU1ugQAYQ=="],
 
@@ -547,7 +547,7 @@
 
     "ejs": ["ejs@3.1.10", "", { "dependencies": { "jake": "^10.8.5" }, "bin": { "ejs": "bin/cli.js" } }, "sha512-UeJmFfOrAQS8OJWPZ4qtgHyWExa088/MtK5UEyoJGFH67cDEXkZSviOiKRCZ4Xij0zxI3JECgYs3oKx+AizQBA=="],
 
-    "electron-to-chromium": ["electron-to-chromium@1.5.508", "", {}, "sha512-DfBuqAC5g5yYB89ZFtyngJbzHHFyM2+P5llLo8NqgMxPAAtbCrZ5JMOu/Jb9Xc8iiXfymzyrz8j7xfM4Zj4JVA=="],
+    "electron-to-chromium": ["electron-to-chromium@1.5.509", "", {}, "sha512-p8zAumtCz6co5gn5GYkHl5F490LuFCbbq6ZSOicjuLN3p8O9fGHRdUCDzn7z3bO9Y59BIqYwx1BMqrMI1sQhfg=="],
 
     "es-abstract": ["es-abstract@1.24.2", "", { "dependencies": { "array-buffer-byte-length": "^1.0.2", "arraybuffer.prototype.slice": "^1.0.4", "available-typed-arrays": "^1.0.7", "call-bind": "^1.0.8", "call-bound": "^1.0.4", "data-view-buffer": "^1.0.2", "data-view-byte-length": "^1.0.2", "data-view-byte-offset": "^1.0.1", "es-define-property": "^1.0.1", "es-errors": "^1.3.0", "es-object-atoms": "^1.1.1", "es-set-tostringtag": "^2.1.0", "es-to-primitive": "^1.3.0", "function.prototype.name": "^1.1.8", "get-intrinsic": "^1.3.0", "get-proto": "^1.0.1", "get-symbol-description": "^1.1.0", "globalthis": "^1.0.4", "gopd": "^1.2.0", "has-property-descriptors": "^1.0.2", "has-proto": "^1.2.0", "has-symbols": "^1.1.0", "hasown": "^2.0.2", "internal-slot": "^1.1.0", "is-array-buffer": "^3.0.5", "is-callable": "^1.2.7", "is-data-view": "^1.0.2", "is-negative-zero": "^2.0.3", "is-regex": "^1.2.1", "is-set": "^2.0.3", "is-shared-array-buffer": "^1.0.4", "is-string": "^1.1.1", "is-typed-array": "^1.1.15", "is-weakref": "^1.1.1", "math-intrinsics": "^1.1.0", "object-inspect": "^1.13.4", "object-keys": "^1.1.1", "object.assign": "^4.1.7", "own-keys": "^1.0.1", "regexp.prototype.flags": "^1.5.4", "safe-array-concat": "^1.1.3", "safe-push-apply": "^1.0.0", "safe-regex-test": "^1.1.0", "set-proto": "^1.0.0", "stop-iteration-iterator": "^1.1.0", "string.prototype.trim": "^1.2.10", "string.prototype.trimend": "^1.0.9", "string.prototype.trimstart": "^1.0.8", "typed-array-buffer": "^1.0.3", "typed-array-byte-length": "^1.0.3", "typed-array-byte-offset": "^1.0.4", "typed-array-length": "^1.0.7", "unbox-primitive": "^1.1.0", "which-typed-array": "^1.1.19" } }, "sha512-2FpH9Q5i2RRwyEP1AylXe6nYLR5OhaJTZwmlcP0dL/+JCbgg7yyEo/sEK6HeGZRf3dFpWwThaRHVApXSkW3xeg=="],
 
