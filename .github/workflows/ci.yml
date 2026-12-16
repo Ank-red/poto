@@ -1,24 +1,45 @@
-name: CI
+name: CI・リリース・配備
 
 on:
   push:
     branches:
       - prime
+    tags:
+      - "v*"
   pull_request:
     branches:
       - prime
   workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Pre-release 判定 (auto: タグから自動判定 / true: 強制 Pre-release / false: 安定版)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "true"
+          - "false"
+      deploy_target:
+        description: "配備先環境 (auto: 安定版は本番/プレリリースは Preview / preview / production)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - "auto"
+          - "preview"
+          - "production"
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/prime' }}
+  group: ci-release-deploy-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
-    name: Check, Test & Build
+    name: Typecheck, Format, Test & Build
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -42,3 +63,69 @@ jobs:
 
       - name: Build PWA
         run: bun run build
+
+  release:
+    name: Release
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      deploy_target: ${{ steps.release.outputs.deploy_target }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Tag & GitHub Release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease || 'auto' }}
+          INPUT_DEPLOY_TARGET: ${{ inputs.deploy_target || 'auto' }}
+        run: bunx @ankred/toolkit-dev ci-release --prerelease "$INPUT_PRERELEASE" --deploy-target "$INPUT_DEPLOY_TARGET"
+
+  deploy:
+    name: Deploy to Cloudflare Workers
+    needs: [verify, release]
+    if: github.event_name != 'pull_request' && needs.release.outputs.deploy_target != 'none'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build PWA
+        run: bun run build
+
+      - name: Deploy to Cloudflare Workers (${{ needs.release.outputs.deploy_target }})
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: ${{ needs.release.outputs.deploy_target == 'production' && 'deploy' || 'versions upload' }}
