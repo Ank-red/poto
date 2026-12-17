@@ -27,9 +27,6 @@ bun run dev
 # 型・構文チェック & 自動フォーマット (svelte-check / bun check --no-script / bun fmt)
 bun run check
 
-# CI 同等検証（書き込みなし: svelte-check / bun check --no-script / bun fmt --check）
-bun run check
-
 # ユニットテスト実行
 bun test
 
