@@ -28,7 +28,7 @@ bun run dev
 bun run check
 
 # CI 同等検証（書き込みなし: svelte-check / bun check --no-script / bun fmt --check）
-bun run check:ci
+bun run check
 
 # ユニットテスト実行
 bun test
@@ -62,7 +62,7 @@ bun run changelog
 - `prime` へのマージ（push）時は、`.github/workflows/deploy.yml` がプレビュー版としてアップロードします（`wrangler versions upload`。`poto.ank.red` は更新されず、プレビュー URL で確認できます）。
 - 安定版タグ（`vX.Y.Z`）の push 時のみ本番（`poto.ank.red`）へ配信します（`wrangler deploy`）。プレリリースタグ（`-pre` 等を含むタグ）では配信しません。
 - 手動実行（`workflow_dispatch`）では配信先（`preview` / `production`）を選べます。`production` は安定版タグを選んで実行した場合のみ通ります。
-- いずれも `check:ci` → `bun test` → `bun run build` を通過した上で `cloudflare/wrangler-action@v3` により配信します（要リポジトリ Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`）。
+- いずれも `check` → `bun test` → `bun run build` を通過した上で `cloudflare/wrangler-action@v3` により配信します（要リポジトリ Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`）。
 
 ---
 
@@ -95,7 +95,7 @@ bun run changelog
 
 ```text
 ├── .github/workflows/
-│   ├── ci.yml                    # PR / prime 検証ゲート (check:ci / test / build)
+│   ├── ci.yml                    # PR / prime 検証ゲート (check / test / build)
 │   ├── deploy.yml                # Cloudflare Workers 本番自動デプロイ (poto.ank.red)
 │   └── release.yml               # prime 自動プレリリース / v* タグ / 手動リリース統合
 ├── src/

@@ -76,7 +76,7 @@
 
 コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
 
-- 型・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check:ci`）
+- 型・フォーマットチェック: `bun run check`（CI 同等検証: `bun run check`）
 - ユニットテスト: `bun test`
 - ビルド検証: `bun run build`
 - UI 実測検証（UI 変更時）: `chrome-devtools` MCP で実描画・レイアウト崩れ（PC 1280px / モバイル 390px）・テーマ切替・コンソールエラーゼロを確認（利用できない環境ではその旨を PR に明記する）

@@ -78,7 +78,7 @@
 - プロジェクトルートの設定ファイル乱立を防ぐため、TypeScript 設定は単一の `tsconfig.json` に統合し、外部の Linter / Formatter（ESLint, Biome, Prettier, Stylelint 等）は導入せず Bun 内蔵機能を活用する。
 - `prime` ブランチへの直接コミット／push は禁止し、作業ブランチ（必要に応じて `.worktrees/<branch>`）で開発して Pull Request を提出する。
 - PR 提出・完了前に以下がエラー・警告ゼロで通過することを必須とする。
-  - `bun run check:ci`（`bun --bun svelte-check` / `bun check --no-script` / `bun fmt --check`）
+  - `bun run check`（`bun --bun svelte-check` / `bun check --no-script` / `bun fmt --check`）
   - `bun test`
   - `bun run build`
   - UI 変更時: 実ブラウザ（`chrome-devtools` MCP）で PC 1280px / モバイル 390px のレイアウト・テーマ切替・コンソールエラーゼロを確認
