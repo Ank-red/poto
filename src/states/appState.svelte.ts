@@ -503,7 +503,7 @@ export class AppState {
       const textOver =
         target.enabled &&
         countTargetTextLength(target, this.currentDraftText) >
-          target.maxTextLength;
+        target.maxTextLength;
       const incomplete =
         target.enabled && !settingsService.isTargetReady(target);
 
@@ -563,7 +563,7 @@ export class AppState {
           ? "ブラウザ組み込み AI で文面を確認中…"
           : this.settings.aiProvider === "local-gemma"
             ? "ローカル LLM（Gemma 4 E2B）で文面を確認中…"
-            : "AIフィルタ（gemini-4-hydrogen）で文面を確認中…";
+            : "AIフィルタ（gemini-4-helium）で文面を確認中…";
       return {
         mode: "loading",
         pillLabel: "ANALYZING",
@@ -961,14 +961,14 @@ export class AppState {
     const nextTargets =
       chip.kind === "group" && chip.groupName
         ? settingsService.toggleGroupTargets(
-            this.settings.targets,
-            chip.groupName,
-          )
+          this.settings.targets,
+          chip.groupName,
+        )
         : this.settings.targets.map((target) =>
-            target.id === chip.id
-              ? { ...target, enabled: !target.enabled }
-              : target,
-          );
+          target.id === chip.id
+            ? { ...target, enabled: !target.enabled }
+            : target,
+        );
 
     const nextSettings: AppSettings = {
       ...this.settings,
@@ -1398,15 +1398,15 @@ export class AppState {
     try {
       const retryResults = preparedMedia
         ? await postDispatcherService.dispatchSelectedPrepared(
-            retryTargets,
-            context.text,
-            preparedMedia,
-            convertSettings,
-          )
+          retryTargets,
+          context.text,
+          preparedMedia,
+          convertSettings,
+        )
         : await postDispatcherService.dispatchSelected(retryTargets, {
-            text: context.text,
-            files: context.files,
-          });
+          text: context.text,
+          files: context.files,
+        });
 
       // 既存の最新結果へ再送信結果を取り込む
       const retryMap = new Map(
@@ -1947,7 +1947,7 @@ export class AppState {
               accountHandle: verified?.username ?? target.accountHandle,
               name:
                 verified &&
-                (target.name === "Mastodon" || target.name.trim() === "")
+                  (target.name === "Mastodon" || target.name.trim() === "")
                   ? verified.instance.title
                   : target.name,
               maxTextLength:
@@ -2234,15 +2234,15 @@ export class AppState {
     try {
       const results = preparedMedia
         ? await postDispatcherService.dispatchPrepared(
-            this.settings.targets,
-            text,
-            preparedMedia,
-            convertSettings,
-          )
+          this.settings.targets,
+          text,
+          preparedMedia,
+          convertSettings,
+        )
         : await postDispatcherService.dispatch(this.settings.targets, {
-            text,
-            files,
-          });
+          text,
+          files,
+        });
       this.latestResults = results;
 
       await storageService.savePostHistory({

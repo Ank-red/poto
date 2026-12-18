@@ -21,7 +21,7 @@ import type {
 } from "./aiTypes";
 
 /** フィルタリングに使用する固定 Gemini AI モデル名 */
-export const GEMINI_FILTER_MODEL = "gemini-4-hydrogen";
+export const GEMINI_FILTER_MODEL = "gemini-4-helium";
 
 /** Google AI Studio API キー発行ページURL */
 export const GOOGLE_AI_STUDIO_API_KEY_URL =
@@ -152,7 +152,7 @@ export function describeGeminiResponseIssue(response: {
 }
 
 /**
- * `@google/genai` SDK (`gemini-4-hydrogen`) を用いるクラウド AI フィルタプロバイダ。
+ * `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ。
  * 主要4カテゴリの `BLOCK_NONE` 指定・`temperature: 0.2`・原則 `pass` ベースライン＋few-shot 例で
  * 過剰なネガティブ判定を抑止する。
  */
@@ -160,7 +160,7 @@ export class GeminiFilterProvider implements AiFilterProvider {
   readonly id = "gemini" as const;
   readonly label = "Gemini API（クラウド・高精度）";
   readonly description =
-    "Google AI Studio の APIキーを使い gemini-4-hydrogen で高精度に文面判定します。全ブラウザ対応。";
+    "Google AI Studio の APIキーを使い gemini-4-helium で高精度に文面判定します。全ブラウザ対応。";
 
   async checkAvailability(): Promise<AiProviderAvailability> {
     return {
@@ -233,7 +233,7 @@ export class GeminiFilterProvider implements AiFilterProvider {
   }
 
   /**
-   * 入力された Gemini APIキーで `gemini-4-hydrogen` モデル情報を取得し、
+   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、
    * トークン消費なしでキーの有効性と疎通を簡易確認する。
    * @param apiKey 検証する Gemini APIキー（前後空白は自動トリム）
    */

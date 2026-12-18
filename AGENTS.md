@@ -42,7 +42,7 @@
 - **上限超過時の明示的確認**:
   - 投稿先の `maxFiles` を超えるファイルがある場合は無言で切り捨てず、確認ダイアログでユーザー承認を得た後に `files.slice(0, target.maxFiles)` で切り詰めること。
 - **AI プロバイダ抽象化と構造化出力**:
-  - `src/core/ai*.ts` の `AiFilterProvider` 抽象化（`browser-builtin` / `gemini` (`gemini-4-hydrogen`) / `local-gemma` / `none`）を維持し、構造化出力（JSON Schema）で安全にパースすること。
+  - `src/core/ai*.ts` の `AiFilterProvider` 抽象化（`browser-builtin` / `gemini` (`gemini-4-helium`) / `local-gemma` / `none`）を維持し、構造化出力（JSON Schema）で安全にパースすること。
 - **ReDoS / SSRF / XSS 対策（動的 `RegExp` 禁止・外部 URL スキーム検証）**:
   - 外部由来の NG ワード文字列を `new RegExp` で動的コンパイルすることを絶対禁止とし、`src/core/filterAhoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）で線形時間照合すること。
   - 購読 URL は `https:` 限定・リダイレクト先検証・認証情報付き拒否・ローカル/プライベート IP（IPv6 変換レンジ含む）拒否・10 秒タイムアウト・ストリーム 2MB 上限・50,000 語 / 128 文字制限を厳守すること。

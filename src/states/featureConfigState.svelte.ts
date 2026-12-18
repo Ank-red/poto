@@ -36,7 +36,7 @@ function createInitialAvailabilities(): Record<
       status: "available",
       requiresApiKey: true,
       ready: true,
-      modelLabel: "gemini-4-hydrogen",
+      modelLabel: "gemini-4-helium",
       reason: "Google AI Studio の APIキーを入力するとすぐ利用できます。",
     },
     "local-gemma": {

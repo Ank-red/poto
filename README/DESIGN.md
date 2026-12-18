@@ -15,7 +15,7 @@
 - **配信**: Cloudflare Workers Static Assets（静的配信のみ・サーバー側処理なし）
 - **AI フィルタ (`AiFilterProvider` 抽象化)**:
   - ブラウザ組み込み AI（Chrome Prompt API `LanguageModel`）
-  - クラウド API（`@google/genai` SDK / `gemini-4-hydrogen`）
+  - クラウド API（`@google/genai` SDK / `gemini-4-helium`）
   - ローカル LLM（`@huggingface/transformers` + WebGPU / `onnx-community/gemma-4-E2B-it-ONNX` 任意手動ダウンロード）
 - **画像変換・品質最適化**: Web Worker + WASM (`@jsquash/webp`, `@jsquash/avif`) ＋ YCbCr 重み付き SSIM 自動品質探索
 - **永続化**: IndexedDB (`poto-db` v2) + LocalStorage
@@ -43,7 +43,7 @@
    - リモート辞書購読 (`src/core/filterNgWordService.ts`) は `https:` 限定、認証情報付き URL 拒否、`localhost` / `127.0.0.0/8` / `10.0.0.0/8` / `172.16.0.0/12` / `192.168.0.0/16` / `169.254.0.0/16` / `[::1]` / `fe80::/10` / `fc00::/7` / `.local` / 単一ラベルホスト等の SSRF 宛先拒否、`AbortSignal.timeout(10_000)`、ストリーム読み取り 2MB 上限打ち切り、最大 50,000 語・1 語最大 128 文字制限を強制する。
 2. **AI フィルタリング (`src/core/ai*.ts`)**:
    - `AiFilterProvider` 共通契約（`checkAvailability`, `prepare?`, `evaluate`, `dispose?`）と `AiProviderRegistry` により、端末環境に応じたプロバイダ切替・例外隔離・`AbortSignal` 中断を行う。
-   - `gemini-4-hydrogen` 等では原則 `pass` ベースライン＋厳格度プリセット（`relaxed` / `standard` / `strict`）＋日本語 few-shot 例・主要 4 カテゴリ `BLOCK_NONE` により過剰ブロックを抑止する。
+   - `gemini-4-helium` 等では原則 `pass` ベースライン＋厳格度プリセット（`relaxed` / `standard` / `strict`）＋日本語 few-shot 例・主要 4 カテゴリ `BLOCK_NONE` により過剰ブロックを抑止する。
 3. **枚数上限チェック**:
    - 有効ターゲットごとに `files.length > target.maxFiles` を検証（既定: Misskey=16, Mastodon=4, X=4）。超過時は確認ダイアログで明示承認を得た後に `files.slice(0, target.maxFiles)` で切り詰める。
 4. **送信前画像変換と `ab-av1` 相当 SSIM 自動品質探索 (`src/core/media*.ts`)**:

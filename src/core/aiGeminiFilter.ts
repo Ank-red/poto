@@ -34,7 +34,7 @@ export class GeminiFilterService {
   }
 
   /**
-   * 入力された Gemini APIキーで `gemini-4-hydrogen` モデル情報を取得し、
+   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、
    * トークン消費なしでキーの有効性と疎通を簡易確認する。
    * @param apiKey 検証する Gemini APIキー
    */
