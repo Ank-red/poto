@@ -80,15 +80,15 @@ bun run changelog
 
 ## 5. 技術スタック・ディレクトリ構成
 
-| 領域                  | 採用技術                                | 備考                                                                                                 |
-| :-------------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------------- |
-| **フロントエンド**    | Svelte 5 / TypeScript (Bun)             | Runes (`$state`, `$derived`, `$derived.by`, `$props`, `$effect`)＋境界での `$state.snapshot()` 必須  |
-| **UI / スタイリング** | BeerCSS + 独自 CSS                      | Material 3 ベース。コンポーネント単位で `<style>` へ分離                                             |
-| **ビルド / PWA**      | Vite + `vite-plugin-pwa`                | Web App Manifest (`short_name: "poto"`), Workbox Service Worker（`/api/*` はナビゲーション除外）     |
-| **AI フィルタ**       | `AiFilterProvider` 抽象化               | Chrome Prompt API (`LanguageModel`) / Gemini API (`gemini-4-helium`) / ローカル Gemma 4 E2B WebGPU |
-| **前段 NG ワード**    | Aho-Corasick オートマトン               | NFKC＋小文字化・線形時間照合・動的 `RegExp` 不使用・公開辞書購読（IndexedDB キャッシュ）             |
-| **画像変換・最適化**  | Web Worker + WASM (`@jsquash/*`)        | WebP / AVIF エンコード・BT.601 YCbCr 重み付き SSIM 2 段階自動品質探索                                |
-| **永続化**            | IndexedDB (`poto-db` v2) + LocalStorage | 下書き（Blob 含む）・非公開ログ・投稿履歴・NG ワード辞書キャッシュ・各種設定                         |
+| 領域                  | 採用技術                                | 備考                                                                                                |
+| :-------------------- | :-------------------------------------- | :-------------------------------------------------------------------------------------------------- |
+| **フロントエンド**    | Svelte 5 / TypeScript (Bun)             | Runes (`$state`, `$derived`, `$derived.by`, `$props`, `$effect`)＋境界での `$state.snapshot()` 必須 |
+| **UI / スタイリング** | BeerCSS + 独自 CSS                      | Material 3 ベース。コンポーネント単位で `<style>` へ分離                                            |
+| **ビルド / PWA**      | Vite + `vite-plugin-pwa`                | Web App Manifest (`short_name: "poto"`), Workbox Service Worker（`/api/*` はナビゲーション除外）    |
+| **AI フィルタ**       | `AiFilterProvider` 抽象化               | Chrome Prompt API (`LanguageModel`) / Gemini API (`gemini-4-helium`) / ローカル Gemma 4 E2B WebGPU  |
+| **前段 NG ワード**    | Aho-Corasick オートマトン               | NFKC＋小文字化・線形時間照合・動的 `RegExp` 不使用・公開辞書購読（IndexedDB キャッシュ）            |
+| **画像変換・最適化**  | Web Worker + WASM (`@jsquash/*`)        | WebP / AVIF エンコード・BT.601 YCbCr 重み付き SSIM 2 段階自動品質探索                               |
+| **永続化**            | IndexedDB (`poto-db` v2) + LocalStorage | 下書き（Blob 含む）・非公開ログ・投稿履歴・NG ワード辞書キャッシュ・各種設定                        |
 
 ```text
 ├── .github/workflows/
