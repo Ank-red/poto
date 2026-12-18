@@ -1,11 +1,26 @@
 # 更新履歴
 
+## [1.0.0-pre.2] - 2026-12-19
+
+### ✨ 追加
+
+- アプリとしてインストールしたときのウィンドウ上部タイトルバーに対応 ([`09d8a35`](https://github.com/Ank-red/poto/commit/09d8a35))
+
+### 🛠️ 変更・改善
+
+- 使用モデルをGemini 4 Heliumに更新 ([`88c11f1`](https://github.com/Ank-red/poto/commit/88c11f1))
+- CI/リリース/配備を単一 ci.yml へ統合し release スクリプトを 1 行化 ([`1f1a00c`](https://github.com/Ank-red/poto/commit/1f1a00c))
+
 ## [1.0.0-pre.1] - 2026-12-11
 
 ### 🛠️ 変更・改善
 
 - アプリとしてインストールしたときの見た目と画面の切り替えを改善 ([`4ccd5fb`](https://github.com/Ank-red/poto/commit/4ccd5fb))
 - AI チェックを検閲ではなく言いたいことの要点まとめに変え、改善案は元の口調のまま出すように変更 ([`1ae0de1`](https://github.com/Ank-red/poto/commit/1ae0de1))
+
+### 🐛 修正
+
+- 更新したアプリが公開サイトに反映されない問題を修正 ([`dd78733`](https://github.com/Ank-red/poto/commit/dd78733))
 
 ### 🗑️ 削除
 
