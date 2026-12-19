@@ -72,7 +72,6 @@ bun run changelog
   - `tests/mastodon.test.ts`: Mastodon PKCE・HTTP 202 ポーリング・AVIF フォールバック
   - `tests/dispatcherAndTargets.test.ts`: 並列ディスパッチ・Misskey / X ターゲット制御
   - `tests/geminiAndStorage.test.ts` / `tests/settingsService.test.ts`: 設定正規化・ストレージ・プロンプト
-  - `tests/worker.test.ts`: Cloudflare Worker の Cookie 暗号化・Fail-Closed・CSRF・サイズ上限検証
 - **UI 変更時の実測検証**:
   - UI（Svelte / CSS）を変更した場合は、`bun run dev` または `bun run preview` で実ブラウザ確認（PC 1280px / モバイル 390px のレイアウト崩れ・テーマ切替・コンソールエラーゼロ）を行ってください。
 

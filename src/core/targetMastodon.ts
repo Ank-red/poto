@@ -1,3 +1,10 @@
+/** Mastodon API 通信・動的アプリ登録 OAuth 2.0 PKCE・HTTP 202 メディアポーリングを提供する投稿アダプタ */
+import {
+  createTargetFailureResult,
+  extractTargetErrorMessage,
+  readJsonSafe,
+  validateTargetPostPayload,
+} from "./targetHttp";
 import type {
   MastodonAppRegistration,
   MastodonInstanceInfo,
@@ -136,7 +143,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (v2Response.ok) {
       const v2Data =
-        await this.readJsonSafe<MastodonInstanceApiResponse>(v2Response);
+        await readJsonSafe<MastodonInstanceApiResponse>(v2Response);
       if (v2Data) {
         return this.parseInstanceResponse(origin, v2Data);
       }
@@ -148,8 +155,7 @@ export class MastodonTargetService implements TargetAdapter {
       headers: { Accept: "application/json" },
     });
 
-    const v1Data =
-      await this.readJsonSafe<MastodonInstanceApiResponse>(v1Response);
+    const v1Data = await readJsonSafe<MastodonInstanceApiResponse>(v1Response);
     if (!v1Response.ok || !v1Data) {
       throw new Error(
         this.extractErrorMessage(
@@ -188,7 +194,7 @@ export class MastodonTargetService implements TargetAdapter {
       }),
     });
 
-    const data = await this.readJsonSafe<MastodonAppApiResponse>(response);
+    const data = await readJsonSafe<MastodonAppApiResponse>(response);
     if (!response.ok || !data?.client_id) {
       throw new Error(
         this.extractErrorMessage(
@@ -290,7 +296,7 @@ export class MastodonTargetService implements TargetAdapter {
       body,
     });
 
-    const data = await this.readJsonSafe<MastodonTokenApiResponse>(response);
+    const data = await readJsonSafe<MastodonTokenApiResponse>(response);
     if (!response.ok || !data?.access_token) {
       throw new Error(
         this.extractErrorMessage(
@@ -324,7 +330,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (!trimmedToken) {
       return {
-        instance,
+        info: instance,
         tokenStatus: "none",
         message: `接続OK: ${instance.title}${versionLabel} / 上限 ${instance.maxTextLength}文字・最大${instance.maxFiles}枚（トークン未入力）`,
       };
@@ -342,10 +348,10 @@ export class MastodonTargetService implements TargetAdapter {
       },
     );
 
-    const data = await this.readJsonSafe<MastodonAccountApiResponse>(response);
+    const data = await readJsonSafe<MastodonAccountApiResponse>(response);
     if (response.ok && data?.username) {
       return {
-        instance,
+        info: instance,
         tokenStatus: "valid",
         username: data.username,
         acct: typeof data.acct === "string" ? data.acct : data.username,
@@ -355,14 +361,14 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (response.status === 403) {
       return {
-        instance,
+        info: instance,
         tokenStatus: "valid_no_read_account",
         message: `接続OK: ${instance.title}${versionLabel} / 上限 ${instance.maxTextLength}文字・最大${instance.maxFiles}枚（トークン認識OK。アカウント情報閲覧権限が無いためユーザー名表示のみ省略）`,
       };
     }
 
     return {
-      instance,
+      info: instance,
       tokenStatus: "invalid",
       message: this.extractErrorMessage(
         data,
@@ -398,7 +404,7 @@ export class MastodonTargetService implements TargetAdapter {
       body: formData,
     });
 
-    const data = await this.readJsonSafe<MastodonMediaApiResponse>(response);
+    const data = await readJsonSafe<MastodonMediaApiResponse>(response);
     const mediaId = data?.id;
 
     if (!mediaId) {
@@ -477,7 +483,7 @@ export class MastodonTargetService implements TargetAdapter {
       body: JSON.stringify(requestBody),
     });
 
-    const data = await this.readJsonSafe<MastodonStatusApiResponse>(response);
+    const data = await readJsonSafe<MastodonStatusApiResponse>(response);
     const statusId = data?.id;
 
     if (!response.ok || !statusId) {
@@ -520,31 +526,15 @@ export class MastodonTargetService implements TargetAdapter {
       const token = target.token?.trim() ?? "";
 
       if (!token) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error:
-            "Mastodon アクセストークンが設定されていません。設定画面から OAuth 連携または手動入力してください。",
-        };
+        return createTargetFailureResult(
+          baseResult,
+          "Mastodon アクセストークンが設定されていません。設定画面から OAuth 連携または手動入力してください。",
+        );
       }
 
-      if (payload.text.length > target.maxTextLength) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error: `文字数上限（${target.maxTextLength}文字）を超えています（現在 ${payload.text.length}文字）。`,
-        };
-      }
-
-      if (payload.text.trim().length === 0 && payload.files.length === 0) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error: "投稿する本文または添付ファイルがありません。",
-        };
+      const validationError = validateTargetPostPayload(target, payload);
+      if (validationError) {
+        return createTargetFailureResult(baseResult, validationError);
       }
 
       const mediaIds: string[] = [];
@@ -571,15 +561,12 @@ export class MastodonTargetService implements TargetAdapter {
         uploadedFileCount: mediaIds.length,
       };
     } catch (error: unknown) {
-      return {
-        ...baseResult,
-        ok: false,
-        uploadedFileCount: 0,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Mastodon への投稿中に不明なエラーが発生しました。",
-      };
+      return createTargetFailureResult(
+        baseResult,
+        error instanceof Error
+          ? error.message
+          : "Mastodon への投稿中に不明なエラーが発生しました。",
+      );
     }
   }
 
@@ -617,7 +604,7 @@ export class MastodonTargetService implements TargetAdapter {
       }
 
       const errorData =
-        await this.readJsonSafe<MastodonMediaApiResponse>(pollResponse);
+        await readJsonSafe<MastodonMediaApiResponse>(pollResponse);
       throw new Error(
         this.extractErrorMessage(
           errorData,
@@ -675,24 +662,16 @@ export class MastodonTargetService implements TargetAdapter {
     };
   }
 
-  private async readJsonSafe<T>(response: Response): Promise<T | null> {
-    try {
-      return (await response.json()) as T;
-    } catch {
-      return null;
-    }
-  }
-
   private extractErrorMessage(
     body: MastodonErrorBody | null,
     status: number,
     fallback: string,
   ): string {
-    const detail = body?.error_description ?? body?.error;
-    if (detail) {
-      return `${fallback} (HTTP ${status}: ${detail})`;
-    }
-    return `${fallback} (HTTP ${status})`;
+    return extractTargetErrorMessage(
+      body?.error_description ?? body?.error,
+      status,
+      fallback,
+    );
   }
 }
 

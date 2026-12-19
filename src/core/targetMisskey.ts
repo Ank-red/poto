@@ -1,3 +1,10 @@
+/** Misskey API 通信・MiAuth 認可・AVIF 無変換アップロードを提供する投稿アダプタ */
+import {
+  createTargetFailureResult,
+  extractTargetErrorMessage,
+  readJsonSafe,
+  validateTargetPostPayload,
+} from "./targetHttp";
 import type {
   MisskeyMeta,
   MisskeyMiAuthResult,
@@ -119,7 +126,7 @@ export class MisskeyTargetService implements TargetAdapter {
       body: JSON.stringify({ detail: false }),
     });
 
-    const data = await this.readJsonSafe<MisskeyMetaApiResponse>(response);
+    const data = await readJsonSafe<MisskeyMetaApiResponse>(response);
     if (!response.ok || !data) {
       throw new Error(
         this.extractErrorMessage(
@@ -186,7 +193,7 @@ export class MisskeyTargetService implements TargetAdapter {
       },
     );
 
-    const data = await this.readJsonSafe<MisskeyMiAuthCheckResponse>(response);
+    const data = await readJsonSafe<MisskeyMiAuthCheckResponse>(response);
     if (!response.ok || !data) {
       throw new Error(
         this.extractErrorMessage(
@@ -229,7 +236,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
     if (!trimmedToken) {
       return {
-        meta,
+        info: meta,
         tokenStatus: "none",
         message: `接続OK: ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字（トークン未入力）`,
       };
@@ -244,10 +251,10 @@ export class MisskeyTargetService implements TargetAdapter {
       body: JSON.stringify({ i: trimmedToken }),
     });
 
-    const data = await this.readJsonSafe<MisskeySelfResponse>(response);
+    const data = await readJsonSafe<MisskeySelfResponse>(response);
     if (response.ok && data?.username) {
       return {
-        meta,
+        info: meta,
         tokenStatus: "valid",
         username: data.username,
         message: `認証OK: @${data.username} @ ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字`,
@@ -260,14 +267,14 @@ export class MisskeyTargetService implements TargetAdapter {
       /PERMISSION_DENIED|ACCESS_DENIED/i.test(errorCode)
     ) {
       return {
-        meta,
+        info: meta,
         tokenStatus: "valid_no_read_account",
         message: `接続OK: ${meta.name}${versionLabel} / 上限 ${meta.maxNoteTextLength} 文字（トークン認識OK。アカウント情報閲覧権限が無いためユーザー名表示のみ省略）`,
       };
     }
 
     return {
-      meta,
+      info: meta,
       tokenStatus: "invalid",
       message: this.extractErrorMessage(
         data,
@@ -295,7 +302,7 @@ export class MisskeyTargetService implements TargetAdapter {
       body: formData,
     });
 
-    const data = await this.readJsonSafe<MisskeyDriveFileResponse>(response);
+    const data = await readJsonSafe<MisskeyDriveFileResponse>(response);
     if (!response.ok || !data?.id) {
       throw new Error(
         this.extractErrorMessage(
@@ -364,7 +371,7 @@ export class MisskeyTargetService implements TargetAdapter {
       body: JSON.stringify(requestBody),
     });
 
-    const data = await this.readJsonSafe<MisskeyNoteCreateResponse>(response);
+    const data = await readJsonSafe<MisskeyNoteCreateResponse>(response);
     const noteId = data?.createdNote?.id;
 
     if (!response.ok || !noteId) {
@@ -404,31 +411,15 @@ export class MisskeyTargetService implements TargetAdapter {
       const token = target.token?.trim() ?? "";
 
       if (!token) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error:
-            "Misskey APIトークンが設定されていません。設定画面から入力してください。",
-        };
+        return createTargetFailureResult(
+          baseResult,
+          "Misskey APIトークンが設定されていません。設定画面から入力してください。",
+        );
       }
 
-      if (payload.text.length > target.maxTextLength) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error: `文字数上限（${target.maxTextLength}文字）を超えています（現在 ${payload.text.length}文字）。`,
-        };
-      }
-
-      if (payload.text.trim().length === 0 && payload.files.length === 0) {
-        return {
-          ...baseResult,
-          ok: false,
-          uploadedFileCount: 0,
-          error: "投稿する本文または添付ファイルがありません。",
-        };
+      const validationError = validateTargetPostPayload(target, payload);
+      if (validationError) {
+        return createTargetFailureResult(baseResult, validationError);
       }
 
       // 添付順序を維持し、小規模インスタンスへの同時負荷も避けるため順次アップロードする
@@ -457,23 +448,12 @@ export class MisskeyTargetService implements TargetAdapter {
         uploadedFileCount: fileIds.length,
       };
     } catch (error: unknown) {
-      return {
-        ...baseResult,
-        ok: false,
-        uploadedFileCount: 0,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Misskey への投稿中に不明なエラーが発生しました。",
-      };
-    }
-  }
-
-  private async readJsonSafe<T>(response: Response): Promise<T | null> {
-    try {
-      return (await response.json()) as T;
-    } catch {
-      return null;
+      return createTargetFailureResult(
+        baseResult,
+        error instanceof Error
+          ? error.message
+          : "Misskey への投稿中に不明なエラーが発生しました。",
+      );
     }
   }
 
@@ -482,11 +462,11 @@ export class MisskeyTargetService implements TargetAdapter {
     status: number,
     fallback: string,
   ): string {
-    const detail = body?.error?.message ?? body?.error?.code;
-    if (detail) {
-      return `${fallback} (HTTP ${status}: ${detail})`;
-    }
-    return `${fallback} (HTTP ${status})`;
+    return extractTargetErrorMessage(
+      body?.error?.message ?? body?.error?.code,
+      status,
+      fallback,
+    );
   }
 }
 

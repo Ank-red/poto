@@ -1,5 +1,14 @@
+/** 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス */
 import { geminiFilterService } from "../core/aiGeminiFilter";
 import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+import {
+  createAuthSessionId,
+  PENDING_MASTODON_OAUTH_KEY,
+  PENDING_MIAUTH_KEY,
+  savePendingAuthSession,
+  type PendingMastodonOAuthSession,
+  type PendingMiAuthSession,
+} from "../core/pendingAuthSession";
 import { settingsService } from "../core/storageSettings";
 import { mastodonTargetService } from "../core/targetMastodon";
 import { misskeyTargetService } from "../core/targetMisskey";
@@ -19,6 +28,13 @@ import {
   NgWordConfigController,
 } from "./featureConfigState.svelte.ts";
 
+export {
+  PENDING_MASTODON_OAUTH_KEY,
+  PENDING_MIAUTH_KEY,
+  type PendingMastodonOAuthSession,
+  type PendingMiAuthSession,
+};
+
 /** 接続テスト・検証処理の表示状態 */
 export interface CheckStatus {
   /** 通信中かどうか */
@@ -28,44 +44,6 @@ export interface CheckStatus {
   /** エラー表示にするか */
   isError?: boolean;
 }
-
-/** sessionStorage に一時保存する Misskey MiAuth 待機情報 */
-export interface PendingMiAuthSession {
-  /** MiAuth 用に生成した一意セッションID */
-  sessionId: string;
-  /** 連携先のターゲットID */
-  targetId: string;
-  /** 正規化済み Misskey オリジンURL */
-  endpoint: string;
-  /** 復帰先画面 */
-  returnTo: "onboarding" | "settings" | "compose";
-}
-
-/** sessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報 */
-export interface PendingMastodonOAuthSession {
-  /** CSRF 防止用 state 文字列 */
-  state: string;
-  /** PKCE code_verifier */
-  codeVerifier: string;
-  /** 動的登録された OAuth client_id */
-  clientId: string;
-  /** 動的登録された OAuth client_secret（返却時のみ） */
-  clientSecret?: string;
-  /** 連携先のターゲットID */
-  targetId: string;
-  /** 正規化済み Mastodon オリジンURL */
-  endpoint: string;
-  /** 認可登録時に使用した redirect_uri */
-  redirectUri: string;
-  /** 復帰先画面 */
-  returnTo: "onboarding" | "settings" | "compose";
-}
-
-/** sessionStorage で共有する MiAuth 一時保存キー */
-export const PENDING_MIAUTH_KEY = "poto:miauth:pending";
-
-/** sessionStorage で共有する Mastodon OAuth 一時保存キー */
-export const PENDING_MASTODON_OAUTH_KEY = "poto:mastodon:oauth:pending";
 
 /** 初回セットアップの各ステップ識別子（全6ステップ） */
 export type OnboardingStepId =
@@ -120,16 +98,6 @@ export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
     skippable: false,
   },
 ];
-
-function createSessionUuid(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
 
 /**
  * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、
@@ -543,7 +511,7 @@ export class OnboardingState {
       const origin = misskeyTargetService.normalizeOrigin(
         target.endpoint ?? "",
       );
-      const sessionId = createSessionUuid();
+      const sessionId = createAuthSessionId();
       const callbackUrl = new URL("/", window.location.origin);
       callbackUrl.searchParams.set("miauth", "1");
 
@@ -556,13 +524,7 @@ export class OnboardingState {
 
       // リダイレクト前に途中入力を保持しておく
       this.persistDraftWithoutCompleting();
-      try {
-        sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
-      } catch {
-        throw new Error(
-          "ブラウザのセッションストレージに書き込めないため MiAuth を開始できません。",
-        );
-      }
+      savePendingAuthSession(PENDING_MIAUTH_KEY, pending, "MiAuth");
 
       window.location.href = misskeyTargetService.buildMiAuthUrl(
         origin,
@@ -605,9 +567,9 @@ export class OnboardingState {
           ...item,
           name:
             item.name.trim() === "" || item.name === "Misskey"
-              ? result.meta.name
+              ? result.info.name
               : item.name,
-          maxTextLength: result.meta.maxNoteTextLength,
+          maxTextLength: result.info.maxNoteTextLength,
           accountHandle: result.username ?? item.accountHandle,
         };
       });
@@ -664,7 +626,7 @@ export class OnboardingState {
       );
       const { codeVerifier, codeChallenge } =
         await mastodonTargetService.createPkcePair();
-      const state = createSessionUuid();
+      const state = createAuthSessionId();
 
       const pending: PendingMastodonOAuthSession = {
         state,
@@ -679,16 +641,11 @@ export class OnboardingState {
 
       target.enabled = true;
       this.persistDraftWithoutCompleting();
-      try {
-        sessionStorage.setItem(
-          PENDING_MASTODON_OAUTH_KEY,
-          JSON.stringify(pending),
-        );
-      } catch {
-        throw new Error(
-          "ブラウザのセッションストレージに書き込めないため Mastodon OAuth を開始できません。",
-        );
-      }
+      savePendingAuthSession(
+        PENDING_MASTODON_OAUTH_KEY,
+        pending,
+        "Mastodon OAuth",
+      );
 
       window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
         clientId: appReg.clientId,
@@ -734,11 +691,11 @@ export class OnboardingState {
           ...item,
           name:
             item.name.trim() === "" || item.name === "Mastodon"
-              ? result.instance.title
+              ? result.info.title
               : item.name,
-          maxTextLength: result.instance.maxTextLength,
-          maxFiles: Math.min(result.instance.maxFiles, 20),
-          mastodonSupportedMimeTypes: result.instance.supportedMimeTypes,
+          maxTextLength: result.info.maxTextLength,
+          maxFiles: Math.min(result.info.maxFiles, 20),
+          mastodonSupportedMimeTypes: result.info.supportedMimeTypes,
           accountHandle: result.username ?? item.accountHandle,
         };
       });

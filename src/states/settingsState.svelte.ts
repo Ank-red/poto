@@ -1,5 +1,14 @@
+/** 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス */
 import { geminiFilterService } from "../core/aiGeminiFilter";
 import { localGemmaFilterProvider } from "../core/aiLocalGemmaProvider";
+import {
+  createAuthSessionId,
+  PENDING_MASTODON_OAUTH_KEY,
+  PENDING_MIAUTH_KEY,
+  savePendingAuthSession,
+  type PendingMastodonOAuthSession,
+  type PendingMiAuthSession,
+} from "../core/pendingAuthSession";
 import { settingsService } from "../core/storageSettings";
 import { formatStorageBytes, storageService } from "../core/storageService";
 import { mastodonTargetService } from "../core/targetMastodon";
@@ -22,23 +31,7 @@ import {
   AiConfigController,
   NgWordConfigController,
 } from "./featureConfigState.svelte.ts";
-import {
-  PENDING_MASTODON_OAUTH_KEY,
-  PENDING_MIAUTH_KEY,
-  type CheckStatus,
-  type PendingMastodonOAuthSession,
-  type PendingMiAuthSession,
-} from "./onboardingState.svelte.ts";
-
-function createSessionUuid(): string {
-  if (
-    typeof crypto !== "undefined" &&
-    typeof crypto.randomUUID === "function"
-  ) {
-    return crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
+import type { CheckStatus } from "./onboardingState.svelte.ts";
 
 /**
  * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・
@@ -482,9 +475,9 @@ export class SettingsState {
           ...item,
           name:
             item.name.trim() === "" || item.name === "Misskey"
-              ? result.meta.name
+              ? result.info.name
               : item.name,
-          maxTextLength: result.meta.maxNoteTextLength,
+          maxTextLength: result.info.maxNoteTextLength,
           accountHandle: result.username ?? item.accountHandle,
         };
       });
@@ -521,7 +514,7 @@ export class SettingsState {
       const origin = misskeyTargetService.normalizeOrigin(
         target.endpoint ?? "",
       );
-      const sessionId = createSessionUuid();
+      const sessionId = createAuthSessionId();
       const callbackUrl = new URL("/", window.location.origin);
       callbackUrl.searchParams.set("miauth", "1");
 
@@ -534,13 +527,7 @@ export class SettingsState {
 
       const snapshot = structuredClone($state.snapshot(this.draft));
       this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
-      try {
-        sessionStorage.setItem(PENDING_MIAUTH_KEY, JSON.stringify(pending));
-      } catch {
-        throw new Error(
-          "ブラウザのセッションストレージに書き込めないため MiAuth を開始できません。",
-        );
-      }
+      savePendingAuthSession(PENDING_MIAUTH_KEY, pending, "MiAuth");
 
       window.location.href = misskeyTargetService.buildMiAuthUrl(
         origin,
@@ -598,11 +585,11 @@ export class SettingsState {
           ...item,
           name:
             item.name.trim() === "" || item.name === "Mastodon"
-              ? result.instance.title
+              ? result.info.title
               : item.name,
-          maxTextLength: result.instance.maxTextLength,
-          maxFiles: Math.min(result.instance.maxFiles, 20),
-          mastodonSupportedMimeTypes: result.instance.supportedMimeTypes,
+          maxTextLength: result.info.maxTextLength,
+          maxFiles: Math.min(result.info.maxFiles, 20),
+          mastodonSupportedMimeTypes: result.info.supportedMimeTypes,
           accountHandle: result.username ?? item.accountHandle,
         };
       });
@@ -662,7 +649,7 @@ export class SettingsState {
       );
       const { codeVerifier, codeChallenge } =
         await mastodonTargetService.createPkcePair();
-      const state = createSessionUuid();
+      const state = createAuthSessionId();
 
       const pending: PendingMastodonOAuthSession = {
         state,
@@ -677,16 +664,11 @@ export class SettingsState {
 
       const snapshot = structuredClone($state.snapshot(this.draft));
       this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
-      try {
-        sessionStorage.setItem(
-          PENDING_MASTODON_OAUTH_KEY,
-          JSON.stringify(pending),
-        );
-      } catch {
-        throw new Error(
-          "ブラウザのセッションストレージに書き込めないため Mastodon OAuth を開始できません。",
-        );
-      }
+      savePendingAuthSession(
+        PENDING_MASTODON_OAUTH_KEY,
+        pending,
+        "Mastodon OAuth",
+      );
 
       window.location.href = mastodonTargetService.buildAuthorizeUrl(origin, {
         clientId: appReg.clientId,
