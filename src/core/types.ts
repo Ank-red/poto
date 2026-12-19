@@ -1,3 +1,4 @@
+/** アプリ全体で共有するドメイン型・設定スキーマ・投稿結果インターフェース定義 */
 /** アプリケーションの主要表示画面種別 */
 export type ActiveView = "compose" | "private_logs" | "onboarding";
 
@@ -7,7 +8,7 @@ export type TargetType = "misskey" | "mastodon" | "x";
 /** UIカラーテーマ設定 */
 export type ThemePreference = "auto" | "light" | "dark";
 
-/** Gemini 4 Hydrogen の思考レベル設定 */
+/** Gemini 4 Helium (`gemini-4-helium`) の思考レベル設定 */
 export type AiThinkingLevel = "low" | "medium" | "high";
 
 /** 利用するAI文面フィルタのプロバイダ種別 */
@@ -230,17 +231,22 @@ export interface MisskeyMiAuthResult {
   name?: string;
 }
 
-/** Misskey の URL・トークン接続確認結果 */
-export interface MisskeyVerifyResult {
-  /** `/api/meta` から取得したメタ情報 */
-  meta: MisskeyMeta;
+/** 各 SNS ターゲットの URL・トークン接続確認結果（ジェネリック共通型） */
+export interface TargetVerifyResult<TInfo> {
+  /** 取得したインスタンス／メタ情報 */
+  info: TInfo;
   /** トークン検証ステータス */
   tokenStatus: "none" | "valid" | "valid_no_read_account" | "invalid";
-  /** 認証に成功した場合のMisskeyユーザー名 */
+  /** 認証に成功した場合のユーザー名 */
   username?: string;
+  /** インスタンス内のアカウント識別子（Mastodon等） */
+  acct?: string;
   /** UI表示用の結果サマリーメッセージ */
   message: string;
 }
+
+/** Misskey の URL・トークン接続確認結果 */
+export type MisskeyVerifyResult = TargetVerifyResult<MisskeyMeta>;
 
 /** Mastodon の `/api/v2/instance`（または `/api/v1/instance`）から取得したインスタンス上限情報 */
 export interface MastodonInstanceInfo {
@@ -275,18 +281,7 @@ export interface MastodonTokenResponse {
 }
 
 /** Mastodon の URL・トークン接続確認結果 */
-export interface MastodonVerifyResult {
-  /** インスタンスメタ情報 */
-  instance: MastodonInstanceInfo;
-  /** トークン検証ステータス */
-  tokenStatus: "none" | "valid" | "valid_no_read_account" | "invalid";
-  /** 認証に成功した場合のユーザー名 */
-  username?: string;
-  /** インスタンス内のアカウント識別子 */
-  acct?: string;
-  /** UI表示用の結果サマリーメッセージ */
-  message: string;
-}
+export type MastodonVerifyResult = TargetVerifyResult<MastodonInstanceInfo>;
 
 /** AI文面フィルタの判定ステータス */
 export type FilterStatus = "pass" | "revise" | "drop";
@@ -316,7 +311,7 @@ export interface FilterRequest {
   customPrompt?: string;
   /** AIフィルタの判定厳格度プリセット（既定: `standard`） */
   strictness?: AiFilterStrictness;
-  /** Gemini 4 Hydrogen の推論レベル（既定: `low`） */
+  /** Gemini 4 Helium (`gemini-4-helium`) の推論レベル（既定: `low`） */
   thinkingLevel?: AiThinkingLevel;
   /** リクエスト中断用の AbortSignal */
   signal?: AbortSignal;

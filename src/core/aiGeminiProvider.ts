@@ -1,3 +1,4 @@
+/** `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装 */
 import {
   GoogleGenAI,
   HarmBlockThreshold,
@@ -8,6 +9,7 @@ import {
   type Schema,
 } from "@google/genai";
 import type { AiThinkingLevel, FilterDecision } from "./types";
+/** `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装 */
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
@@ -195,7 +197,7 @@ export class GeminiFilterProvider implements AiFilterProvider {
 
     const ai = new GoogleGenAI({ apiKey });
 
-    // Gemini 4 Hydrogen は既定で high 思考になるため、投稿前フィルタでは低遅延な low を既定にする
+    // Gemini 4 Helium は既定で high 思考になるため、投稿前フィルタでは低遅延な low を既定にする
     let response: Awaited<ReturnType<typeof ai.models.generateContent>>;
     try {
       response = await ai.models.generateContent({

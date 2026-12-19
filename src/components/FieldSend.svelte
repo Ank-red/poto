@@ -1,9 +1,11 @@
+<!-- 投稿本文入力・添付管理（D&D・貼り付け・並べ替え）を担う再利用可能な送信フォーム部品 -->
 <script module lang="ts">
   export type { SendPayload, SendProps } from "../states/sendState.svelte.ts";
 </script>
 
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import FieldSendLightbox from "./FieldSendLightbox.svelte";
   import { SendState, type SendProps } from "../states/sendState.svelte.ts";
 
   let {
@@ -27,17 +29,6 @@
 
   let textareaEl = $state<HTMLTextAreaElement | null>(null);
   let fileInputEl = $state<HTMLInputElement | null>(null);
-  let lightboxEl = $state<HTMLDialogElement | null>(null);
-  let lightboxOverlayEl = $state<HTMLDivElement | null>(null);
-
-  const LIGHTBOX_FOCUSABLE_SELECTOR = [
-    "a[href]",
-    "button:not([disabled])",
-    "input:not([disabled]):not([type='hidden'])",
-    "select:not([disabled])",
-    "textarea:not([disabled])",
-    "[tabindex]:not([tabindex='-1'])",
-  ].join(", ");
 
   $effect(() => {
     sendState.syncProps({ maxFiles, disabled, onDraftChange, onSubmit });
@@ -48,102 +39,6 @@
     sendState.resizeTextarea(textareaEl);
   });
 
-  // ライトボックス開放時のフォーカス移動・背景 inert 化・Tab トラップ・閉時フォーカス復帰（Send.svelte 内で疎結合完結）
-  $effect(() => {
-    const isPreviewOpen = sendState.previewItem !== null;
-    const dialog = lightboxEl;
-    if (!isPreviewOpen || !dialog) {
-      return;
-    }
-
-    const previousFocused =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-
-    const inertSnapshots: Array<{ el: HTMLElement; prevInert: boolean }> = [];
-    let current: HTMLElement | null = dialog;
-    while (current && current.parentElement && current !== document.body) {
-      const parent: HTMLElement = current.parentElement;
-      for (const sibling of Array.from(parent.children)) {
-        if (
-          sibling instanceof HTMLElement &&
-          sibling !== current &&
-          sibling !== lightboxOverlayEl
-        ) {
-          inertSnapshots.push({ el: sibling, prevInert: sibling.inert });
-          sibling.inert = true;
-        }
-      }
-      current = parent;
-    }
-
-    const getFocusables = (): HTMLElement[] =>
-      Array.from(
-        dialog.querySelectorAll<HTMLElement>(LIGHTBOX_FOCUSABLE_SELECTOR),
-      ).filter((el) => {
-        if (el.hasAttribute("disabled") || el.closest("[inert]")) {
-          return false;
-        }
-        const style = window.getComputedStyle(el);
-        return style.display !== "none" && style.visibility !== "hidden";
-      });
-
-    let cancelled = false;
-    const frameId = requestAnimationFrame(() => {
-      if (cancelled || dialog.inert) {
-        return;
-      }
-      const focusables = getFocusables();
-      (focusables[0] ?? dialog).focus({ preventScroll: true });
-    });
-
-    const handleTabTrap = (event: KeyboardEvent): void => {
-      if (event.key !== "Tab" || dialog.inert) {
-        return;
-      }
-      const focusables = getFocusables();
-      if (focusables.length === 0) {
-        event.preventDefault();
-        dialog.focus({ preventScroll: true });
-        return;
-      }
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      if (event.shiftKey) {
-        if (!active || active === first || !dialog.contains(active)) {
-          event.preventDefault();
-          last.focus();
-        }
-      } else if (!active || active === last || !dialog.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleTabTrap);
-
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(frameId);
-      document.removeEventListener("keydown", handleTabTrap);
-      for (const snap of inertSnapshots) {
-        snap.el.inert = snap.prevInert;
-      }
-      if (previousFocused?.isConnected) {
-        requestAnimationFrame(() => {
-          if (
-            previousFocused.isConnected &&
-            !previousFocused.closest("[inert]")
-          ) {
-            previousFocused.focus({ preventScroll: true });
-          }
-        });
-      }
-    };
-  });
-
   onDestroy(sendState.destroy);
 
   function openFilePicker(): void {
@@ -152,25 +47,7 @@
     }
     fileInputEl?.click();
   }
-
-  function handleWindowKeyDown(event: KeyboardEvent): void {
-    if (!sendState.previewItem) {
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      sendState.closePreview();
-    } else if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      sendState.stepPreview(-1);
-    } else if (event.key === "ArrowRight") {
-      event.preventDefault();
-      sendState.stepPreview(1);
-    }
-  }
 </script>
-
-<svelte:window onkeydown={handleWindowKeyDown} />
 
 <!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -364,83 +241,13 @@
   </nav>
 </article>
 
-<!-- 添付メディア拡大プレビューモーダル -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div
-  bind:this={lightboxOverlayEl}
-  class="overlay blur"
-  class:active={sendState.previewItem !== null}
-  onclick={sendState.closePreview}
-></div>
-
-<dialog
-  bind:this={lightboxEl}
-  tabindex={-1}
-  class="lightbox-dialog poto-stack"
-  class:active={sendState.previewItem !== null}
-  inert={sendState.previewItem === null}
-  aria-hidden={sendState.previewItem === null}
-  aria-modal="true"
-  aria-label="添付メディアプレビュー"
->
-  {#if sendState.previewItem}
-    {@const activeItem = sendState.previewItem}
-    <div class="row tiny-space lightbox-head">
-      <span class="format-badge-inline" class:is-avif={activeItem.isAvif}>
-        {activeItem.formatLabel}
-      </span>
-      <span class="max lightbox-title" title={activeItem.file.name}>
-        {activeItem.file.name}
-      </span>
-      <span class="lightbox-size">
-        {sendState.previewIndex + 1} / {sendState.items.length} ・ {activeItem.sizeLabel}
-      </span>
-      <button
-        type="button"
-        class="circle transparent small"
-        aria-label="プレビューを閉じる"
-        onclick={sendState.closePreview}
-      >
-        <i aria-hidden="true">close</i>
-      </button>
-    </div>
-
-    <div class="lightbox-stage">
-      {#if activeItem.isVideo}
-        <!-- svelte-ignore a11y_media_has_caption -->
-        <video
-          src={activeItem.previewUrl}
-          controls
-          playsinline
-          aria-label={activeItem.file.name}
-        ></video>
-      {:else}
-        <img src={activeItem.previewUrl} alt={activeItem.file.name} />
-      {/if}
-    </div>
-
-    {#if sendState.items.length > 1}
-      <nav class="row lightbox-nav">
-        <button
-          type="button"
-          class="border small"
-          onclick={() => sendState.stepPreview(-1)}
-        >
-          <i aria-hidden="true">chevron_left</i>
-          <span>前へ</span>
-        </button>
-        <button
-          type="button"
-          class="border small"
-          onclick={() => sendState.stepPreview(1)}
-        >
-          <span>次へ</span>
-          <i aria-hidden="true">chevron_right</i>
-        </button>
-      </nav>
-    {/if}
-  {/if}
-</dialog>
+<FieldSendLightbox
+  previewItem={sendState.previewItem}
+  previewIndex={sendState.previewIndex}
+  totalCount={sendState.items.length}
+  onClose={sendState.closePreview}
+  onStep={sendState.stepPreview}
+/>
 
 <style>
   .send-shell {
@@ -630,8 +437,7 @@
     pointer-events: none;
   }
 
-  .format-badge.is-avif,
-  .format-badge-inline.is-avif {
+  .format-badge.is-avif {
     background: var(--primary-container);
     color: var(--on-primary-container);
   }
@@ -770,82 +576,6 @@
     font-family: var(--font-mono);
     font-size: 0.74rem;
     color: var(--on-surface-variant);
-  }
-
-  .lightbox-dialog {
-    inset: 50% auto auto 50%;
-    inline-size: min(760px, calc(100vw - 1.5rem));
-    max-block-size: min(
-      calc(
-        100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)
-      ),
-      840px
-    );
-    transform: translate(-50%, calc(-50% - 1.5rem));
-    padding: 0.9rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-  }
-
-  .lightbox-dialog.active {
-    transform: translate(-50%, -50%);
-  }
-
-  .lightbox-head {
-    align-items: center;
-    min-width: 0;
-  }
-
-  .format-badge-inline {
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 0.15rem 0.45rem;
-    border-radius: 0.35rem;
-    background: var(--surface-container-highest);
-    color: var(--on-surface);
-    flex-shrink: 0;
-  }
-
-  .lightbox-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.88rem;
-    font-weight: 600;
-  }
-
-  .lightbox-size {
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    color: var(--on-surface-variant);
-    white-space: nowrap;
-  }
-
-  .lightbox-stage {
-    flex: 1;
-    min-height: 180px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--surface-container);
-    border-radius: 0.65rem;
-    overflow: hidden;
-    padding: 0.5rem;
-  }
-
-  .lightbox-stage img,
-  .lightbox-stage video {
-    max-inline-size: 100%;
-    max-block-size: min(65dvh, 620px);
-    object-fit: contain;
-    border-radius: 0.4rem;
-  }
-
-  .lightbox-nav {
-    justify-content: space-between;
   }
 
   @media (max-width: 600px) {
