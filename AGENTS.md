@@ -14,9 +14,9 @@
 
 ## 2. ブランチ・Worktree・PR 運用原則
 
-- **1 変更 1 ブランチ 1 PR**: `prime` ブランチへの直接コミット／直接 push を禁止し、目的別の作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）から `gh pr create --base prime` で Pull Request を提出する。
+- **`develop` 統合 → `prime` PR 運用**: `prime` ブランチへの直接コミット／直接 push を禁止する。目的別の作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）もローカルで `develop` へ統合・push し、完成後に `gh pr create --base prime --head develop` で Pull Request を提出する。
 - **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は、`.worktrees/<branch>`（`.gitignore` 対象）で物理ディレクトリを分離して作業し、PR 統合後に整理する。
-- **PR 同梱プレリリース**: プレリリース更新時は作業ブランチ上で `bun run release:pre -- --no-push` によりバージョン更新および `README/CHANGELOG.md` 更新コミットを同梱し、`prime` マージ後に `.github/workflows/release.yml` で自動タグ作成・GitHub Pre-release 公開を行う。
+- **司令主導リリースと単一 CI/Release**: バージョン更新（`bun run release <patch|minor|major|pre>`）等のリリース処理は司令（人間）が主導して実施し、`prime` マージ後に単一の `.github/workflows/ci.yml` と `ank-dev ci-release` で検証・タグ作成・GitHub Release 公開・Workers 配備を行う。
 
 ## 3. プロジェクト概要・固有ドキュメント
 
