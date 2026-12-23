@@ -2,23 +2,15 @@
 
 ## 1. 共通規約の参照（作業開始前に必読）
 
-本リポジトリでは、ワークスペース先頭の共通フォルダ `ankred-handler-one`（並列パス `../ankred-handler-one/`）の以下ルールを適用する。
-※個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
+本リポジトリでは、`ankred-handler-one`（並列パス `../ankred-handler-one/`）の共通規約を適用する。個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
 
 - 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
 - 共通コーディング規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
-- 適用スタック規約:
-  - `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+- 適用スタック規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
 
-※横断的な仕様変更・共通化が必要な場合はユーザーへ報告すること。単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業すること。
+単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業する。複数リポジトリにまたがる仕様変更や共通化が必要な場合は、独断で範囲を広げず開発者へ報告すること。
 
-## 2. ブランチ・Worktree・PR 運用原則
-
-- **`develop` 統合 → `prime` PR 運用**: `prime` ブランチへの直接コミット／直接 push を禁止する。目的別の作業ブランチ（`add/*`, `change/*`, `fix/*`, `remove/*`, `dev/*`）もローカルで `develop` へ統合・push し、完成後に `gh pr create --base prime --head develop` で Pull Request を提出する。
-- **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は、`.worktrees/<branch>`（`.gitignore` 対象）で物理ディレクトリを分離して作業し、PR 統合後に整理する。
-- **司令主導リリースと単一 CI/Release**: バージョン更新（`bun run release <patch|minor|major|pre>`）等のリリース処理は司令（人間）が主導して実施し、`prime` マージ後に単一の `.github/workflows/ci.yml` と `ank-dev ci-release` で検証・タグ作成・GitHub Release 公開・Workers 配備を行う。
-
-## 3. プロジェクト概要・固有ドキュメント
+## 2. プロジェクト概要・開発運用
 
 **poto** (_Poto Or Tuck Off_) は、SNS 投稿前のローカル NG ワード辞書＋AI 文面フィルタリングと、AVIF 維持・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA（Svelte 5 + TypeScript + Vite + Bun + Cloudflare Workers）。
 
@@ -28,7 +20,14 @@
 - 設計書: [`README/DESIGN.md`](./README/DESIGN.md)
 - 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
 
-## 4. リポジトリ固有の境界制約
+**開発・Git 運用要点**（詳細は `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）に準拠）:
+
+- **ブランチ・PR 運用**: `prime` ブランチへの直接コミット／直接 push を禁止する。目的別の作業ブランチ（`add/*`・`change/*`・`fix/*`・`remove/*`・`dev/*`）もローカルで `develop` へ統合・push し、完成後に `gh pr create --base prime --head develop` で Pull Request を提出する（最終承認・マージは開発者が実施）。Web / PWA アプリのため LTS ブランチ（`lts/v*`）は設けない。
+- **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は `.worktrees/<branch>`（`.gitignore` 対象）で物理分離して作業し、統合後に整理する。
+- **リリース・CI・本番配備（Release-Gated Deploy）**: バージョン更新（`bun run release <patch|minor|major|pre>`）等のリリース処理は開発者が実施し、`prime` マージ後に単一の `.github/workflows/ci.yml` と `ank-dev ci-release` で検証・タグ作成・GitHub Release 公開を行う。本番配備は安定版タグ（`vX.Y.Z`）発行時に連動させる。
+- **コミット規約**: 先頭は `Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:` の 5 種のみ。前 4 種の 1 行目には関数名・ファイル名・技術専門用語を書かず、使う人から見た変化を平易な日本語で記述する。テスト・リファクタ・ドキュメント・CI・バージョン更新はすべて `Dev:` とする。
+
+## 3. リポジトリ固有の境界制約・セキュリティ不変条件
 
 - **`src/components/FieldSend.svelte` の疎結合維持**:
   - `FieldSend.svelte` 内に SNS API 呼び出し、AI API 呼び出し、IndexedDB 永続化ロジックを直接書かないこと。
@@ -57,24 +56,9 @@
 - **Web 標準完結**:
   - Tauri や Electron などのネイティブ専用 API に依存せず、標準 Web API / PWA 仕様のみで完結させること。
 
-## 5. コミット規約
+## 4. 検証ゲート
 
-コミットメッセージの先頭には次の 5 種の接頭辞のみを使用する（`README/CHANGELOG.md`・リリースノート・アプリ内更新履歴の自動分類に使われる）。
-
-| 接頭辞    | 用途                                                                                       | 履歴・リリースノート |
-| :-------- | :----------------------------------------------------------------------------------------- | :------------------- |
-| `Add:`    | 機能・画面・オプションの追加                                                               | 掲載する             |
-| `Change:` | 既存の仕様・表示・挙動の変更                                                               | 掲載する             |
-| `Fix:`    | 不具合の修正                                                                               | 掲載する             |
-| `Remove:` | 機能・設定の削除                                                                           | 掲載する             |
-| `Dev:`    | 使う人から見た挙動が変わらない変更（テスト・リファクタ・ドキュメント・CI・バージョン更新） | 掲載しない           |
-
-- `Add:` / `Change:` / `Fix:` / `Remove:` の 1 行目には関数名・ファイル名・技術用語を書かず、使う人から見た変化を平易な日本語で書く。技術的な詳細は PR 本文に記載する。
-- `Dev:` も後から `git log` で意図が分かる平易な日本語で書く。
-
-## 6. 検証ゲート（完了報告前に必須実行）
-
-コードを変更したら、完了報告前に以下がエラー・警告ゼロで通過することを確認する：
+コード変更時は完了報告・PR 提出前に、以下がエラー・警告ゼロで通過することを確認する：
 
 - 型・フォーマットチェック: `bun run check`
 - ユニットテスト: `bun test`
