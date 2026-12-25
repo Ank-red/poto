@@ -77,7 +77,7 @@ export class DraftSyncController {
       if (!queued || targetRevision !== this.revision) {
         return;
       }
-      this.enqueuePersist(targetRevision, () =>
+      void this.enqueuePersist(targetRevision, () =>
         this.store.saveDraft(queued.text, queued.files),
       );
     }, this.debounceMs);

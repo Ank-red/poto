@@ -5,13 +5,10 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import { sanitizeExternalHttpUrl } from "./url";
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
 /** X（t.co）における URL 1件あたりの固定換算文字数 */
 export const X_URL_WEIGHTED_LENGTH = 23;
-
-/** X ターゲットの既定添付ファイル上限 */
-export const X_DEFAULT_MAX_FILES = 4;
 
 /** X の投稿画面を開く URL */
 export const X_INTENT_POST_URL = "https://x.com/intent/post";
@@ -94,7 +91,7 @@ function isAvifFile(file: File): boolean {
  * X の投稿画面は AVIF 画像を受け付けないため、共有用に原本とは別のコピーを JPEG へ変換する。
  * 変換できない環境では原本をそのまま返す（Misskey 等へ送る原本には影響しない）。
  */
-export async function convertAvifForX(file: File): Promise<File> {
+async function convertAvifForX(file: File): Promise<File> {
   if (
     !isAvifFile(file) ||
     typeof document === "undefined" ||

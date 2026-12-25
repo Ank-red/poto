@@ -2,24 +2,24 @@ import {
   computeWeightedSsim,
   DEFAULT_PROXY_MAX_EDGE,
   downscaleRgbaImage,
-  type RgbaImageBuffer,
 } from "./mediaQualityMetrics";
+import type { RgbaImageBuffer } from "./mediaQualityMetrics";
 
 /** 自動品質探索の既定目標 SSIM（0.95） */
-export const DEFAULT_TARGET_SSIM = 0.95;
+const DEFAULT_TARGET_SSIM = 0.95;
 
 /** 設定可能な目標 SSIM 下限・上限 */
-export const MIN_TARGET_SSIM = 0.75;
-export const MAX_TARGET_SSIM = 0.99;
+const MIN_TARGET_SSIM = 0.75;
+const MAX_TARGET_SSIM = 0.99;
 
 /** AVIF 縮小プロキシ探索時に強制適用する高速プリセット */
 export const AUTO_SEARCH_AVIF_SPEED = 8;
 
 /** 二分探索の既定ステップ数（3〜4ステップ） */
-export const DEFAULT_SEARCH_STEPS = 4;
+const DEFAULT_SEARCH_STEPS = 4;
 
 /** `maxFileSizeKb` 超過時の品質減衰再エンコード最大回数 */
-export const MAX_SIZE_FALLBACK_REENCODES = 2;
+const MAX_SIZE_FALLBACK_REENCODES = 2;
 
 const MIN_SEARCH_QUALITY = 15;
 const MAX_SEARCH_QUALITY = 95;

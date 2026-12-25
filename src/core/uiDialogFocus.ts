@@ -11,7 +11,7 @@ const FOCUSABLE_SELECTOR = [
  * 指定コンテナ内でキーボードフォーカス可能な要素一覧を DOM 順で取得する。
  * @param container 探索対象のルート要素
  */
-export function getFocusableElements(container: HTMLElement): HTMLElement[] {
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(
     container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
   ).filter((el) => {

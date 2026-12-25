@@ -8,7 +8,7 @@ import type {
   StoredDraftAttachment,
   TargetPostResult,
 } from "./types";
-import { sanitizeExternalHttpUrl } from "./url";
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
 function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
   // 共有用の本文・画像はその場限りの操作に使うだけなので、履歴には残さない
@@ -20,7 +20,7 @@ function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
 }
 
 /** IndexedDB データベース名 */
-export const DB_NAME = "poto-db";
+const DB_NAME = "poto-db";
 
 /** IndexedDB スキーマバージョン（v2: `ng_word_lists` ストア追加） */
 export const DB_VERSION = 2;

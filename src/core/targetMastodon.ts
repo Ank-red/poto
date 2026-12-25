@@ -16,16 +16,19 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import { normalizeSecureRemoteOrigin, sanitizeExternalHttpUrl } from "./url";
+import {
+  normalizeSecureRemoteOrigin,
+  sanitizeExternalHttpUrl,
+} from "@ankred/toolkit-dev/security";
 
 /** Mastodon OAuth 2.0 で要求するスコープ一覧（アカウント確認・メディア投稿・ステータス投稿） */
-export const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
+const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
 
 /** Mastodon の既定最大文字数 */
-export const MASTODON_DEFAULT_MAX_TEXT_LENGTH = 500;
+const MASTODON_DEFAULT_MAX_TEXT_LENGTH = 500;
 
 /** Mastodon の既定最大添付ファイル数 */
-export const MASTODON_DEFAULT_MAX_FILES = 4;
+const MASTODON_DEFAULT_MAX_FILES = 4;
 
 interface MastodonErrorBody {
   error?: string;
@@ -422,7 +425,12 @@ export class MastodonTargetService implements TargetAdapter {
     }
 
     if (response.status === 202) {
-      await this.waitForMediaReady(origin, token, mediaId, file.name, options);
+      await this.waitForMediaReady(
+        origin,
+        token,
+        { mediaId, fileName: file.name },
+        options,
+      );
       return mediaId;
     }
 
@@ -446,12 +454,12 @@ export class MastodonTargetService implements TargetAdapter {
   async createStatus(
     origin: string,
     token: string,
-    text: string,
-    mediaIds: string[],
+    payload: { text: string; mediaIds: string[] },
     options?: {
       visibility?: MastodonVisibility;
     },
   ): Promise<{ id: string; url: string }> {
+    const { text, mediaIds } = payload;
     const requestBody: {
       status?: string;
       media_ids?: string[];
@@ -546,8 +554,7 @@ export class MastodonTargetService implements TargetAdapter {
       const created = await this.createStatus(
         origin,
         token,
-        payload.text,
-        mediaIds,
+        { text: payload.text, mediaIds },
         {
           visibility: target.mastodonVisibility ?? "public",
         },
@@ -573,10 +580,10 @@ export class MastodonTargetService implements TargetAdapter {
   private async waitForMediaReady(
     origin: string,
     token: string,
-    mediaId: string,
-    fileName: string,
+    target: { mediaId: string; fileName: string },
     options?: MastodonServiceOptions,
   ): Promise<void> {
+    const { mediaId, fileName } = target;
     const baseDelay = options?.pollBaseDelayMs ?? this.pollBaseDelayMs;
     const maxAttempts = options?.maxPollAttempts ?? this.maxPollAttempts;
 

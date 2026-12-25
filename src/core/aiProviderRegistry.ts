@@ -32,10 +32,10 @@ class NoneFilterProvider implements AiFilterProvider {
   }
 }
 
-export const noneFilterProvider = new NoneFilterProvider();
+const noneFilterProvider = new NoneFilterProvider();
 
 /** UI 表示・推奨順の標準プロバイダ並び順 */
-export const AI_PROVIDER_ORDER: readonly AiProviderId[] = [
+const AI_PROVIDER_ORDER: readonly AiProviderId[] = [
   "browser-builtin",
   "gemini",
   "local-gemma",

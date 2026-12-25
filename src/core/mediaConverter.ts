@@ -4,11 +4,13 @@ import {
   MAX_IMAGE_DIMENSION,
   MAX_IMAGE_PIXELS,
   validateImageDimensions,
-  type ImageConvertFormat,
-  type ImageConvertProgress,
-  type ImageConvertSettings,
-  type ImageConvertSkipReason,
-  type PreparedMediaItem,
+} from "./mediaTypes";
+import type {
+  ImageConvertFormat,
+  ImageConvertProgress,
+  ImageConvertSettings,
+  ImageConvertSkipReason,
+  PreparedMediaItem,
 } from "./mediaTypes";
 
 export {
@@ -117,10 +119,7 @@ function skipGifSubBlocks(bytes: Uint8Array, startOffset: number): number {
 }
 
 /** ファイル名または MIME タイプから拡張子（ドットなし小文字）を推定する */
-export function resolveFileExtension(file: {
-  name: string;
-  type: string;
-}): string {
+function resolveFileExtension(file: { name: string; type: string }): string {
   const match = /\.([a-z0-9]+)$/i.exec(file.name.trim());
   if (match?.[1]) {
     return match[1].toLowerCase();
@@ -138,7 +137,7 @@ export function resolveFileExtension(file: {
 }
 
 /** ファイルが動画かどうかを判定する */
-export function isVideoFile(file: { name: string; type: string }): boolean {
+function isVideoFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase().startsWith("video/") ||
     VIDEO_EXT_PATTERN.test(file.name)
@@ -146,7 +145,7 @@ export function isVideoFile(file: { name: string; type: string }): boolean {
 }
 
 /** ファイルが AVIF 画像かどうかを判定する */
-export function isAvifFile(file: { name: string; type: string }): boolean {
+function isAvifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/avif" ||
     file.name.toLowerCase().endsWith(".avif")
@@ -154,7 +153,7 @@ export function isAvifFile(file: { name: string; type: string }): boolean {
 }
 
 /** ファイルが GIF 画像かどうかを判定する */
-export function isGifFile(file: { name: string; type: string }): boolean {
+function isGifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/gif" ||
     file.name.toLowerCase().endsWith(".gif")
@@ -228,10 +227,9 @@ export function formatDateStampForFileName(date: Date): string {
 export function buildTargetMediaFileName(
   targetType: TargetType,
   extension: string,
-  timestamp: Date,
-  index: number,
-  totalCount: number,
+  options: { timestamp: Date; index: number; totalCount: number },
 ): string {
+  const { timestamp, index, totalCount } = options;
   const cleanExt = extension.replace(/^\.+/, "").toLowerCase() || "bin";
   const stamp = formatDateStampForFileName(timestamp);
   if (totalCount <= 1) {
@@ -430,12 +428,16 @@ export class ImageConverterService {
     preparedItems: readonly PreparedMediaItem[],
     target: PostTarget,
     settings: ImageConvertSettings,
-    timestamp: Date = new Date(),
-    fallbackCache?: Map<
-      PreparedMediaItem,
-      { blob: Blob; mimeType: string; extension: string }
-    >,
+    options?: {
+      timestamp?: Date;
+      fallbackCache?: Map<
+        PreparedMediaItem,
+        { blob: Blob; mimeType: string; extension: string }
+      >;
+    },
   ): Promise<File[]> {
+    const timestamp = options?.timestamp ?? new Date();
+    const fallbackCache = options?.fallbackCache;
     const sliced = preparedItems.slice(0, target.maxFiles);
     const totalCount = sliced.length;
     const needsAvifFallback = targetRequiresAvifFallback(target);
@@ -459,13 +461,11 @@ export class ImageConverterService {
         }
 
         const fileName = renameEnabled
-          ? buildTargetMediaFileName(
-              target.type,
-              compat.extension,
+          ? buildTargetMediaFileName(target.type, compat.extension, {
               timestamp,
-              i,
+              index: i,
               totalCount,
-            )
+            })
           : `${item.originalFile.name.replace(/\.avif$/i, "")}.${compat.extension}`;
 
         result.push(
@@ -488,13 +488,11 @@ export class ImageConverterService {
       const shouldRename =
         item.converted || item.skippedReason === "already-avif";
       const fileName = shouldRename
-        ? buildTargetMediaFileName(
-            target.type,
-            item.extension,
+        ? buildTargetMediaFileName(target.type, item.extension, {
             timestamp,
-            i,
+            index: i,
             totalCount,
-          )
+          })
         : item.originalFile.name;
 
       result.push(

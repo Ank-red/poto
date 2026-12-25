@@ -19,8 +19,8 @@ import {
 import {
   computeWeightedSsim,
   downscaleRgbaImage,
-  type RgbaImageBuffer,
 } from "../src/core/mediaQualityMetrics";
+import type { RgbaImageBuffer } from "../src/core/mediaQualityMetrics";
 import type { ImageConvertSettings } from "../src/core/mediaTypes";
 import { PostDispatcherService } from "../src/core/targetDispatcher";
 import type { PostTarget, TargetAdapter } from "../src/core/types";
@@ -59,15 +59,27 @@ describe("画像変換: ファイル名生成・無変換保護・GIF判定", ()
     const date = new Date(2026, 11, 7, 9, 5, 3); // 2026-12-07 09:05:03 ローカル時刻
     expect(formatDateStampForFileName(date)).toBe("20261207_090503");
 
-    expect(buildTargetMediaFileName("misskey", "avif", date, 0, 1)).toBe(
-      "misskey_20261207_090503.avif",
-    );
-    expect(buildTargetMediaFileName("mastodon", "webp", date, 0, 3)).toBe(
-      "mastodon_20261207_090503_01.webp",
-    );
-    expect(buildTargetMediaFileName("x", "webp", date, 2, 3)).toBe(
-      "x_20261207_090503_03.webp",
-    );
+    expect(
+      buildTargetMediaFileName("misskey", "avif", {
+        timestamp: date,
+        index: 0,
+        totalCount: 1,
+      }),
+    ).toBe("misskey_20261207_090503.avif");
+    expect(
+      buildTargetMediaFileName("mastodon", "webp", {
+        timestamp: date,
+        index: 0,
+        totalCount: 3,
+      }),
+    ).toBe("mastodon_20261207_090503_01.webp");
+    expect(
+      buildTargetMediaFileName("x", "webp", {
+        timestamp: date,
+        index: 2,
+        totalCount: 3,
+      }),
+    ).toBe("x_20261207_090503_03.webp");
   });
 
   test("動画・アニメーションGIF・AVIF指定時の既AVIF・無変換モードを無変換保護と判定する", () => {
@@ -305,13 +317,12 @@ describe("ImageConverterService & PostDispatcherService 連携", () => {
     ];
 
     const stamp = new Date(2026, 11, 7, 14, 30, 0);
-    const results = await dispatcher.dispatchPrepared(
-      targets,
-      "マルチテスト",
-      prepared,
-      settings,
-      stamp,
-    );
+    const results = await dispatcher.dispatchPrepared(targets, {
+      text: "マルチテスト",
+      preparedItems: prepared,
+      convertSettings: settings,
+      timestamp: stamp,
+    });
 
     expect(results.every((r) => r.ok)).toBe(true);
     // Misskey と Mastodon は1回の AVIF エンコードを再利用し、X OAuth 分だけ WebP 互換フォールバックが1回走る

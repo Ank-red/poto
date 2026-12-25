@@ -5,10 +5,8 @@
   import ImageConvertSettingsSection from "../components/FieldImageConvertSettings.svelte";
   import NgWordSettingsSection from "../components/FieldNgWordSettings.svelte";
   import type { AppState } from "../states/appState.svelte.ts";
-  import {
-    OnboardingState,
-    type OnboardingStepId,
-  } from "../states/onboardingState.svelte.ts";
+  import { OnboardingState } from "../states/onboardingState.svelte.ts";
+  import type { OnboardingStepId } from "../states/onboardingState.svelte.ts";
   import OnboardingTargetSteps from "./OnboardingTargetSteps.svelte";
 
   interface OnboardingViewProps {

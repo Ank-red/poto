@@ -7,7 +7,7 @@ import type {
   NgWordSettings,
   NgWordSubscription,
 } from "./types";
-import { isDisallowedRemoteHost } from "./url";
+import { isDisallowedRemoteHost } from "@ankred/toolkit-dev/security";
 import {
   AhoCorasickAutomaton,
   buildNormalizedIndexMap,
@@ -21,7 +21,7 @@ import {
   createFetchTimeoutSignal,
   isAsciiBoundaryValid,
   readResponseTextWithLimit,
-} from "./filterNgWordHelpers";
+} from "./filterNgWordStream";
 
 export { normalizeNgWordText };
 
@@ -35,7 +35,7 @@ export const MAX_SUBSCRIPTION_WORDS = MAX_AUTOMATON_PATTERNS;
 export const MAX_NG_WORD_LENGTH = MAX_PATTERN_LENGTH;
 
 /** 購読辞書フェッチのタイムアウト時間（10秒） */
-export const SUBSCRIPTION_FETCH_TIMEOUT_MS = 10_000;
+const SUBSCRIPTION_FETCH_TIMEOUT_MS = 10_000;
 
 /** 既定で購読プリセットとして提供する共有公開NGワードリスト一覧（すべてデフォルトON） */
 export const DEFAULT_NG_WORD_PRESETS: readonly NgWordSubscription[] = [
@@ -114,6 +114,29 @@ export function sanitizeWordList(words: readonly string[]): string[] {
   return result;
 }
 
+function extractNgWordsFromJson(trimmed: string): string[] | null {
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    const extractStrings = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.filter((item): item is string => typeof item === "string")
+        : [];
+    if (Array.isArray(parsed)) {
+      const extracted = extractStrings(parsed);
+      return extracted.length > 0 ? sanitizeWordList(extracted) : null;
+    }
+    if (typeof parsed !== "object" || parsed === null) return null;
+    const record = parsed as Record<string, unknown>;
+    for (const key of ["words", "list", "items", "ngWords"]) {
+      const extracted = extractStrings(record[key]);
+      if (extracted.length > 0) return sanitizeWordList(extracted);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * 公開辞書テキスト（1行1語・コメント `#` 付き・JSON 配列・`{ words: [] }`・カンマ区切り等）から
  * ワード一覧を抽出する。
@@ -127,32 +150,8 @@ export function parseNgWordListContent(rawContent: string): string[] {
 
   // JSON 配列または { words / list / items } 形式への対応
   if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-    try {
-      const parsed: unknown = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        const extracted = parsed.filter(
-          (item): item is string => typeof item === "string",
-        );
-        if (extracted.length > 0) {
-          return sanitizeWordList(extracted);
-        }
-      } else if (typeof parsed === "object" && parsed !== null) {
-        const record = parsed as Record<string, unknown>;
-        for (const key of ["words", "list", "items", "ngWords"]) {
-          const candidate = record[key];
-          if (Array.isArray(candidate)) {
-            const extracted = candidate.filter(
-              (item): item is string => typeof item === "string",
-            );
-            if (extracted.length > 0) {
-              return sanitizeWordList(extracted);
-            }
-          }
-        }
-      }
-    } catch {
-      // JSON でなければ通常のテキストリストとして解析を続行
-    }
+    const jsonWords = extractNgWordsFromJson(trimmed);
+    if (jsonWords) return jsonWords;
   }
 
   const words: string[] = [];
@@ -189,7 +188,7 @@ export function parsePastedNgWords(pastedText: string): string[] {
  * 購読先ホスト名がローカル・プライベートネットワーク等の禁止宛先かどうかを判定する。
  * @param hostname URL のホスト名
  */
-export function isDisallowedSubscriptionHost(hostname: string): boolean {
+function isDisallowedSubscriptionHost(hostname: string): boolean {
   return isDisallowedRemoteHost(hostname);
 }
 

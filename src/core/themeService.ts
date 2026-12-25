@@ -9,7 +9,7 @@ const LIGHT_THEME_COLOR = "#f7f2f7";
  * BeerCSS のライト／ダーク切替、Material Dynamic Colors テーマ初期化、
  * および PWA ステータスバー色（`meta[name="theme-color"]`）の同期を担うサービスクラス。
  */
-export class ThemeService {
+class ThemeService {
   private currentPreference: ThemePreference = "auto";
   private mediaQuery: MediaQueryList | null = null;
   private initialized = false;
@@ -78,7 +78,7 @@ export class ThemeService {
           ? false
           : Boolean(this.mediaQuery?.matches);
 
-    ui("mode", isDark ? "dark" : "light");
+    void ui("mode", isDark ? "dark" : "light");
 
     const themeColorMeta = document.querySelector<HTMLMetaElement>(
       'meta[name="theme-color"]',

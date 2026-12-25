@@ -19,37 +19,37 @@ import type {
   SetupIssue,
   TargetPostResult,
 } from "../core/types";
-import { runViewTransition } from "../core/uiViewTransition";
+import { runViewTransition } from "@ankred/toolkit-ui/svelte";
 import {
   copyTextWithFeedback,
   importPrivateLogsAction,
   removePrivateLogAction,
   requestClearPostHistoryAction,
   requestClearPrivateLogsAction,
-  type ArchiveActionsHost,
-} from "./appArchiveActions";
-import { initializeAppState } from "./appBootstrap";
+} from "../core/appArchiveActions";
+import type { ArchiveActionsHost } from "../core/appArchiveActions";
+import { initializeAppState } from "../core/appBootstrap";
 import {
   cycleThemeAction,
   requestCloseSettingsAction,
   toggleAiFilterAction,
   toggleTargetChipAction,
-  type SettingsActionsHost,
-} from "./appSettingsActions";
+} from "../core/appSettingsActions";
+import type { SettingsActionsHost } from "../core/appSettingsActions";
 import {
   retryFailedTargetsAction,
   savePrivateLogAndResetAction,
   startDispatchWithLimitCheckAction,
-  type DispatchActionsHost,
-} from "./appDispatchActions";
-import { runAiFilterOrDispatchFlow } from "./appFilterFlow";
+} from "../core/appDispatchActions";
+import type { DispatchActionsHost } from "../core/appDispatchActions";
+import { runAiFilterOrDispatchFlow } from "../core/appFilterFlow";
 import {
   buildFilterViewModel,
   buildPrivateLogItems,
   buildTargetChips,
   buildTargetMeters,
   buildVisibleHistory,
-} from "./appVmHelpers";
+} from "../core/appViewModels";
 import type {
   ConfirmDialogState,
   FilterViewModel,
@@ -60,7 +60,7 @@ import type {
   RetryDispatchContext,
   TargetChipViewModel,
   TargetMeterViewModel,
-} from "./appVmTypes";
+} from "../core/appVmTypes";
 import type { OnboardingStepId } from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
 
@@ -526,35 +526,32 @@ export class AppState {
 
   handlePostOriginal = (): void => {
     if (!this.pendingSubmission) return;
-    startDispatchWithLimitCheckAction(
-      this.dispatchHost,
-      this.pendingSubmission.text,
-      this.pendingSubmission.files,
-      this.filterDecision?.status ?? "skipped",
-      this.filterDecision?.reason,
-    );
+    startDispatchWithLimitCheckAction(this.dispatchHost, {
+      text: this.pendingSubmission.text,
+      files: this.pendingSubmission.files,
+      filterStatus: this.filterDecision?.status ?? "skipped",
+      filterReason: this.filterDecision?.reason,
+    });
   };
 
   handlePostRevised = (): void => {
     if (!this.pendingSubmission) return;
-    startDispatchWithLimitCheckAction(
-      this.dispatchHost,
-      this.editableRevisedText,
-      this.pendingSubmission.files,
-      "revise",
-      this.filterDecision?.reason,
-    );
+    startDispatchWithLimitCheckAction(this.dispatchHost, {
+      text: this.editableRevisedText,
+      files: this.pendingSubmission.files,
+      filterStatus: "revise",
+      filterReason: this.filterDecision?.reason,
+    });
   };
 
   handlePostWithoutFilter = (): void => {
     if (!this.pendingSubmission) return;
     this.filterError = null;
-    startDispatchWithLimitCheckAction(
-      this.dispatchHost,
-      this.pendingSubmission.text,
-      this.pendingSubmission.files,
-      "skipped",
-    );
+    startDispatchWithLimitCheckAction(this.dispatchHost, {
+      text: this.pendingSubmission.text,
+      files: this.pendingSubmission.files,
+      filterStatus: "skipped",
+    });
   };
 
   handleTuckOffFromDecision = async (): Promise<void> => {
@@ -594,15 +591,13 @@ export class AppState {
   handleCopyHistoryText = async (id: string): Promise<void> => {
     const target = this.postHistory.find((item) => item.id === id);
     if (!target) return;
-    await copyTextWithFeedback(
-      target.text,
-      id,
-      (next) => {
+    await copyTextWithFeedback(target.text, id, {
+      onSetId: (next) => {
         this.copiedHistoryId = next;
       },
-      this.historyCopyTimerRef,
-      () => this.copiedHistoryId,
-    );
+      timerRef: this.historyCopyTimerRef,
+      getCurrentId: () => this.copiedHistoryId,
+    });
   };
 
   handleReuseHistoryText = (id: string): void => {
@@ -647,15 +642,13 @@ export class AppState {
   handleCopyPrivateLog = async (id: string): Promise<void> => {
     const target = this.privateLogs.find((item) => item.id === id);
     if (!target) return;
-    await copyTextWithFeedback(
-      target.text,
-      id,
-      (next) => {
+    await copyTextWithFeedback(target.text, id, {
+      onSetId: (next) => {
         this.copiedLogId = next;
       },
-      this.copyTimerRef,
-      () => this.copiedLogId,
-    );
+      timerRef: this.copyTimerRef,
+      getCurrentId: () => this.copiedLogId,
+    });
   };
 
   handleRemovePrivateLog = async (id: string): Promise<void> => {
@@ -687,13 +680,12 @@ export class AppState {
       getAbortController: () => this.filterAbortController,
       setNotice: (banner) => this.setNotice(banner),
       dispatchWithLimitCheck: (text, files, filterStatus, filterReason) =>
-        startDispatchWithLimitCheckAction(
-          this.dispatchHost,
+        startDispatchWithLimitCheckAction(this.dispatchHost, {
           text,
           files,
           filterStatus,
           filterReason,
-        ),
+        }),
     });
   }
 

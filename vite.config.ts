@@ -1,6 +1,8 @@
 import { createAppDefines } from "@ankred/toolkit-dev/vite";
+import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig } from "vite";
+import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json";
 
@@ -47,6 +49,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    beerCssFontSanitizerPlugin(),
     svelte(),
     excludeOnnxRuntimeWasm(),
     VitePWA({

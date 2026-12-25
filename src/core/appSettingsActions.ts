@@ -1,7 +1,7 @@
 /** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
-import { settingsService } from "../core/storageSettings";
-import { themeService } from "../core/themeService";
-import type { AiProviderId, AppSettings } from "../core/types";
+import { settingsService } from "./storageSettings";
+import { themeService } from "./themeService";
+import type { AiProviderId, AppSettings } from "./types";
 import type {
   ConfirmDialogState,
   NoticeBanner,

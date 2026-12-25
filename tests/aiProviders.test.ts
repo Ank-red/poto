@@ -12,8 +12,10 @@ import {
   BrowserAiFilterProvider,
   detectBrowserLanguageModel,
   normalizeBrowserAvailability,
-  type BrowserLanguageModelDetector,
-  type BrowserLanguageModelHandle,
+} from "../src/core/aiBrowserProvider";
+import type {
+  BrowserLanguageModelDetector,
+  BrowserLanguageModelHandle,
 } from "../src/core/aiBrowserProvider";
 import {
   describeGeminiResponseIssue,

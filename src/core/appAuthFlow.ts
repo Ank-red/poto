@@ -3,18 +3,19 @@ import {
   consumePendingAuthSession,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
-  type PendingMastodonOAuthSession,
-  type PendingMiAuthSession,
-} from "../core/pendingAuthSession";
-import { mastodonTargetService } from "../core/targetMastodon";
+} from "./pendingAuthSession";
+import type {
+  PendingMastodonOAuthSession,
+  PendingMiAuthSession,
+} from "./pendingAuthSession";
+import { mastodonTargetService } from "./targetMastodon";
 import {
   misskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "../core/targetMisskey";
-import type { AppSettings } from "../core/types";
-import { cleanCurrentUrlQuery } from "./appVmHelpers";
-import type { NoticeBanner } from "./appVmTypes";
-import type { OnboardingStepId } from "./onboardingState.svelte.ts";
+} from "./targetMisskey";
+import type { AppSettings } from "./types";
+import { cleanCurrentUrlQuery } from "./appViewModels";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 
 /** OAuth コールバック完了時の復帰先・通知・設定更新コールバック群 */
 export interface AuthRedirectHost {

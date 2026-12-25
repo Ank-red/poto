@@ -28,7 +28,7 @@ export interface WeightedSsimResult {
 }
 
 /** 人間の視覚特性（輝度重視）に基づく既定 YCbCr 重み（0.8 / 0.1 / 0.1） */
-export const DEFAULT_SSIM_WEIGHTS: SsimChannelWeights = {
+const DEFAULT_SSIM_WEIGHTS: SsimChannelWeights = {
   y: 0.8,
   cb: 0.1,
   cr: 0.1,
@@ -49,14 +49,17 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function computeSsimFromSums(
-  count: number,
-  sumA: number,
-  sumB: number,
-  sumA2: number,
-  sumB2: number,
-  sumAB: number,
-): number {
+interface SsimSums {
+  count: number;
+  sumA: number;
+  sumB: number;
+  sumA2: number;
+  sumB2: number;
+  sumAB: number;
+}
+
+function computeSsimFromSums(sums: SsimSums): number {
+  const { count, sumA, sumB, sumA2, sumB2, sumAB } = sums;
   if (count <= 0) {
     return 1;
   }
@@ -185,30 +188,30 @@ export function computeWeightedSsim(
         }
       }
 
-      totalY += computeSsimFromSums(
+      totalY += computeSsimFromSums({
         count,
-        sumYA,
-        sumYB,
-        sumYA2,
-        sumYB2,
-        sumYAB,
-      );
-      totalCb += computeSsimFromSums(
+        sumA: sumYA,
+        sumB: sumYB,
+        sumA2: sumYA2,
+        sumB2: sumYB2,
+        sumAB: sumYAB,
+      });
+      totalCb += computeSsimFromSums({
         count,
-        sumCbA,
-        sumCbB,
-        sumCbA2,
-        sumCbB2,
-        sumCbAB,
-      );
-      totalCr += computeSsimFromSums(
+        sumA: sumCbA,
+        sumB: sumCbB,
+        sumA2: sumCbA2,
+        sumB2: sumCbB2,
+        sumAB: sumCbAB,
+      });
+      totalCr += computeSsimFromSums({
         count,
-        sumCrA,
-        sumCrB,
-        sumCrA2,
-        sumCrB2,
-        sumCrAB,
-      );
+        sumA: sumCrA,
+        sumB: sumCrB,
+        sumA2: sumCrA2,
+        sumB2: sumCrB2,
+        sumAB: sumCrAB,
+      });
       blockCount += 1;
     }
   }
