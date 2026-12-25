@@ -1,13 +1,5 @@
-/**
- * 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。
- * SNS・AI・永続化の知識を一切持たない疎結合な契約として定義する。
- */
-export interface SendPayload {
-  /** 入力された本文テキスト */
-  text: string;
-  /** 添付された原本ファイル一覧（無変換） */
-  files: File[];
-}
+import type { SendPayload } from "../core/appVmTypes";
+export type { SendPayload };
 
 /**
  * 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。

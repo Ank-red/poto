@@ -19,7 +19,7 @@ import type {
   SetupIssue,
   TargetPostResult,
 } from "../core/types";
-import { runViewTransition } from "../core/uiViewTransition";
+import { runViewTransition } from "@ankred/toolkit-ui/svelte";
 import {
   copyTextWithFeedback,
   importPrivateLogsAction,
@@ -27,29 +27,29 @@ import {
   requestClearPostHistoryAction,
   requestClearPrivateLogsAction,
   type ArchiveActionsHost,
-} from "./appArchiveActions";
-import { initializeAppState } from "./appBootstrap";
+} from "../core/appArchiveActions";
+import { initializeAppState } from "../core/appBootstrap";
 import {
   cycleThemeAction,
   requestCloseSettingsAction,
   toggleAiFilterAction,
   toggleTargetChipAction,
   type SettingsActionsHost,
-} from "./appSettingsActions";
+} from "../core/appSettingsActions";
 import {
   retryFailedTargetsAction,
   savePrivateLogAndResetAction,
   startDispatchWithLimitCheckAction,
   type DispatchActionsHost,
-} from "./appDispatchActions";
-import { runAiFilterOrDispatchFlow } from "./appFilterFlow";
+} from "../core/appDispatchActions";
+import { runAiFilterOrDispatchFlow } from "../core/appFilterFlow";
 import {
   buildFilterViewModel,
   buildPrivateLogItems,
   buildTargetChips,
   buildTargetMeters,
   buildVisibleHistory,
-} from "./appVmHelpers";
+} from "../core/appVmHelpers";
 import type {
   ConfirmDialogState,
   FilterViewModel,
@@ -60,7 +60,7 @@ import type {
   RetryDispatchContext,
   TargetChipViewModel,
   TargetMeterViewModel,
-} from "./appVmTypes";
+} from "../core/appVmTypes";
 import type { OnboardingStepId } from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
 

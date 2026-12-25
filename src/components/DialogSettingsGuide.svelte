@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sanitizeExternalHttpUrl } from "../core/url";
+  import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
   const appTitle = typeof __APP_TITLE__ === "string" ? __APP_TITLE__ : "poto";
   const appVersion =

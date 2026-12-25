@@ -11,9 +11,6 @@ import type {
   AiProviderAvailability,
 } from "./aiTypes";
 
-/** ローカル LLM で使用する Gemma 4 E2B ONNX モデルID */
-export const LOCAL_GEMMA_MODEL_ID = "onnx-community/gemma-4-E2B-it-ONNX";
-
 /** サプライチェーン保護のためピン留めする Hugging Face コミットリビジョン */
 export const LOCAL_GEMMA_MODEL_REVISION =
   "6f21c99d7e18237f8d2ce92aadfdbfeba877f63a";
@@ -22,10 +19,10 @@ export const LOCAL_GEMMA_MODEL_REVISION =
 export const MIN_LOCAL_GEMMA_BUFFER_BYTES = 256 * 1024 * 1024;
 
 /** ローカル LLM 実行に必要な最小端末メモリ（GB） */
-export const MIN_LOCAL_GEMMA_DEVICE_MEMORY_GB = 4;
+const MIN_LOCAL_GEMMA_DEVICE_MEMORY_GB = 4;
 
 /** 推定ダウンロードサイズ（MB・UI案内用） */
-export const LOCAL_GEMMA_ESTIMATED_SIZE_MB = 1800;
+const LOCAL_GEMMA_ESTIMATED_SIZE_MB = 1800;
 
 const LOCAL_GEMMA_READY_STORAGE_KEY = "poto:ai:local-gemma:downloaded:v1";
 

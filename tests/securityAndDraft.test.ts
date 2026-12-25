@@ -8,18 +8,20 @@ import {
 } from "../src/core/targetMisskey";
 import { XTargetService } from "../src/core/targetX";
 import type { PostTarget } from "../src/core/types";
-import { sanitizeExternalHttpUrl } from "../src/core/url";
+import {
+  installMockLocalStorage,
+  mockFetchSequence,
+} from "@ankred/toolkit-dev/testing";
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
-const originalFetch = globalThis.fetch;
-const originalLocalStorage = globalThis.localStorage;
+let fetchMock: ReturnType<typeof mockFetchSequence> | null = null;
+let storageMock: ReturnType<typeof installMockLocalStorage> | null = null;
 
 afterEach(() => {
-  globalThis.fetch = originalFetch;
-  Object.defineProperty(globalThis, "localStorage", {
-    value: originalLocalStorage,
-    configurable: true,
-    writable: true,
-  });
+  fetchMock?.restore();
+  fetchMock = null;
+  storageMock?.restore();
+  storageMock = null;
 });
 
 describe("[PT-01] 外部投稿 URL サニタイズ (sanitizeExternalHttpUrl)", () => {
@@ -57,14 +59,16 @@ describe("[PT-01] 外部投稿 URL サニタイズ (sanitizeExternalHttpUrl)", (
 
   test("SNS アダプタが外部応答の危険な postUrl を保存前に無害化する", async () => {
     // 1. Mastodon: data.url が javascript: の場合は安全なオリジン基準 URL へフォールバック
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          id: "status-1",
-          url: "javascript:alert(1)",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      )) as typeof fetch;
+    fetchMock = mockFetchSequence([
+      () =>
+        new Response(
+          JSON.stringify({
+            id: "status-1",
+            url: "javascript:alert(1)",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    ]);
 
     const mastodon = new MastodonTargetService();
     const mdTarget: PostTarget = {
@@ -80,16 +84,6 @@ describe("[PT-01] 外部投稿 URL サニタイズ (sanitizeExternalHttpUrl)", (
     const mdRes = await mastodon.post(mdTarget, { text: "hi", files: [] });
     expect(mdRes.ok).toBe(true);
     expect(mdRes.postUrl).toBe("https://mstdn.example/statuses/status-1");
-
-    // 2. X OAuth / Relay: 外部応答の危険 URL を undefined で除去する
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          id: "tw-xss",
-          url: "javascript:alert(localStorage.getItem('poto:settings:v1'))",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      )) as typeof fetch;
 
     // X は外部応答を使わず、自前で組み立てた https の投稿画面 URL だけを返す
     const xService = new XTargetService();
@@ -138,17 +132,10 @@ describe("[PT-07] リモート SNS URL の https 強制・SSRF 拒否・localSto
   });
 
   test("SettingsService.saveSettings が QuotaExceededError 時にクラッシュせず false を返す", () => {
-    Object.defineProperty(globalThis, "localStorage", {
-      value: {
-        getItem: () => null,
-        setItem: () => {
-          throw new DOMException("Quota exceeded", "QuotaExceededError");
-        },
-        removeItem: () => undefined,
-      },
-      configurable: true,
-      writable: true,
-    });
+    storageMock = installMockLocalStorage();
+    storageMock.storage.setItem = () => {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    };
 
     const service = new SettingsService();
     const defaults = service.createDefaultSettings();

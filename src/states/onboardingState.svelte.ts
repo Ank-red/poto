@@ -2,10 +2,10 @@
 import { geminiFilterService } from "../core/aiGeminiFilter";
 import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
 import {
-  createAuthSessionId,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
+  createAuthSessionId,
   type PendingMastodonOAuthSession,
   type PendingMiAuthSession,
 } from "../core/pendingAuthSession";
@@ -23,17 +23,13 @@ import type {
   MastodonVisibility,
   PostTarget,
 } from "../core/types";
+import type { OnboardingStepId } from "../core/appVmTypes";
 import {
   AiConfigController,
   NgWordConfigController,
 } from "./featureConfigState.svelte.ts";
 
-export {
-  PENDING_MASTODON_OAUTH_KEY,
-  PENDING_MIAUTH_KEY,
-  type PendingMastodonOAuthSession,
-  type PendingMiAuthSession,
-};
+export { type OnboardingStepId };
 
 /** 接続テスト・検証処理の表示状態 */
 export interface CheckStatus {
@@ -44,10 +40,6 @@ export interface CheckStatus {
   /** エラー表示にするか */
   isError?: boolean;
 }
-
-/** 初回セットアップの各ステップ識別子（全6ステップ） */
-export type OnboardingStepId =
-  "ai" | "ngwords" | "misskey" | "mastodon" | "x" | "media";
 
 /** ウィザードステップ定義メタ情報 */
 export interface OnboardingStepDef {
@@ -65,7 +57,7 @@ export interface OnboardingStepDef {
  * 初回セットアップウィザードのステップ一覧定義。
  * 1. AI フィルタ選択 → 2. 共有 NG ワード辞書 → 3. Misskey → 4. Mastodon → 5. X → 6. 画像変換 ＆ 完了サマリー
  */
-export const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
+const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   {
     id: "ai",
     shortLabel: "AIフィルタ",

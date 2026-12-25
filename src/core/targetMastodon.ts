@@ -16,16 +16,19 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import { normalizeSecureRemoteOrigin, sanitizeExternalHttpUrl } from "./url";
+import {
+  normalizeSecureRemoteOrigin,
+  sanitizeExternalHttpUrl,
+} from "@ankred/toolkit-dev/security";
 
 /** Mastodon OAuth 2.0 で要求するスコープ一覧（アカウント確認・メディア投稿・ステータス投稿） */
-export const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
+const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
 
 /** Mastodon の既定最大文字数 */
-export const MASTODON_DEFAULT_MAX_TEXT_LENGTH = 500;
+const MASTODON_DEFAULT_MAX_TEXT_LENGTH = 500;
 
 /** Mastodon の既定最大添付ファイル数 */
-export const MASTODON_DEFAULT_MAX_FILES = 4;
+const MASTODON_DEFAULT_MAX_FILES = 4;
 
 interface MastodonErrorBody {
   error?: string;

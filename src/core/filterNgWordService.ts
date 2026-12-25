@@ -7,7 +7,7 @@ import type {
   NgWordSettings,
   NgWordSubscription,
 } from "./types";
-import { isDisallowedRemoteHost } from "./url";
+import { isDisallowedRemoteHost } from "@ankred/toolkit-dev/security";
 import {
   AhoCorasickAutomaton,
   buildNormalizedIndexMap,
@@ -35,7 +35,7 @@ export const MAX_SUBSCRIPTION_WORDS = MAX_AUTOMATON_PATTERNS;
 export const MAX_NG_WORD_LENGTH = MAX_PATTERN_LENGTH;
 
 /** 購読辞書フェッチのタイムアウト時間（10秒） */
-export const SUBSCRIPTION_FETCH_TIMEOUT_MS = 10_000;
+const SUBSCRIPTION_FETCH_TIMEOUT_MS = 10_000;
 
 /** 既定で購読プリセットとして提供する共有公開NGワードリスト一覧（すべてデフォルトON） */
 export const DEFAULT_NG_WORD_PRESETS: readonly NgWordSubscription[] = [
@@ -189,7 +189,7 @@ export function parsePastedNgWords(pastedText: string): string[] {
  * 購読先ホスト名がローカル・プライベートネットワーク等の禁止宛先かどうかを判定する。
  * @param hostname URL のホスト名
  */
-export function isDisallowedSubscriptionHost(hostname: string): boolean {
+function isDisallowedSubscriptionHost(hostname: string): boolean {
   return isDisallowedRemoteHost(hostname);
 }
 

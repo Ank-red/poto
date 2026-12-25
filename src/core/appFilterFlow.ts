@@ -1,9 +1,8 @@
 /** 送信前の AI 文面フィルタ評価・キャンセル・結果反映フローヘルパー */
-import { isFilterAbortError } from "../core/aiPromptBuilder";
-import { aiProviderRegistry } from "../core/aiProviderRegistry";
-import type { AppSettings, FilterDecision } from "../core/types";
-import type { NoticeBanner } from "./appVmTypes";
-import type { SendPayload } from "./sendState.svelte.ts";
+import { isFilterAbortError } from "./aiPromptBuilder";
+import { aiProviderRegistry } from "./aiProviderRegistry";
+import type { AppSettings, FilterDecision } from "./types";
+import type { NoticeBanner, SendPayload } from "./appVmTypes";
 
 /** AI フィルタ実行に必要な `AppState` 側の操作インタフェース */
 export interface FilterFlowHost {

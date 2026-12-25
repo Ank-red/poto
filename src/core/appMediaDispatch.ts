@@ -2,12 +2,9 @@
 import {
   imageConverterService,
   isImageConvertAbortError,
-} from "../core/mediaConverter";
-import type {
-  ImageConvertProgress,
-  PreparedMediaItem,
-} from "../core/mediaTypes";
-import type { ImageConvertSettings } from "../core/types";
+} from "./mediaConverter";
+import type { ImageConvertProgress, PreparedMediaItem } from "./mediaTypes";
+import type { ImageConvertSettings } from "./types";
 import type { NoticeBanner } from "./appVmTypes";
 
 /** 画像変換の状態更新コールバック群 */

@@ -15,10 +15,13 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import { normalizeSecureRemoteOrigin, sanitizeExternalHttpUrl } from "./url";
+import {
+  normalizeSecureRemoteOrigin,
+  sanitizeExternalHttpUrl,
+} from "@ankred/toolkit-dev/security";
 
 /** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
-export const MISSKEY_MIAUTH_PERMISSIONS = [
+const MISSKEY_MIAUTH_PERMISSIONS = [
   "write:notes",
   "write:drive",
   "read:account",

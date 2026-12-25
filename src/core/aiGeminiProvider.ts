@@ -23,7 +23,7 @@ import type {
 } from "./aiTypes";
 
 /** フィルタリングに使用する固定 Gemini AI モデル名 */
-export const GEMINI_FILTER_MODEL = "gemini-4-helium";
+const GEMINI_FILTER_MODEL = "gemini-4-helium";
 
 /** Google AI Studio API キー発行ページURL */
 export const GOOGLE_AI_STUDIO_API_KEY_URL =

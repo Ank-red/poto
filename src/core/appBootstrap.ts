@@ -1,16 +1,15 @@
 /** 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー */
-import { ngWordService } from "../core/filterNgWordService";
-import { settingsService } from "../core/storageSettings";
-import { storageService } from "../core/storageService";
+import { ngWordService } from "./filterNgWordService";
+import { settingsService } from "./storageSettings";
+import { storageService } from "./storageService";
 import type {
   AppSettings,
   CachedNgWordList,
   PostHistoryRecord,
   PrivateLogRecord,
-} from "../core/types";
+} from "./types";
 import { handleOAuthRedirectFlow } from "./appAuthFlow";
-import type { NoticeBanner } from "./appVmTypes";
-import type { OnboardingStepId } from "./onboardingState.svelte.ts";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 
 /** 起動初期化に必要な `AppState` 側の操作インタフェース */
 export interface BootstrapHost {
@@ -31,7 +30,7 @@ export interface BootstrapHost {
 /**
  * 未取得かつ有効な共有 NG ワード辞書プリセットをバックグラウンドで同期する。
  */
-export function syncMissingNgWordPresets(
+function syncMissingNgWordPresets(
   settings: AppSettings,
   caches: Record<string, CachedNgWordList>,
   onUpdated: (next: Record<string, CachedNgWordList>) => void,

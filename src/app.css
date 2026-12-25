@@ -78,6 +78,12 @@ label.switch.poto-switch > span {
   navigation: auto;
 }
 
+/* キーボード操作時のフォーカスリングを明確に表示 */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* アプリ全体で prefers-reduced-motion を尊重 */
 @media (prefers-reduced-motion: reduce) {
   dialog {

@@ -28,7 +28,7 @@ export interface WeightedSsimResult {
 }
 
 /** 人間の視覚特性（輝度重視）に基づく既定 YCbCr 重み（0.8 / 0.1 / 0.1） */
-export const DEFAULT_SSIM_WEIGHTS: SsimChannelWeights = {
+const DEFAULT_SSIM_WEIGHTS: SsimChannelWeights = {
   y: 0.8,
   cb: 0.1,
   cr: 0.1,

@@ -1,6 +1,6 @@
 /** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
-import { settingsService } from "../core/storageSettings";
-import { countXWeightedLength } from "../core/targetX";
+import { settingsService } from "./storageSettings";
+import { countXWeightedLength } from "./targetX";
 import type {
   AiProviderId,
   FilterDecision,
@@ -8,7 +8,7 @@ import type {
   PostTarget,
   PrivateLogRecord,
   StoredFilterStatus,
-} from "../core/types";
+} from "./types";
 import type {
   FilterViewModel,
   PostHistoryViewModel,
@@ -19,15 +19,12 @@ import type {
 } from "./appVmTypes";
 
 /** ターゲット種別に応じた文字数カウント（X のみウェイト換算） */
-export function countTargetTextLength(
-  target: PostTarget,
-  text: string,
-): number {
+function countTargetTextLength(target: PostTarget, text: string): number {
   return target.type === "x" ? countXWeightedLength(text) : text.length;
 }
 
 /** フィルタ判定ステータスを表示用短縮ラベルへ変換する */
-export function formatFilterStatusLabel(status: StoredFilterStatus): string {
+function formatFilterStatusLabel(status: StoredFilterStatus): string {
   if (status === "pass") return "PASS";
   if (status === "revise") return "REVISE";
   if (status === "drop") return "DROP";
@@ -35,7 +32,7 @@ export function formatFilterStatusLabel(status: StoredFilterStatus): string {
 }
 
 /** ISO 日時を年月日＋時分へ整形する */
-export function formatFullDateTime(iso: string): string {
+function formatFullDateTime(iso: string): string {
   try {
     return new Intl.DateTimeFormat("ja-JP", {
       year: "numeric",
@@ -50,7 +47,7 @@ export function formatFullDateTime(iso: string): string {
 }
 
 /** ISO 日時を月日＋時分へ整形する */
-export function formatShortDateTime(iso: string): string {
+function formatShortDateTime(iso: string): string {
   try {
     return new Intl.DateTimeFormat("ja-JP", {
       month: "2-digit",

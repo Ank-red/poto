@@ -1,5 +1,6 @@
 /** structuredClone Proxy トラップ（$state.snapshot() 漏れ検出）回帰テスト */
 import { describe, expect, test } from "bun:test";
+import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -36,7 +37,7 @@ describe("$state.snapshot() 漏れ防止（structuredClone Proxy トラップ）
       aiProvider: "gemini",
       targets: [{ id: "mk-1", name: "Misskey.io", enabled: true }],
     };
-    const proxied = new Proxy(rawSettings, {});
+    const proxied = createProxyTrapMock(rawSettings);
 
     expect(() => structuredClone(proxied)).toThrow();
 

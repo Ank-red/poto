@@ -1,16 +1,8 @@
 import type { FilterDecision, FilterRequest } from "./types";
-import {
-  DEFAULT_FILTER_SYSTEM_PROMPT,
-  isFilterAbortError,
-  parseFilterDecisionJson,
-} from "./aiPromptBuilder";
-import { GEMINI_FILTER_MODEL, geminiFilterProvider } from "./aiGeminiProvider";
+import { isFilterAbortError, parseFilterDecisionJson } from "./aiPromptBuilder";
+import { geminiFilterProvider } from "./aiGeminiProvider";
 
-export {
-  DEFAULT_FILTER_SYSTEM_PROMPT,
-  GEMINI_FILTER_MODEL,
-  isFilterAbortError,
-};
+export { isFilterAbortError };
 
 /**
  * 後方互換用の Gemini フィルタサービスクラス。

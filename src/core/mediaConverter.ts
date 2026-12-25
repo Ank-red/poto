@@ -117,10 +117,7 @@ function skipGifSubBlocks(bytes: Uint8Array, startOffset: number): number {
 }
 
 /** ファイル名または MIME タイプから拡張子（ドットなし小文字）を推定する */
-export function resolveFileExtension(file: {
-  name: string;
-  type: string;
-}): string {
+function resolveFileExtension(file: { name: string; type: string }): string {
   const match = /\.([a-z0-9]+)$/i.exec(file.name.trim());
   if (match?.[1]) {
     return match[1].toLowerCase();
@@ -138,7 +135,7 @@ export function resolveFileExtension(file: {
 }
 
 /** ファイルが動画かどうかを判定する */
-export function isVideoFile(file: { name: string; type: string }): boolean {
+function isVideoFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase().startsWith("video/") ||
     VIDEO_EXT_PATTERN.test(file.name)
@@ -146,7 +143,7 @@ export function isVideoFile(file: { name: string; type: string }): boolean {
 }
 
 /** ファイルが AVIF 画像かどうかを判定する */
-export function isAvifFile(file: { name: string; type: string }): boolean {
+function isAvifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/avif" ||
     file.name.toLowerCase().endsWith(".avif")
@@ -154,7 +151,7 @@ export function isAvifFile(file: { name: string; type: string }): boolean {
 }
 
 /** ファイルが GIF 画像かどうかを判定する */
-export function isGifFile(file: { name: string; type: string }): boolean {
+function isGifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/gif" ||
     file.name.toLowerCase().endsWith(".gif")

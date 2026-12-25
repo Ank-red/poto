@@ -117,9 +117,7 @@ export function createDefaultImageConvertSettings(): ImageConvertSettings {
 }
 
 /** 購読 NG ワードリスト一覧を既定プリセットとマージして正規化する */
-export function normalizeNgWordSubscriptions(
-  raw: unknown,
-): NgWordSubscription[] {
+function normalizeNgWordSubscriptions(raw: unknown): NgWordSubscription[] {
   const defaults = DEFAULT_NG_WORD_PRESETS.map((preset) => ({ ...preset }));
   if (!Array.isArray(raw)) {
     return defaults;

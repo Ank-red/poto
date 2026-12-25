@@ -1,13 +1,13 @@
 /** 送信・再送信・画像変換・NGワード／AI判定からの非公開ログ退避フローヘルパー */
-import { storageService } from "../core/storageService";
-import { postDispatcherService } from "../core/targetDispatcher";
+import { storageService } from "./storageService";
+import { postDispatcherService } from "./targetDispatcher";
 import type {
   AppSettings,
   FilterDecision,
   PostTarget,
   StoredFilterStatus,
   TargetPostResult,
-} from "../core/types";
+} from "./types";
 import {
   prepareMediaBatchForDispatch,
   type MediaPrepareHost,
@@ -92,7 +92,7 @@ export function startDispatchWithLimitCheckAction(
 }
 
 /** 全有効ターゲットへ並列送信（必要に応じて画像変換）を実行する */
-export async function executeDispatchAction(
+async function executeDispatchAction(
   host: DispatchActionsHost,
   text: string,
   files: File[],

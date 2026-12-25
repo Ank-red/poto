@@ -114,7 +114,7 @@ const chromePromptApiDetector: BrowserLanguageModelDetector = (
  * ブラウザ組み込み AI ディテクタ一覧。
  * 将来 Firefox 等の互換 API が標準化・実装された際はここへディテクタを1件追加するだけで対応できる。
  */
-export const BROWSER_AI_DETECTORS: readonly BrowserLanguageModelDetector[] = [
+const BROWSER_AI_DETECTORS: readonly BrowserLanguageModelDetector[] = [
   chromePromptApiDetector,
 ];
 
