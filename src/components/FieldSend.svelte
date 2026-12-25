@@ -6,7 +6,8 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import FieldSendLightbox from "./FieldSendLightbox.svelte";
-  import { SendState, type SendProps } from "../states/sendState.svelte.ts";
+  import { SendState } from "../states/sendState.svelte.ts";
+  import type { SendProps } from "../states/sendState.svelte.ts";
 
   let {
     maxFiles = 20,

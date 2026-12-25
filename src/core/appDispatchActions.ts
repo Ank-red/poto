@@ -8,10 +8,8 @@ import type {
   StoredFilterStatus,
   TargetPostResult,
 } from "./types";
-import {
-  prepareMediaBatchForDispatch,
-  type MediaPrepareHost,
-} from "./appMediaDispatch";
+import { prepareMediaBatchForDispatch } from "./appMediaDispatch";
+import type { MediaPrepareHost } from "./appMediaDispatch";
 import type {
   ConfirmDialogState,
   NoticeBanner,
@@ -39,13 +37,18 @@ export interface DispatchActionsHost {
   mediaHost: MediaPrepareHost;
 }
 
+/** 送信リクエストの入力パラメータ */
+export interface DispatchRequestInput {
+  text: string;
+  files: File[];
+  filterStatus: StoredFilterStatus;
+  filterReason?: string;
+}
+
 /** 枚数上限超過を確認した上で並列送信を実行する */
 export function startDispatchWithLimitCheckAction(
   host: DispatchActionsHost,
-  text: string,
-  files: File[],
-  filterStatus: StoredFilterStatus,
-  filterReason?: string,
+  request: DispatchRequestInput,
 ): void {
   const settings = host.getSettings();
   const activeTargets = postDispatcherService.getEnabledTargets(
@@ -61,12 +64,12 @@ export function startDispatchWithLimitCheckAction(
 
   const overTargets = postDispatcherService.getOverLimitTargets(
     settings.targets,
-    files.length,
+    request.files.length,
   );
   if (overTargets.length > 0) {
     const content = postDispatcherService.buildFileLimitConfirmContent(
       overTargets,
-      files.length,
+      request.files.length,
     );
     host.setConfirmDialog({
       title: content.title,
@@ -76,29 +79,21 @@ export function startDispatchWithLimitCheckAction(
       tone: "warning",
       onConfirm: () => {
         host.setConfirmDialog(null);
-        void executeDispatchAction(
-          host,
-          text,
-          files,
-          filterStatus,
-          filterReason,
-        );
+        void executeDispatchAction(host, request);
       },
     });
     return;
   }
 
-  void executeDispatchAction(host, text, files, filterStatus, filterReason);
+  void executeDispatchAction(host, request);
 }
 
 /** 全有効ターゲットへ並列送信（必要に応じて画像変換）を実行する */
 async function executeDispatchAction(
   host: DispatchActionsHost,
-  text: string,
-  files: File[],
-  filterStatus: StoredFilterStatus,
-  filterReason?: string,
+  request: DispatchRequestInput,
 ): Promise<void> {
+  const { text, files, filterStatus, filterReason } = request;
   if (host.isDispatching() || host.isConvertingMedia()) {
     return;
   }
@@ -121,12 +116,11 @@ async function executeDispatchAction(
 
   try {
     const results = mediaResult.prepared
-      ? await postDispatcherService.dispatchPrepared(
-          settings.targets,
+      ? await postDispatcherService.dispatchPrepared(settings.targets, {
           text,
-          mediaResult.prepared,
+          preparedItems: mediaResult.prepared,
           convertSettings,
-        )
+        })
       : await postDispatcherService.dispatch(settings.targets, {
           text,
           files,
@@ -239,12 +233,11 @@ export async function retryFailedTargetsAction(
 
   try {
     const retryResults = mediaResult.prepared
-      ? await postDispatcherService.dispatchSelectedPrepared(
-          retryTargets,
-          context.text,
-          mediaResult.prepared,
+      ? await postDispatcherService.dispatchSelectedPrepared(retryTargets, {
+          text: context.text,
+          preparedItems: mediaResult.prepared,
           convertSettings,
-        )
+        })
       : await postDispatcherService.dispatchSelected(retryTargets, {
           text: context.text,
           files: context.files,

@@ -4,11 +4,13 @@ import {
   MAX_IMAGE_DIMENSION,
   MAX_IMAGE_PIXELS,
   validateImageDimensions,
-  type ImageConvertFormat,
-  type ImageConvertProgress,
-  type ImageConvertSettings,
-  type ImageConvertSkipReason,
-  type PreparedMediaItem,
+} from "./mediaTypes";
+import type {
+  ImageConvertFormat,
+  ImageConvertProgress,
+  ImageConvertSettings,
+  ImageConvertSkipReason,
+  PreparedMediaItem,
 } from "./mediaTypes";
 
 export {
@@ -225,10 +227,9 @@ export function formatDateStampForFileName(date: Date): string {
 export function buildTargetMediaFileName(
   targetType: TargetType,
   extension: string,
-  timestamp: Date,
-  index: number,
-  totalCount: number,
+  options: { timestamp: Date; index: number; totalCount: number },
 ): string {
+  const { timestamp, index, totalCount } = options;
   const cleanExt = extension.replace(/^\.+/, "").toLowerCase() || "bin";
   const stamp = formatDateStampForFileName(timestamp);
   if (totalCount <= 1) {
@@ -427,12 +428,16 @@ export class ImageConverterService {
     preparedItems: readonly PreparedMediaItem[],
     target: PostTarget,
     settings: ImageConvertSettings,
-    timestamp: Date = new Date(),
-    fallbackCache?: Map<
-      PreparedMediaItem,
-      { blob: Blob; mimeType: string; extension: string }
-    >,
+    options?: {
+      timestamp?: Date;
+      fallbackCache?: Map<
+        PreparedMediaItem,
+        { blob: Blob; mimeType: string; extension: string }
+      >;
+    },
   ): Promise<File[]> {
+    const timestamp = options?.timestamp ?? new Date();
+    const fallbackCache = options?.fallbackCache;
     const sliced = preparedItems.slice(0, target.maxFiles);
     const totalCount = sliced.length;
     const needsAvifFallback = targetRequiresAvifFallback(target);
@@ -456,13 +461,11 @@ export class ImageConverterService {
         }
 
         const fileName = renameEnabled
-          ? buildTargetMediaFileName(
-              target.type,
-              compat.extension,
+          ? buildTargetMediaFileName(target.type, compat.extension, {
               timestamp,
-              i,
+              index: i,
               totalCount,
-            )
+            })
           : `${item.originalFile.name.replace(/\.avif$/i, "")}.${compat.extension}`;
 
         result.push(
@@ -485,13 +488,11 @@ export class ImageConverterService {
       const shouldRename =
         item.converted || item.skippedReason === "already-avif";
       const fileName = shouldRename
-        ? buildTargetMediaFileName(
-            target.type,
-            item.extension,
+        ? buildTargetMediaFileName(target.type, item.extension, {
             timestamp,
-            i,
+            index: i,
             totalCount,
-          )
+          })
         : item.originalFile.name;
 
       result.push(

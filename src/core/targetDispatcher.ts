@@ -1,7 +1,5 @@
-import {
-  imageConverterService,
-  type ImageConverterService,
-} from "./mediaConverter";
+import { imageConverterService } from "./mediaConverter";
+import type { ImageConverterService } from "./mediaConverter";
 import type { ImageConvertSettings, PreparedMediaItem } from "./mediaTypes";
 import type {
   FileLimitConfirmContent,
@@ -169,11 +167,15 @@ export class PostDispatcherService {
    */
   async dispatchSelectedPrepared(
     selectedTargets: PostTarget[],
-    text: string,
-    preparedItems: readonly PreparedMediaItem[],
-    convertSettings: ImageConvertSettings,
-    timestamp: Date = new Date(),
+    payload: {
+      text: string;
+      preparedItems: readonly PreparedMediaItem[];
+      convertSettings: ImageConvertSettings;
+      timestamp?: Date;
+    },
   ): Promise<TargetPostResult[]> {
+    const { text, preparedItems, convertSettings } = payload;
+    const timestamp = payload.timestamp ?? new Date();
     if (selectedTargets.length === 0) {
       return [];
     }
@@ -190,8 +192,7 @@ export class PostDispatcherService {
           preparedItems,
           target,
           convertSettings,
-          timestamp,
-          fallbackCache,
+          { timestamp, fallbackCache },
         );
         const result = await adapter.post(target, {
           text,
@@ -239,19 +240,15 @@ export class PostDispatcherService {
    */
   async dispatchPrepared(
     targets: PostTarget[],
-    text: string,
-    preparedItems: readonly PreparedMediaItem[],
-    convertSettings: ImageConvertSettings,
-    timestamp: Date = new Date(),
+    payload: {
+      text: string;
+      preparedItems: readonly PreparedMediaItem[];
+      convertSettings: ImageConvertSettings;
+      timestamp?: Date;
+    },
   ): Promise<TargetPostResult[]> {
     const enabledTargets = this.getEnabledTargets(targets);
-    return this.dispatchSelectedPrepared(
-      enabledTargets,
-      text,
-      preparedItems,
-      convertSettings,
-      timestamp,
-    );
+    return this.dispatchSelectedPrepared(enabledTargets, payload);
   }
 }
 

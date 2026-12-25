@@ -330,13 +330,13 @@ export class MisskeyTargetService implements TargetAdapter {
   async createNote(
     origin: string,
     token: string,
-    text: string,
-    fileIds: string[],
+    payload: { text: string; fileIds: string[] },
     options?: {
       visibility?: MisskeyVisibility;
       localOnly?: boolean;
     },
   ): Promise<{ id: string; url: string }> {
+    const { text, fileIds } = payload;
     // Misskeyは本文が空の場合に text を省略しないと画像のみ投稿でバリデーションエラーになる
     const requestBody: {
       i: string;
@@ -435,8 +435,7 @@ export class MisskeyTargetService implements TargetAdapter {
       const created = await this.createNote(
         origin,
         token,
-        payload.text,
-        fileIds,
+        { text: payload.text, fileIds },
         {
           visibility: target.misskeyVisibility ?? "public",
           localOnly: Boolean(target.misskeyLocalOnly),

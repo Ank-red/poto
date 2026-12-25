@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **47**
-- 総行数: **14,142** 行
+- 総行数: **14,139** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -14,50 +14,50 @@
 | `src`        | `src/app.d.ts`                            |    7 | —                                                                                                   |
 | `src/core`   | `src/core/aiBrowserProvider.ts`           |  418 | —                                                                                                   |
 | `src/core`   | `src/core/aiGeminiFilter.ts`              |   51 | —                                                                                                   |
-| `src/core`   | `src/core/aiGeminiProvider.ts`            |  268 | `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装                  |
+| `src/core`   | `src/core/aiGeminiProvider.ts`            |  267 | `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装                  |
 | `src/core`   | `src/core/aiLocalGemma.worker.ts`         |  249 | —                                                                                                   |
 | `src/core`   | `src/core/aiLocalGemmaProvider.ts`        |  550 | —                                                                                                   |
 | `src/core`   | `src/core/aiPromptBuilder.ts`             |  288 | —                                                                                                   |
 | `src/core`   | `src/core/aiProviderRegistry.ts`          |  128 | —                                                                                                   |
 | `src/core`   | `src/core/aiTypes.ts`                     |   84 | —                                                                                                   |
-| `src/core`   | `src/core/appArchiveActions.ts`           |  210 | 非公開ログ・投稿履歴のコピー・JSONL インポート/エクスポート・削除・Undo アクションヘルパー          |
-| `src/core`   | `src/core/appAuthFlow.ts`                 |  264 | MiAuth / Mastodon OAuth 2.0 PKCE コールバック復帰フローを処理するヘルパー                           |
+| `src/core`   | `src/core/appArchiveActions.ts`           |  216 | 非公開ログ・投稿履歴のコピー・JSONL インポート/エクスポート・削除・Undo アクションヘルパー          |
+| `src/core`   | `src/core/appAuthFlow.ts`                 |  266 | MiAuth / Mastodon OAuth 2.0 PKCE コールバック復帰フローを処理するヘルパー                           |
 | `src/core`   | `src/core/appBootstrap.ts`                |  111 | 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー                    |
-| `src/core`   | `src/core/appDispatchActions.ts`          |  351 | 送信・再送信・画像変換・NGワード／AI判定からの非公開ログ退避フローヘルパー                          |
+| `src/core`   | `src/core/appDispatchActions.ts`          |  344 | 送信・再送信・画像変換・NGワード／AI判定からの非公開ログ退避フローヘルパー                          |
 | `src/core`   | `src/core/appFilterFlow.ts`               |   97 | 送信前の AI 文面フィルタ評価・キャンセル・結果反映フローヘルパー                                    |
 | `src/core`   | `src/core/appMediaDispatch.ts`            |   76 | 送信・再送信パイプライン共通の画像変換バッチ実行ヘルパー                                            |
 | `src/core`   | `src/core/appSettingsActions.ts`          |   98 | AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー             |
 | `src/core`   | `src/core/appViewModels.ts`               |  370 | AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー          |
 | `src/core`   | `src/core/appVmTypes.ts`                  |  172 | AppState の画面表示用 ViewModel 型・通知バナー・確認ダイアログ・再送信コンテキスト定義              |
 | `src/core`   | `src/core/filterAhoCorasick.ts`           |  290 | 1語あたりの最大許可文字数（正規化前後ともこの上限を超える長大パターンは無視）                       |
-| `src/core`   | `src/core/filterNgWordService.ts`         |  668 | 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス                  |
+| `src/core`   | `src/core/filterNgWordService.ts`         |  667 | 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス                  |
 | `src/core`   | `src/core/filterNgWordStream.ts`          |  170 | NG ワード辞書サービスのハッシュ計算・タイムアウト付きストリーム読込・ASCII 境界判定ヘルパー         |
 | `src/core`   | `src/core/mediaAutoQualitySearch.ts`      |  212 | —                                                                                                   |
-| `src/core`   | `src/core/mediaConverter.ts`              |  755 | —                                                                                                   |
-| `src/core`   | `src/core/mediaConverter.worker.ts`       |  205 | —                                                                                                   |
-| `src/core`   | `src/core/mediaQualityMetrics.ts`         |  323 | SSIM 算出用の RGBA ピクセルバッファ表現（`ImageData` と互換）                                       |
+| `src/core`   | `src/core/mediaConverter.ts`              |  756 | —                                                                                                   |
+| `src/core`   | `src/core/mediaConverter.worker.ts`       |  202 | —                                                                                                   |
+| `src/core`   | `src/core/mediaQualityMetrics.ts`         |  326 | SSIM 算出用の RGBA ピクセルバッファ表現（`ImageData` と互換）                                       |
 | `src/core`   | `src/core/mediaTypes.ts`                  |  130 | —                                                                                                   |
 | `src/core`   | `src/core/pendingAuthSession.ts`          |  100 | OAuth / MiAuth リダイレクト待機中の sessionStorage セッション情報を安全に保存・消費するヘルパー     |
 | `src/core`   | `src/core/storageDraftSync.ts`            |  167 | 下書き永続化バックエンドの最小インターフェース（テスト容易性確保）                                  |
 | `src/core`   | `src/core/storageService.ts`              |  741 | —                                                                                                   |
 | `src/core`   | `src/core/storageSettings.ts`             |  567 | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービス                   |
 | `src/core`   | `src/core/storageSettingsNormalize.ts`    |  296 | アプリ設定・投稿先ターゲット・NGワード／画像変換設定の型ガードおよび正規化ヘルパー群                |
-| `src/core`   | `src/core/targetDispatcher.ts`            |  260 | —                                                                                                   |
+| `src/core`   | `src/core/targetDispatcher.ts`            |  257 | —                                                                                                   |
 | `src/core`   | `src/core/targetHttp.ts`                  |   68 | SNS ターゲットアダプタ共通の HTTP JSON 安全読込・エラー整形・投稿入力検証ヘルパー                   |
-| `src/core`   | `src/core/targetMastodon.ts`              |  683 | Mastodon API 通信・動的アプリ登録 OAuth 2.0 PKCE・HTTP 202 メディアポーリングを提供する投稿アダプタ |
-| `src/core`   | `src/core/targetMisskey.ts`               |  478 | Misskey API 通信・MiAuth 認可・AVIF 無変換アップロードを提供する投稿アダプタ                        |
+| `src/core`   | `src/core/targetMastodon.ts`              |  687 | Mastodon API 通信・動的アプリ登録 OAuth 2.0 PKCE・HTTP 202 メディアポーリングを提供する投稿アダプタ |
+| `src/core`   | `src/core/targetMisskey.ts`               |  477 | Misskey API 通信・MiAuth 認可・AVIF 無変換アップロードを提供する投稿アダプタ                        |
 | `src/core`   | `src/core/targetX.ts`                     |  274 | —                                                                                                   |
 | `src/core`   | `src/core/themeService.ts`                |   94 | —                                                                                                   |
 | `src/core`   | `src/core/types.ts`                       |  447 | アプリ全体で共有するドメイン型・設定スキーマ・投稿結果インターフェース定義                          |
 | `src/core`   | `src/core/uiDialogFocus.ts`               |   96 | —                                                                                                   |
 | `src`        | `src/main.ts`                             |   17 | —                                                                                                   |
-| `src/states` | `src/states/appState.svelte.ts`           |  796 | poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス       |
+| `src/states` | `src/states/appState.svelte.ts`           |  788 | poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス       |
 | `src/states` | `src/states/featureConfigState.svelte.ts` |  405 | —                                                                                                   |
-| `src/states` | `src/states/onboardingState.svelte.ts`    |  752 | 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス         |
+| `src/states` | `src/states/onboardingState.svelte.ts`    |  754 | 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス         |
 | `src/states` | `src/states/sendState.svelte.ts`          |  511 | —                                                                                                   |
-| `src/states` | `src/states/settingsState.svelte.ts`      |  709 | 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス           |
+| `src/states` | `src/states/settingsState.svelte.ts`      |  711 | 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス           |
 | `root`       | `svelte.config.js`                        |   12 | —                                                                                                   |
-| `root`       | `vite.config.ts`                          |  124 | —                                                                                                   |
+| `root`       | `vite.config.ts`                          |  125 | —                                                                                                   |
 
 ## 2. モジュール依存関係図
 
@@ -75,111 +75,134 @@ flowchart LR
 
 ## 3. 公開型・Discriminated Union・Rust 型カタログ
 
-| 種別        | 型名                             | ファイル                                  | 説明                                                                                        |
-| :---------- | :------------------------------- | :---------------------------------------- | :------------------------------------------------------------------------------------------ |
-| `interface` | `BrowserAiDownloadProgressEvent` | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のダウンロード進捗イベント（Chrome Prompt API 準拠）                    |
-| `interface` | `BrowserAiMonitor`               | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のダウンロード監視オブジェクト                                          |
-| `interface` | `BrowserAiSession`               | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のセッションインスタンス抽象                                            |
-| `interface` | `BrowserLanguageModelHandle`     | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI API (`LanguageModel` 等) の統一ラッパー                                 |
-| `type`      | `BrowserLanguageModelDetector`   | `src/core/aiBrowserProvider.ts`           | 将来 Firefox 等の互換ブラウザ AI API を追加検出するためのディテクタ型                       |
-| `interface` | `WebGpuAdapterLike`              | `src/core/aiLocalGemmaProvider.ts`        | WebGPU アダプタの最小インターフェース（テスト用モック注入互換）                             |
-| `interface` | `LocalGemmaCapabilityEnv`        | `src/core/aiLocalGemmaProvider.ts`        | 端末スペック・WebGPU 機能検出の入力環境（テスト用モック注入互換）                           |
-| `interface` | `LocalGemmaCapabilityResult`     | `src/core/aiLocalGemmaProvider.ts`        | WebGPU / 端末スペック機能検出の結果                                                         |
-| `type`      | `AiProviderAvailabilityStatus`   | `src/core/aiTypes.ts`                     | プロバイダの現在利用可否ステータス                                                          |
-| `interface` | `AiProviderAvailability`         | `src/core/aiTypes.ts`                     | AIプロバイダごとの利用可否・推奨情報                                                        |
-| `interface` | `AiPrepareProgress`              | `src/core/aiTypes.ts`                     | モデルダウンロード・初期化時の進捗通知                                                      |
-| `interface` | `AiEvaluateRequest`              | `src/core/aiTypes.ts`                     | 各 AI プロバイダの `evaluate` へ渡す共通リクエスト                                          |
-| `interface` | `AiFilterProvider`               | `src/core/aiTypes.ts`                     | すべての AI フィルタプロバイダが実装する共通インターフェース                                |
-| `interface` | `ArchiveActionsHost`             | `src/core/appArchiveActions.ts`           | ログ・履歴操作に必要な `AppState` 側の操作インタフェース                                    |
-| `interface` | `AuthRedirectHost`               | `src/core/appAuthFlow.ts`                 | OAuth コールバック完了時の復帰先・通知・設定更新コールバック群                              |
-| `interface` | `BootstrapHost`                  | `src/core/appBootstrap.ts`                | 起動初期化に必要な `AppState` 側の操作インタフェース                                        |
-| `interface` | `DispatchActionsHost`            | `src/core/appDispatchActions.ts`          | 送信パイプライン実行に必要な `AppState` 側の操作インタフェース                              |
-| `interface` | `FilterFlowHost`                 | `src/core/appFilterFlow.ts`               | AI フィルタ実行に必要な `AppState` 側の操作インタフェース                                   |
-| `interface` | `MediaPrepareHost`               | `src/core/appMediaDispatch.ts`            | 画像変換の状態更新コールバック群                                                            |
-| `interface` | `SettingsActionsHost`            | `src/core/appSettingsActions.ts`          | 設定変更アクションに必要な最小ホスト                                                        |
-| `type`      | `OnboardingStepId`               | `src/core/appVmTypes.ts`                  | 初回セットアップの各ステップ識別子（全6ステップ）                                           |
-| `interface` | `SendPayload`                    | `src/core/appVmTypes.ts`                  | 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。                           |
-| `interface` | `NoticeBanner`                   | `src/core/appVmTypes.ts`                  | 画面上部に表示する通知バナー情報                                                            |
-| `interface` | `ConfirmDialogState`             | `src/core/appVmTypes.ts`                  | 確認ダイアログ (`ConfirmDialog.svelte`) の表示状態                                          |
-| `interface` | `TargetChipViewModel`            | `src/core/appVmTypes.ts`                  | ターゲットバー表示用の加工済みチップ情報（グループまたは単体アカウント）                    |
-| `interface` | `TargetMeterViewModel`           | `src/core/appVmTypes.ts`                  | 投稿画面に表示する有効ターゲット別メーター情報                                              |
-| `interface` | `FilterViewModel`                | `src/core/appVmTypes.ts`                  | AI判定結果カード表示用の加工済み情報                                                        |
-| `interface` | `PrivateLogViewModel`            | `src/core/appVmTypes.ts`                  | 非公開ログ一覧表示用の加工済みアイテム                                                      |
-| `interface` | `PostHistoryViewModel`           | `src/core/appVmTypes.ts`                  | 投稿履歴一覧表示用の加工済みアイテム                                                        |
-| `interface` | `RetryDispatchContext`           | `src/core/appVmTypes.ts`                  | 部分失敗時の失敗ターゲット再送信コンテキスト                                                |
-| `type`      | `PrivateLogFilterMode`           | `src/core/appVmTypes.ts`                  | 非公開ログの種別フィルタ区分                                                                |
-| `interface` | `NormalizedWithMap`              | `src/core/filterAhoCorasick.ts`           | 原文テキストと NFKC＋小文字化済みテキスト間の UTF-16 インデックス対応表                     |
-| `interface` | `AhoCorasickMatch`               | `src/core/filterAhoCorasick.ts`           | Aho-Corasick 照合結果（正規化テキスト基準の位置）                                           |
-| `interface` | `AhoCorasickOriginalMatch`       | `src/core/filterAhoCorasick.ts`           | Aho-Corasick 照合結果（原文テキスト基準の位置）                                             |
-| `interface` | `NgWordSyncItemResult`           | `src/core/filterNgWordService.ts`         | 辞書同期（1購読分）の実行結果                                                               |
-| `interface` | `NgWordCacheRepository`          | `src/core/filterNgWordService.ts`         | IndexedDB キャッシュ永続化のための最小インターフェース（テスト容易性確保）                  |
-| `interface` | `AutoQualityEncodeParams`        | `src/core/mediaAutoQualitySearch.ts`      | 自動品質探索からエンコーダへ渡されるパラメータ                                              |
-| `interface` | `AutoQualitySearchOptions`       | `src/core/mediaAutoQualitySearch.ts`      | 2 段階自動品質探索の実行引数                                                                |
-| `interface` | `AutoQualitySearchResult`        | `src/core/mediaAutoQualitySearch.ts`      | 2 段階自動品質探索の実行結果                                                                |
-| `interface` | `EncodedImageOutput`             | `src/core/mediaConverter.ts`              | エンコード済み画像出力                                                                      |
-| `type`      | `SingleImageEncoder`             | `src/core/mediaConverter.ts`              | カスタムエンコーダ注入インターフェース（テスト用）                                          |
-| `interface` | `RgbaImageBuffer`                | `src/core/mediaQualityMetrics.ts`         | SSIM 算出用の RGBA ピクセルバッファ表現（`ImageData` と互換）                               |
-| `interface` | `SsimChannelWeights`             | `src/core/mediaQualityMetrics.ts`         | YCbCr 各チャンネルの重み設定                                                                |
-| `interface` | `WeightedSsimResult`             | `src/core/mediaQualityMetrics.ts`         | 重み付き YCbCr SSIM 算出結果                                                                |
-| `type`      | `ImageConvertSkipReason`         | `src/core/mediaTypes.ts`                  | 画像変換のスキップ（無変換保護）理由                                                        |
-| `interface` | `ImageFormatOptionMeta`          | `src/core/mediaTypes.ts`                  | 画像形式ごとの UI 表示ラベル・説明文言・傾向メタデータ                                      |
-| `interface` | `ImageConvertProgress`           | `src/core/mediaTypes.ts`                  | 変換進捗コールバックへ渡す進捗情報                                                          |
-| `interface` | `PreparedMediaItem`              | `src/core/mediaTypes.ts`                  | 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。                |
-| `interface` | `PendingMiAuthSession`           | `src/core/pendingAuthSession.ts`          | sessionStorage に一時保存する Misskey MiAuth 待機情報                                       |
-| `interface` | `PendingMastodonOAuthSession`    | `src/core/pendingAuthSession.ts`          | sessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報                              |
-| `interface` | `DraftPersistenceStore`          | `src/core/storageDraftSync.ts`            | 下書き永続化バックエンドの最小インターフェース（テスト容易性確保）                          |
-| `interface` | `DraftSnapshot`                  | `src/core/storageDraftSync.ts`            | 保持中の下書きスナップショット                                                              |
-| `interface` | `MastodonServiceOptions`         | `src/core/targetMastodon.ts`              | `MastodonTargetService` の動作オプション（主に 202 ポーリング間隔の調整用）                 |
-| `interface` | `ShareCapableNavigator`          | `src/core/targetX.ts`                     | 共有シート呼び出しに必要な `navigator` の最小インターフェース                               |
-| `type`      | `XShareOutcome`                  | `src/core/targetX.ts`                     | X への共有を試みた結果                                                                      |
-| `type`      | `ActiveView`                     | `src/core/types.ts`                       | アプリケーションの主要表示画面種別                                                          |
-| `type`      | `TargetType`                     | `src/core/types.ts`                       | 対応している投稿先SNSの種別                                                                 |
-| `type`      | `ThemePreference`                | `src/core/types.ts`                       | UIカラーテーマ設定                                                                          |
-| `type`      | `AiThinkingLevel`                | `src/core/types.ts`                       | Gemini 4 Helium (`gemini-4-helium`) の思考レベル設定                                        |
-| `type`      | `AiProviderId`                   | `src/core/types.ts`                       | 利用するAI文面フィルタのプロバイダ種別                                                      |
-| `type`      | `AiFilterStrictness`             | `src/core/types.ts`                       | AI文面フィルタの判定厳格度プリセット                                                        |
-| `interface` | `NgWordSubscription`             | `src/core/types.ts`                       | 共有NGワード辞書の購読エントリ                                                              |
-| `interface` | `NgWordSettings`                 | `src/core/types.ts`                       | LocalStorage へ保存するNGワードフィルタ設定                                                 |
-| `interface` | `CachedNgWordList`               | `src/core/types.ts`                       | IndexedDB (`ng_word_lists` ストア) にキャッシュする公開辞書データ                           |
-| `interface` | `NgWordMatch`                    | `src/core/types.ts`                       | NGワード照合でヒットした個別箇所情報                                                        |
-| `interface` | `NgWordHighlightSegment`         | `src/core/types.ts`                       | NGワードハイライト表示用の分割セグメント                                                    |
-| `interface` | `NgWordCheckResult`              | `src/core/types.ts`                       | 前段ローカルNGワードフィルタの照合結果                                                      |
-| `type`      | `ImageConvertFormat`             | `src/core/types.ts`                       | 送信前の画像変換出力形式                                                                    |
-| `type`      | `ImageConvertQualityMode`        | `src/core/types.ts`                       | 画像変換時の品質決定方式（`manual`: 固定品質 / `auto`: SSIM 基準自動品質探索）              |
-| `interface` | `ImageConvertSettings`           | `src/core/types.ts`                       | LocalStorage へ保存する画像変換オプション設定                                               |
-| `type`      | `MisskeyVisibility`              | `src/core/types.ts`                       | Misskey ノートの公開範囲                                                                    |
-| `type`      | `MastodonVisibility`             | `src/core/types.ts`                       | Mastodon ステータスの公開範囲                                                               |
-| `interface` | `PostTarget`                     | `src/core/types.ts`                       | 投稿先ターゲットの設定情報                                                                  |
-| `interface` | `PostPayload`                    | `src/core/types.ts`                       | 各SNSアダプタへ渡す投稿データ                                                               |
-| `interface` | `TargetPostResult`               | `src/core/types.ts`                       | 単一ターゲットへの投稿実行結果                                                              |
-| `interface` | `TargetAdapter`                  | `src/core/types.ts`                       | SNSごとの投稿クライアントが実装する共通インターフェース                                     |
-| `interface` | `MisskeyMeta`                    | `src/core/types.ts`                       | Misskey の `/api/meta` から取得したインスタンス上限情報                                     |
-| `interface` | `MisskeyMiAuthResult`            | `src/core/types.ts`                       | Misskey MiAuth のセッション確認結果                                                         |
-| `interface` | `TargetVerifyResult`             | `src/core/types.ts`                       | 各 SNS ターゲットの URL・トークン接続確認結果（ジェネリック共通型）                         |
-| `type`      | `MisskeyVerifyResult`            | `src/core/types.ts`                       | Misskey の URL・トークン接続確認結果                                                        |
-| `interface` | `MastodonInstanceInfo`           | `src/core/types.ts`                       | Mastodon の `/api/v2/instance`（または `/api/v1/instance`）から取得したインスタンス上限情報 |
-| `interface` | `MastodonAppRegistration`        | `src/core/types.ts`                       | Mastodon 動的アプリ登録 (`POST /api/v1/apps`) のレスポンス結果                              |
-| `interface` | `MastodonTokenResponse`          | `src/core/types.ts`                       | Mastodon OAuth 2.0 トークン交換結果                                                         |
-| `type`      | `MastodonVerifyResult`           | `src/core/types.ts`                       | Mastodon の URL・トークン接続確認結果                                                       |
-| `type`      | `FilterStatus`                   | `src/core/types.ts`                       | AI文面フィルタの判定ステータス                                                              |
-| `type`      | `StoredFilterStatus`             | `src/core/types.ts`                       | 投稿履歴へ記録するフィルタ判定ステータス（スキップ含む）                                    |
-| `interface` | `FilterDecision`                 | `src/core/types.ts`                       | AI文面フィルタの構造化判定結果                                                              |
-| `interface` | `FilterRequest`                  | `src/core/types.ts`                       | AI文面フィルタへ渡すリクエスト引数                                                          |
-| `interface` | `StoredDraftAttachment`          | `src/core/types.ts`                       | IndexedDB の `drafts` ストアに格納する添付ファイル表現                                      |
-| `interface` | `RestoredDraft`                  | `src/core/types.ts`                       | IndexedDB から復元した下書きデータ                                                          |
-| `interface` | `PrivateLogRecord`               | `src/core/types.ts`                       | IndexedDB の `private_logs` ストアに保存する非公開ログレコード                              |
-| `interface` | `PostHistoryRecord`              | `src/core/types.ts`                       | IndexedDB の `post_history` ストアに保存する投稿履歴レコード                                |
-| `interface` | `ImportPrivateLogsResult`        | `src/core/types.ts`                       | 非公開ログの JSONL インポート処理結果                                                       |
-| `interface` | `AppSettings`                    | `src/core/types.ts`                       | LocalStorage へ永続化するアプリ設定一式                                                     |
-| `interface` | `StorageUsageEstimate`           | `src/core/types.ts`                       | `navigator.storage.estimate()` によるブラウザストレージ使用量診断結果                       |
-| `interface` | `SetupIssue`                     | `src/core/types.ts`                       | メイン画面に表示する未設定項目・構成不備の案内情報                                          |
-| `interface` | `FileLimitConfirmContent`        | `src/core/types.ts`                       | 添付枚数上限超過時の確認ダイアログ表示内容                                                  |
-| `interface` | `ProviderPrepareStatus`          | `src/states/featureConfigState.svelte.ts` | ダウンロード対応プロバイダの進捗表示状態                                                    |
-| `interface` | `CheckStatus`                    | `src/states/onboardingState.svelte.ts`    | 接続テスト・検証処理の表示状態                                                              |
-| `interface` | `OnboardingStepDef`              | `src/states/onboardingState.svelte.ts`    | ウィザードステップ定義メタ情報                                                              |
-| `interface` | `SendProps`                      | `src/states/sendState.svelte.ts`          | 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。                              |
-| `interface` | `AttachmentItem`                 | `src/states/sendState.svelte.ts`          | 添付プレビュー表示用のアイテム情報                                                          |
-| `interface` | `SendStateOptions`               | `src/states/sendState.svelte.ts`          | `SendState` 初期化・同期オプション                                                          |
+| 種別        | 型名                             | ファイル                                  | 説明                                                                                                                          |
+| :---------- | :------------------------------- | :---------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------- |
+| `interface` | `BrowserAiDownloadProgressEvent` | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のダウンロード進捗イベント（Chrome Prompt API 準拠）                                                      |
+| `interface` | `BrowserAiMonitor`               | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のダウンロード監視オブジェクト                                                                            |
+| `interface` | `BrowserAiSession`               | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI のセッションインスタンス抽象                                                                              |
+| `interface` | `BrowserLanguageModelHandle`     | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI API (`LanguageModel` 等) の統一ラッパー                                                                   |
+| `type`      | `BrowserLanguageModelDetector`   | `src/core/aiBrowserProvider.ts`           | 将来 Firefox 等の互換ブラウザ AI API を追加検出するためのディテクタ型                                                         |
+| `class`     | `BrowserAiFilterProvider`        | `src/core/aiBrowserProvider.ts`           | ブラウザ組み込み AI（Chrome Prompt API / 将来の互換 API）を用いて                                                             |
+| `class`     | `GeminiFilterService`            | `src/core/aiGeminiFilter.ts`              | 後方互換用の Gemini フィルタサービスクラス。                                                                                  |
+| `class`     | `GeminiFilterProvider`           | `src/core/aiGeminiProvider.ts`            | `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ。                                              |
+| `interface` | `WebGpuAdapterLike`              | `src/core/aiLocalGemmaProvider.ts`        | WebGPU アダプタの最小インターフェース（テスト用モック注入互換）                                                               |
+| `interface` | `LocalGemmaCapabilityEnv`        | `src/core/aiLocalGemmaProvider.ts`        | 端末スペック・WebGPU 機能検出の入力環境（テスト用モック注入互換）                                                             |
+| `interface` | `LocalGemmaCapabilityResult`     | `src/core/aiLocalGemmaProvider.ts`        | WebGPU / 端末スペック機能検出の結果                                                                                           |
+| `class`     | `LocalGemmaFilterProvider`       | `src/core/aiLocalGemmaProvider.ts`        | `@huggingface/transformers` + WebGPU を Web Worker 内で動的ロードし、                                                         |
+| `class`     | `AiProviderRegistry`             | `src/core/aiProviderRegistry.ts`          | 複数の AI フィルタプロバイダを統一インターフェースで管理するレジストリクラス。                                                |
+| `type`      | `AiProviderAvailabilityStatus`   | `src/core/aiTypes.ts`                     | プロバイダの現在利用可否ステータス                                                                                            |
+| `interface` | `AiProviderAvailability`         | `src/core/aiTypes.ts`                     | AIプロバイダごとの利用可否・推奨情報                                                                                          |
+| `interface` | `AiPrepareProgress`              | `src/core/aiTypes.ts`                     | モデルダウンロード・初期化時の進捗通知                                                                                        |
+| `interface` | `AiEvaluateRequest`              | `src/core/aiTypes.ts`                     | 各 AI プロバイダの `evaluate` へ渡す共通リクエスト                                                                            |
+| `interface` | `AiFilterProvider`               | `src/core/aiTypes.ts`                     | すべての AI フィルタプロバイダが実装する共通インターフェース                                                                  |
+| `interface` | `ArchiveActionsHost`             | `src/core/appArchiveActions.ts`           | ログ・履歴操作に必要な `AppState` 側の操作インタフェース                                                                      |
+| `interface` | `CopyFeedbackHandle`             | `src/core/appArchiveActions.ts`           | クリップボードコピー時のフィードバック制御ハンドル                                                                            |
+| `interface` | `AuthRedirectHost`               | `src/core/appAuthFlow.ts`                 | OAuth コールバック完了時の復帰先・通知・設定更新コールバック群                                                                |
+| `interface` | `BootstrapHost`                  | `src/core/appBootstrap.ts`                | 起動初期化に必要な `AppState` 側の操作インタフェース                                                                          |
+| `interface` | `DispatchActionsHost`            | `src/core/appDispatchActions.ts`          | 送信パイプライン実行に必要な `AppState` 側の操作インタフェース                                                                |
+| `interface` | `DispatchRequestInput`           | `src/core/appDispatchActions.ts`          | 送信リクエストの入力パラメータ                                                                                                |
+| `interface` | `FilterFlowHost`                 | `src/core/appFilterFlow.ts`               | AI フィルタ実行に必要な `AppState` 側の操作インタフェース                                                                     |
+| `interface` | `MediaPrepareHost`               | `src/core/appMediaDispatch.ts`            | 画像変換の状態更新コールバック群                                                                                              |
+| `interface` | `SettingsActionsHost`            | `src/core/appSettingsActions.ts`          | 設定変更アクションに必要な最小ホスト                                                                                          |
+| `type`      | `OnboardingStepId`               | `src/core/appVmTypes.ts`                  | 初回セットアップの各ステップ識別子（全6ステップ）                                                                             |
+| `interface` | `SendPayload`                    | `src/core/appVmTypes.ts`                  | 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。                                                             |
+| `interface` | `NoticeBanner`                   | `src/core/appVmTypes.ts`                  | 画面上部に表示する通知バナー情報                                                                                              |
+| `interface` | `ConfirmDialogState`             | `src/core/appVmTypes.ts`                  | 確認ダイアログ (`ConfirmDialog.svelte`) の表示状態                                                                            |
+| `interface` | `TargetChipViewModel`            | `src/core/appVmTypes.ts`                  | ターゲットバー表示用の加工済みチップ情報（グループまたは単体アカウント）                                                      |
+| `interface` | `TargetMeterViewModel`           | `src/core/appVmTypes.ts`                  | 投稿画面に表示する有効ターゲット別メーター情報                                                                                |
+| `interface` | `FilterViewModel`                | `src/core/appVmTypes.ts`                  | AI判定結果カード表示用の加工済み情報                                                                                          |
+| `interface` | `PrivateLogViewModel`            | `src/core/appVmTypes.ts`                  | 非公開ログ一覧表示用の加工済みアイテム                                                                                        |
+| `interface` | `PostHistoryViewModel`           | `src/core/appVmTypes.ts`                  | 投稿履歴一覧表示用の加工済みアイテム                                                                                          |
+| `interface` | `RetryDispatchContext`           | `src/core/appVmTypes.ts`                  | 部分失敗時の失敗ターゲット再送信コンテキスト                                                                                  |
+| `type`      | `PrivateLogFilterMode`           | `src/core/appVmTypes.ts`                  | 非公開ログの種別フィルタ区分                                                                                                  |
+| `interface` | `NormalizedWithMap`              | `src/core/filterAhoCorasick.ts`           | 原文テキストと NFKC＋小文字化済みテキスト間の UTF-16 インデックス対応表                                                       |
+| `interface` | `AhoCorasickMatch`               | `src/core/filterAhoCorasick.ts`           | Aho-Corasick 照合結果（正規化テキスト基準の位置）                                                                             |
+| `interface` | `AhoCorasickOriginalMatch`       | `src/core/filterAhoCorasick.ts`           | Aho-Corasick 照合結果（原文テキスト基準の位置）                                                                               |
+| `class`     | `AhoCorasickAutomaton`           | `src/core/filterAhoCorasick.ts`           | 失敗遷移リンク（Failure Link）＋辞書出力リンク（Dictionary Suffix Link）を備えた                                              |
+| `interface` | `NgWordSyncItemResult`           | `src/core/filterNgWordService.ts`         | 辞書同期（1購読分）の実行結果                                                                                                 |
+| `interface` | `NgWordCacheRepository`          | `src/core/filterNgWordService.ts`         | IndexedDB キャッシュ永続化のための最小インターフェース（テスト容易性確保）                                                    |
+| `class`     | `NgWordService`                  | `src/core/filterNgWordService.ts`         | 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理を担うサービスクラス。                              |
+| `interface` | `AutoQualityEncodeParams`        | `src/core/mediaAutoQualitySearch.ts`      | 自動品質探索からエンコーダへ渡されるパラメータ                                                                                |
+| `interface` | `AutoQualitySearchOptions`       | `src/core/mediaAutoQualitySearch.ts`      | 2 段階自動品質探索の実行引数                                                                                                  |
+| `interface` | `AutoQualitySearchResult`        | `src/core/mediaAutoQualitySearch.ts`      | 2 段階自動品質探索の実行結果                                                                                                  |
+| `interface` | `EncodedImageOutput`             | `src/core/mediaConverter.ts`              | エンコード済み画像出力                                                                                                        |
+| `type`      | `SingleImageEncoder`             | `src/core/mediaConverter.ts`              | カスタムエンコーダ注入インターフェース（テスト用）                                                                            |
+| `class`     | `ImageConverterService`          | `src/core/mediaConverter.ts`              | WASM (`@jsquash/webp` / `@jsquash/avif`) + ES Module Web Worker を用いた                                                      |
+| `interface` | `RgbaImageBuffer`                | `src/core/mediaQualityMetrics.ts`         | SSIM 算出用の RGBA ピクセルバッファ表現（`ImageData` と互換）                                                                 |
+| `interface` | `SsimChannelWeights`             | `src/core/mediaQualityMetrics.ts`         | YCbCr 各チャンネルの重み設定                                                                                                  |
+| `interface` | `WeightedSsimResult`             | `src/core/mediaQualityMetrics.ts`         | 重み付き YCbCr SSIM 算出結果                                                                                                  |
+| `type`      | `ImageConvertSkipReason`         | `src/core/mediaTypes.ts`                  | 画像変換のスキップ（無変換保護）理由                                                                                          |
+| `interface` | `ImageFormatOptionMeta`          | `src/core/mediaTypes.ts`                  | 画像形式ごとの UI 表示ラベル・説明文言・傾向メタデータ                                                                        |
+| `interface` | `ImageConvertProgress`           | `src/core/mediaTypes.ts`                  | 変換進捗コールバックへ渡す進捗情報                                                                                            |
+| `interface` | `PreparedMediaItem`              | `src/core/mediaTypes.ts`                  | 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。                                                  |
+| `interface` | `PendingMiAuthSession`           | `src/core/pendingAuthSession.ts`          | sessionStorage に一時保存する Misskey MiAuth 待機情報                                                                         |
+| `interface` | `PendingMastodonOAuthSession`    | `src/core/pendingAuthSession.ts`          | sessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報                                                                |
+| `interface` | `DraftPersistenceStore`          | `src/core/storageDraftSync.ts`            | 下書き永続化バックエンドの最小インターフェース（テスト容易性確保）                                                            |
+| `interface` | `DraftSnapshot`                  | `src/core/storageDraftSync.ts`            | 保持中の下書きスナップショット                                                                                                |
+| `class`     | `DraftSyncController`            | `src/core/storageDraftSync.ts`            | 投稿下書きのメモリ状態同期・デバウンス保存・送信完了/明示クリア時のキャンセルと                                               |
+| `class`     | `StorageService`                 | `src/core/storageService.ts`              | IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。                                         |
+| `class`     | `SettingsService`                | `src/core/storageSettings.ts`             | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。                                     |
+| `class`     | `PostDispatcherService`          | `src/core/targetDispatcher.ts`            | 複数SNSターゲットへの枚数上限チェックおよび並列投稿を統括するサービスクラス。                                                 |
+| `interface` | `MastodonServiceOptions`         | `src/core/targetMastodon.ts`              | `MastodonTargetService` の動作オプション（主に 202 ポーリング間隔の調整用）                                                   |
+| `class`     | `MastodonTargetService`          | `src/core/targetMastodon.ts`              | Mastodon API（`/api/v2/instance`, `/api/v1/apps`, `/oauth/token`, `/api/v2/media`, `/api/v1/statuses`）を扱うサービスクラス。 |
+| `class`     | `MisskeyTargetService`           | `src/core/targetMisskey.ts`               | Misskey API（`/api/meta`, `/api/drive/files/create`, `/api/notes/create`）を扱うサービスクラス。                              |
+| `interface` | `ShareCapableNavigator`          | `src/core/targetX.ts`                     | 共有シート呼び出しに必要な `navigator` の最小インターフェース                                                                 |
+| `type`      | `XShareOutcome`                  | `src/core/targetX.ts`                     | X への共有を試みた結果                                                                                                        |
+| `class`     | `XTargetService`                 | `src/core/targetX.ts`                     | X（旧Twitter）向け投稿アダプタ。                                                                                              |
+| `type`      | `ActiveView`                     | `src/core/types.ts`                       | アプリケーションの主要表示画面種別                                                                                            |
+| `type`      | `TargetType`                     | `src/core/types.ts`                       | 対応している投稿先SNSの種別                                                                                                   |
+| `type`      | `ThemePreference`                | `src/core/types.ts`                       | UIカラーテーマ設定                                                                                                            |
+| `type`      | `AiThinkingLevel`                | `src/core/types.ts`                       | Gemini 4 Helium (`gemini-4-helium`) の思考レベル設定                                                                          |
+| `type`      | `AiProviderId`                   | `src/core/types.ts`                       | 利用するAI文面フィルタのプロバイダ種別                                                                                        |
+| `type`      | `AiFilterStrictness`             | `src/core/types.ts`                       | AI文面フィルタの判定厳格度プリセット                                                                                          |
+| `interface` | `NgWordSubscription`             | `src/core/types.ts`                       | 共有NGワード辞書の購読エントリ                                                                                                |
+| `interface` | `NgWordSettings`                 | `src/core/types.ts`                       | LocalStorage へ保存するNGワードフィルタ設定                                                                                   |
+| `interface` | `CachedNgWordList`               | `src/core/types.ts`                       | IndexedDB (`ng_word_lists` ストア) にキャッシュする公開辞書データ                                                             |
+| `interface` | `NgWordMatch`                    | `src/core/types.ts`                       | NGワード照合でヒットした個別箇所情報                                                                                          |
+| `interface` | `NgWordHighlightSegment`         | `src/core/types.ts`                       | NGワードハイライト表示用の分割セグメント                                                                                      |
+| `interface` | `NgWordCheckResult`              | `src/core/types.ts`                       | 前段ローカルNGワードフィルタの照合結果                                                                                        |
+| `type`      | `ImageConvertFormat`             | `src/core/types.ts`                       | 送信前の画像変換出力形式                                                                                                      |
+| `type`      | `ImageConvertQualityMode`        | `src/core/types.ts`                       | 画像変換時の品質決定方式（`manual`: 固定品質 / `auto`: SSIM 基準自動品質探索）                                                |
+| `interface` | `ImageConvertSettings`           | `src/core/types.ts`                       | LocalStorage へ保存する画像変換オプション設定                                                                                 |
+| `type`      | `MisskeyVisibility`              | `src/core/types.ts`                       | Misskey ノートの公開範囲                                                                                                      |
+| `type`      | `MastodonVisibility`             | `src/core/types.ts`                       | Mastodon ステータスの公開範囲                                                                                                 |
+| `interface` | `PostTarget`                     | `src/core/types.ts`                       | 投稿先ターゲットの設定情報                                                                                                    |
+| `interface` | `PostPayload`                    | `src/core/types.ts`                       | 各SNSアダプタへ渡す投稿データ                                                                                                 |
+| `interface` | `TargetPostResult`               | `src/core/types.ts`                       | 単一ターゲットへの投稿実行結果                                                                                                |
+| `interface` | `TargetAdapter`                  | `src/core/types.ts`                       | SNSごとの投稿クライアントが実装する共通インターフェース                                                                       |
+| `interface` | `MisskeyMeta`                    | `src/core/types.ts`                       | Misskey の `/api/meta` から取得したインスタンス上限情報                                                                       |
+| `interface` | `MisskeyMiAuthResult`            | `src/core/types.ts`                       | Misskey MiAuth のセッション確認結果                                                                                           |
+| `interface` | `TargetVerifyResult`             | `src/core/types.ts`                       | 各 SNS ターゲットの URL・トークン接続確認結果（ジェネリック共通型）                                                           |
+| `type`      | `MisskeyVerifyResult`            | `src/core/types.ts`                       | Misskey の URL・トークン接続確認結果                                                                                          |
+| `interface` | `MastodonInstanceInfo`           | `src/core/types.ts`                       | Mastodon の `/api/v2/instance`（または `/api/v1/instance`）から取得したインスタンス上限情報                                   |
+| `interface` | `MastodonAppRegistration`        | `src/core/types.ts`                       | Mastodon 動的アプリ登録 (`POST /api/v1/apps`) のレスポンス結果                                                                |
+| `interface` | `MastodonTokenResponse`          | `src/core/types.ts`                       | Mastodon OAuth 2.0 トークン交換結果                                                                                           |
+| `type`      | `MastodonVerifyResult`           | `src/core/types.ts`                       | Mastodon の URL・トークン接続確認結果                                                                                         |
+| `type`      | `FilterStatus`                   | `src/core/types.ts`                       | AI文面フィルタの判定ステータス                                                                                                |
+| `type`      | `StoredFilterStatus`             | `src/core/types.ts`                       | 投稿履歴へ記録するフィルタ判定ステータス（スキップ含む）                                                                      |
+| `interface` | `FilterDecision`                 | `src/core/types.ts`                       | AI文面フィルタの構造化判定結果                                                                                                |
+| `interface` | `FilterRequest`                  | `src/core/types.ts`                       | AI文面フィルタへ渡すリクエスト引数                                                                                            |
+| `interface` | `StoredDraftAttachment`          | `src/core/types.ts`                       | IndexedDB の `drafts` ストアに格納する添付ファイル表現                                                                        |
+| `interface` | `RestoredDraft`                  | `src/core/types.ts`                       | IndexedDB から復元した下書きデータ                                                                                            |
+| `interface` | `PrivateLogRecord`               | `src/core/types.ts`                       | IndexedDB の `private_logs` ストアに保存する非公開ログレコード                                                                |
+| `interface` | `PostHistoryRecord`              | `src/core/types.ts`                       | IndexedDB の `post_history` ストアに保存する投稿履歴レコード                                                                  |
+| `interface` | `ImportPrivateLogsResult`        | `src/core/types.ts`                       | 非公開ログの JSONL インポート処理結果                                                                                         |
+| `interface` | `AppSettings`                    | `src/core/types.ts`                       | LocalStorage へ永続化するアプリ設定一式                                                                                       |
+| `interface` | `StorageUsageEstimate`           | `src/core/types.ts`                       | `navigator.storage.estimate()` によるブラウザストレージ使用量診断結果                                                         |
+| `interface` | `SetupIssue`                     | `src/core/types.ts`                       | メイン画面に表示する未設定項目・構成不備の案内情報                                                                            |
+| `interface` | `FileLimitConfirmContent`        | `src/core/types.ts`                       | 添付枚数上限超過時の確認ダイアログ表示内容                                                                                    |
+| `class`     | `AppState`                       | `src/states/appState.svelte.ts`           | `poto` アプリケーション全体の状態・派生データ・イベントハンドラ・                                                             |
+| `interface` | `ProviderPrepareStatus`          | `src/states/featureConfigState.svelte.ts` | ダウンロード対応プロバイダの進捗表示状態                                                                                      |
+| `class`     | `AiConfigController`             | `src/states/featureConfigState.svelte.ts` | 設定画面およびセットアップウィザードで共通利用する                                                                            |
+| `class`     | `NgWordConfigController`         | `src/states/featureConfigState.svelte.ts` | 設定画面およびセットアップウィザードで共通利用する                                                                            |
+| `interface` | `CheckStatus`                    | `src/states/onboardingState.svelte.ts`    | 接続テスト・検証処理の表示状態                                                                                                |
+| `interface` | `OnboardingStepDef`              | `src/states/onboardingState.svelte.ts`    | ウィザードステップ定義メタ情報                                                                                                |
+| `class`     | `OnboardingState`                | `src/states/onboardingState.svelte.ts`    | 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、                                                 |
+| `interface` | `SendProps`                      | `src/states/sendState.svelte.ts`          | 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。                                                                |
+| `interface` | `AttachmentItem`                 | `src/states/sendState.svelte.ts`          | 添付プレビュー表示用のアイテム情報                                                                                            |
+| `interface` | `SendStateOptions`               | `src/states/sendState.svelte.ts`          | `SendState` 初期化・同期オプション                                                                                            |
+| `class`     | `SendState`                      | `src/states/sendState.svelte.ts`          | `Send.svelte` 専用のリアクティブ状態・イベントハンドラを管理するクラス。                                                      |
+| `class`     | `SettingsState`                  | `src/states/settingsState.svelte.ts`      | 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・                                        |
 
 ## 4. 公開関数・Tauri コマンド仕様一覧
 
@@ -196,14 +219,14 @@ flowchart LR
 | `function` | `export function extractJsonObjectString(rawText: string): string`                                                                                                                                 | `src/core/aiPromptBuilder.ts`          | モデル出力文字列から JSON オブジェクト断片を安全に抽出する。                                                                   |
 | `function` | `export function parseFilterDecisionJson( rawJson: string, originalText: string, ): FilterDecision`                                                                                                | `src/core/aiPromptBuilder.ts`          | モデルの構造化 JSON 文字列を検証・正規化して `FilterDecision` を返す。                                                         |
 | `function` | `export function isFilterAbortError(error: unknown): boolean`                                                                                                                                      | `src/core/aiPromptBuilder.ts`          | AbortController によるユーザー中断エラーかどうかを判定する                                                                     |
-| `function` | `export async function copyTextWithFeedback( text: string, id: string, onSetId: (next: string \| null) => void, timerRef:`                                                                         | `src/core/appArchiveActions.ts`        | 指定テキストをクリップボードへコピーし、一定時間フィードバック状態を維持する。                                                 |
+| `function` | `export async function copyTextWithFeedback( text: string, id: string, feedback: CopyFeedbackHandle, ): Promise<void>`                                                                             | `src/core/appArchiveActions.ts`        | 指定テキストをクリップボードへコピーし、一定時間フィードバック状態を維持する。                                                 |
 | `function` | `export function requestClearPostHistoryAction(host: ArchiveActionsHost): void`                                                                                                                    | `src/core/appArchiveActions.ts`        | 投稿履歴の全件削除確認ダイアログを表示する                                                                                     |
 | `function` | `export async function importPrivateLogsAction( file: File, host: ArchiveActionsHost, ): Promise<void>`                                                                                            | `src/core/appArchiveActions.ts`        | JSONL ファイルから非公開ログを重複スキップ付きで取り込む                                                                       |
 | `function` | `export async function removePrivateLogAction( id: string, host: ArchiveActionsHost, ): Promise<void>`                                                                                             | `src/core/appArchiveActions.ts`        | 非公開ログを 1 件削除し、通知バナーから「元に戻す」操作を提供する                                                              |
 | `function` | `export function requestClearPrivateLogsAction(host: ArchiveActionsHost): void`                                                                                                                    | `src/core/appArchiveActions.ts`        | 非公開ログの全件削除確認ダイアログを表示する                                                                                   |
 | `function` | `export async function handleOAuthRedirectFlow( host: AuthRedirectHost, ): Promise<boolean>`                                                                                                       | `src/core/appAuthFlow.ts`              | URL クエリを確認し、MiAuth または Mastodon OAuth コールバックであれば処理を実行する。                                          |
 | `function` | `export async function initializeAppState(host: BootstrapHost): Promise<void>`                                                                                                                     | `src/core/appBootstrap.ts`             | アプリ起動時の永続ストレージ要求・IndexedDB 読み込み・OAuth/MiAuth 復帰を実行する。                                            |
-| `function` | `export function startDispatchWithLimitCheckAction( host: DispatchActionsHost, text: string, files: File[], filterStatus: StoredFilterStatus,`                                                     | `src/core/appDispatchActions.ts`       | 枚数上限超過を確認した上で並列送信を実行する                                                                                   |
+| `function` | `export function startDispatchWithLimitCheckAction( host: DispatchActionsHost, request: DispatchRequestInput, ): void`                                                                             | `src/core/appDispatchActions.ts`       | 枚数上限超過を確認した上で並列送信を実行する                                                                                   |
 | `function` | `export async function retryFailedTargetsAction( host: DispatchActionsHost, ): Promise<void>`                                                                                                      | `src/core/appDispatchActions.ts`       | 一部失敗した投稿先のみを対象に再送信を実行する                                                                                 |
 | `function` | `export async function savePrivateLogAndResetAction( host: DispatchActionsHost, params:`                                                                                                           | `src/core/appDispatchActions.ts`       | 退避対象文面を `private_logs` ストアへ保存し、下書きをリセットする                                                             |
 | `function` | `export async function runAiFilterOrDispatchFlow( payload: SendPayload, host: FilterFlowHost, ): Promise<void>`                                                                                    | `src/core/appFilterFlow.ts`            | AI フィルタが実効 ON かつ本文ありの場合に判定を実行し、`pass` ならそのまま送信へ進む。                                         |
@@ -232,7 +255,7 @@ flowchart LR
 | `function` | `export function isAnimatedGifBytes(bytes: Uint8Array): boolean`                                                                                                                                   | `src/core/mediaConverter.ts`           | バイナリデータがアニメーション GIF（2フレーム以上）かどうかを GIF87a/89a 仕様に従って判定する。                                |
 | `function` | `export function detectImageSkipReason( file:`                                                                                                                                                     | `src/core/mediaConverter.ts`           | 対象ファイルを無変換保護すべきか判定する純粋関数。                                                                             |
 | `function` | `export function formatDateStampForFileName(date: Date): string`                                                                                                                                   | `src/core/mediaConverter.ts`           | 日時を `YYYYMMDD_HHmmss` 形式（ローカル時刻）へ整形する                                                                        |
-| `function` | `export function buildTargetMediaFileName( targetType: TargetType, extension: string, timestamp: Date, index: number,`                                                                             | `src/core/mediaConverter.ts`           | SNS ターゲット種別・日時・連番・拡張子から標準出力ファイル名を生成する。                                                       |
+| `function` | `export function buildTargetMediaFileName( targetType: TargetType, extension: string, options:`                                                                                                    | `src/core/mediaConverter.ts`           | SNS ターゲット種別・日時・連番・拡張子から標準出力ファイル名を生成する。                                                       |
 | `function` | `export function targetRequiresAvifFallback(target: PostTarget): boolean`                                                                                                                          | `src/core/mediaConverter.ts`           | 指定ターゲットが AVIF アップロード非対応かどうかを判定する。                                                                   |
 | `function` | `export function isImageConvertAbortError(error: unknown): boolean`                                                                                                                                | `src/core/mediaConverter.ts`           | 画像変換のユーザーキャンセル（AbortError）かどうかを判定する                                                                   |
 | `function` | `export function computeWeightedSsim( reference: RgbaImageBuffer, distorted: RgbaImageBuffer, weights: SsimChannelWeights = DEFAULT_SSIM_WEIGHTS, ): WeightedSsimResult`                           | `src/core/mediaQualityMetrics.ts`      | 2枚の同解像度 RGBA 画像について、BT.601 YCbCr 空間上の 8×8 ブロック単位 MSSIM と                                               |

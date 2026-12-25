@@ -5,9 +5,8 @@ import {
   HarmCategory,
   ThinkingLevel,
   Type,
-  type SafetySetting,
-  type Schema,
 } from "@google/genai";
+import type { SafetySetting, Schema } from "@google/genai";
 import type { AiThinkingLevel, FilterDecision } from "./types";
 /** `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装 */
 import {

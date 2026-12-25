@@ -2,8 +2,8 @@ import {
   computeWeightedSsim,
   DEFAULT_PROXY_MAX_EDGE,
   downscaleRgbaImage,
-  type RgbaImageBuffer,
 } from "./mediaQualityMetrics";
+import type { RgbaImageBuffer } from "./mediaQualityMetrics";
 
 /** 自動品質探索の既定目標 SSIM（0.95） */
 const DEFAULT_TARGET_SSIM = 0.95;

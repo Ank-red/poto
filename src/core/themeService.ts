@@ -78,7 +78,7 @@ class ThemeService {
           ? false
           : Boolean(this.mediaQuery?.matches);
 
-    ui("mode", isDark ? "dark" : "light");
+    void ui("mode", isDark ? "dark" : "light");
 
     const themeColorMeta = document.querySelector<HTMLMetaElement>(
       'meta[name="theme-color"]',

@@ -1,10 +1,7 @@
 import { searchAutoQualityEncode } from "./mediaAutoQualitySearch";
 import type { RgbaImageBuffer } from "./mediaQualityMetrics";
-import {
-  isSvgFile,
-  validateImageDimensions,
-  type ImageConvertQualityMode,
-} from "./mediaTypes";
+import { isSvgFile, validateImageDimensions } from "./mediaTypes";
+import type { ImageConvertQualityMode } from "./mediaTypes";
 
 type EncodeTargetFormat = "webp" | "avif";
 

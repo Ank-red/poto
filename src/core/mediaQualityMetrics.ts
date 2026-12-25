@@ -49,14 +49,17 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function computeSsimFromSums(
-  count: number,
-  sumA: number,
-  sumB: number,
-  sumA2: number,
-  sumB2: number,
-  sumAB: number,
-): number {
+interface SsimSums {
+  count: number;
+  sumA: number;
+  sumB: number;
+  sumA2: number;
+  sumB2: number;
+  sumAB: number;
+}
+
+function computeSsimFromSums(sums: SsimSums): number {
+  const { count, sumA, sumB, sumA2, sumB2, sumAB } = sums;
   if (count <= 0) {
     return 1;
   }
@@ -185,30 +188,30 @@ export function computeWeightedSsim(
         }
       }
 
-      totalY += computeSsimFromSums(
+      totalY += computeSsimFromSums({
         count,
-        sumYA,
-        sumYB,
-        sumYA2,
-        sumYB2,
-        sumYAB,
-      );
-      totalCb += computeSsimFromSums(
+        sumA: sumYA,
+        sumB: sumYB,
+        sumA2: sumYA2,
+        sumB2: sumYB2,
+        sumAB: sumYAB,
+      });
+      totalCb += computeSsimFromSums({
         count,
-        sumCbA,
-        sumCbB,
-        sumCbA2,
-        sumCbB2,
-        sumCbAB,
-      );
-      totalCr += computeSsimFromSums(
+        sumA: sumCbA,
+        sumB: sumCbB,
+        sumA2: sumCbA2,
+        sumB2: sumCbB2,
+        sumAB: sumCbAB,
+      });
+      totalCr += computeSsimFromSums({
         count,
-        sumCrA,
-        sumCrB,
-        sumCrA2,
-        sumCrB2,
-        sumCrAB,
-      );
+        sumA: sumCrA,
+        sumB: sumCrB,
+        sumA2: sumCrA2,
+        sumB2: sumCrB2,
+        sumAB: sumCrAB,
+      });
       blockCount += 1;
     }
   }

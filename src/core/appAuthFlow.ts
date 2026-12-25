@@ -3,8 +3,10 @@ import {
   consumePendingAuthSession,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
-  type PendingMastodonOAuthSession,
-  type PendingMiAuthSession,
+} from "./pendingAuthSession";
+import type {
+  PendingMastodonOAuthSession,
+  PendingMiAuthSession,
 } from "./pendingAuthSession";
 import { mastodonTargetService } from "./targetMastodon";
 import {

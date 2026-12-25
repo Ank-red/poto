@@ -16,16 +16,22 @@ export interface ArchiveActionsHost {
   setCopiedHistoryId: (id: string | null) => void;
 }
 
+/** クリップボードコピー時のフィードバック制御ハンドル */
+export interface CopyFeedbackHandle {
+  onSetId: (next: string | null) => void;
+  timerRef: { current: ReturnType<typeof setTimeout> | null };
+  getCurrentId: () => string | null;
+}
+
 /**
  * 指定テキストをクリップボードへコピーし、一定時間フィードバック状態を維持する。
  */
 export async function copyTextWithFeedback(
   text: string,
   id: string,
-  onSetId: (next: string | null) => void,
-  timerRef: { current: ReturnType<typeof setTimeout> | null },
-  getCurrentId: () => string | null,
+  feedback: CopyFeedbackHandle,
 ): Promise<void> {
+  const { onSetId, timerRef, getCurrentId } = feedback;
   if (!text || typeof navigator === "undefined" || !navigator.clipboard) {
     return;
   }

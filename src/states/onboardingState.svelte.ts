@@ -6,8 +6,10 @@ import {
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
   createAuthSessionId,
-  type PendingMastodonOAuthSession,
-  type PendingMiAuthSession,
+} from "../core/pendingAuthSession";
+import type {
+  PendingMastodonOAuthSession,
+  PendingMiAuthSession,
 } from "../core/pendingAuthSession";
 import { settingsService } from "../core/storageSettings";
 import { mastodonTargetService } from "../core/targetMastodon";
