@@ -4,9 +4,9 @@
 
 本リポジトリでは、`ankred-handler-one`（並列パス `../ankred-handler-one/`）の共通規約を適用する。個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
 
-- 行動・運用ルール: `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）
-- 共通コーディング規約: `../ankred-handler-one/standards/common.md`（ローカル並列配置時のみ参照）
-- 適用スタック規約: `../ankred-handler-one/standards/stack-svelte-ts.md`（ローカル並列配置時のみ参照）
+- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- 共通コーディング規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
+- 適用スタック規約: `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
 
 単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業する。複数リポジトリにまたがる仕様変更や共通化が必要な場合は、独断で範囲を広げず開発者へ報告すること。
 
@@ -20,7 +20,7 @@
 - 設計書: [`README/DESIGN.md`](./README/DESIGN.md)
 - 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
 
-**開発・Git 運用要点**（詳細は `../ankred-handler-one/COMMON_AGENTS.md`（ローカル並列配置時のみ参照）に準拠）:
+**開発・Git 運用要点**（詳細は `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）に準拠）:
 
 - **ブランチ・PR 運用**: `prime` ブランチへの直接コミット／直接 push を禁止する。目的別の作業ブランチ（`add/*`・`change/*`・`fix/*`・`remove/*`・`dev/*`）もローカルで `develop` へ統合・push し、完成後に `gh pr create --base prime --head develop` で Pull Request を提出する（最終承認・マージは開発者が実施）。Web / PWA アプリのため LTS ブランチ（`lts/v*`）は設けない。
 - **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は `.worktrees/<branch>`（`.gitignore` 対象）で物理分離して作業し、統合後に整理する。

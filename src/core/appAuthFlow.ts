@@ -12,7 +12,7 @@ import {
   resolveValidatedMiAuthSessionId,
 } from "./targetMisskey";
 import type { AppSettings } from "./types";
-import { cleanCurrentUrlQuery } from "./appVmHelpers";
+import { cleanCurrentUrlQuery } from "./appViewModels";
 import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 
 /** OAuth コールバック完了時の復帰先・通知・設定更新コールバック群 */

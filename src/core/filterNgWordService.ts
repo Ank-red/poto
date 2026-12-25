@@ -21,7 +21,7 @@ import {
   createFetchTimeoutSignal,
   isAsciiBoundaryValid,
   readResponseTextWithLimit,
-} from "./filterNgWordHelpers";
+} from "./filterNgWordStream";
 
 export { normalizeNgWordText };
 

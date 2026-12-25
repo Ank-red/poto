@@ -1,7 +1,7 @@
 # poto コーディング規約
 
 本ドキュメントは、poto 固有のディレクトリ責務・設計基準・セキュリティ実装規約を定めます。
-全プロジェクト共通の規約は `../ankred-handler-one/standards/common.md` および `../ankred-handler-one/standards/stack-svelte-ts.md`（いずれもローカル並列配置時のみ参照）を正本とします。
+全プロジェクト共通の規約は `../ankred-handler-one/README/common.md` および `../ankred-handler-one/README/web-svelte.md`（いずれもローカル並列配置時のみ参照）を正本とします。
 
 ---
 

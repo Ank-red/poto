@@ -49,7 +49,7 @@ import {
   buildTargetChips,
   buildTargetMeters,
   buildVisibleHistory,
-} from "../core/appVmHelpers";
+} from "../core/appViewModels";
 import type {
   ConfirmDialogState,
   FilterViewModel,
