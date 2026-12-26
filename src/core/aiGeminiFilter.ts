@@ -9,12 +9,15 @@ export { isFilterAbortError };
  * 実体は `GeminiFilterProvider`（主要4カテゴリ `BLOCK_NONE`・`temperature: 0.2`・原則 `pass` プロンプト）へ委譲する。
  */
 export class GeminiFilterService {
+  private readonly provider = geminiFilterProvider;
+  private readonly decisionParser = parseFilterDecisionJson;
+
   /**
    * 入力テキストと添付件数を評価し、構造化された判定結果を返す。
    * @param request APIキー・本文・添付件数・カスタム方針・厳格度
    */
   async evaluate(request: FilterRequest): Promise<FilterDecision> {
-    return geminiFilterProvider.evaluate({
+    return this.provider.evaluate({
       apiKey: request.apiKey,
       text: request.text,
       fileCount: request.fileCount,
@@ -33,7 +36,7 @@ export class GeminiFilterService {
   async verifyApiKey(
     apiKey: string,
   ): Promise<{ model: string; displayName?: string }> {
-    return geminiFilterProvider.verifyApiKey(apiKey);
+    return this.provider.verifyApiKey(apiKey);
   }
 
   /**
@@ -42,7 +45,7 @@ export class GeminiFilterService {
    * @param originalText `revise` 時に修正案が空だった場合のフォールバック原文
    */
   parseDecision(rawJson: string, originalText: string): FilterDecision {
-    return parseFilterDecisionJson(rawJson, originalText);
+    return this.decisionParser(rawJson, originalText);
   }
 }
 

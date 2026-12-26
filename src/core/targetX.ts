@@ -173,7 +173,7 @@ export async function shareToX(
   payload: { text: string; files: readonly File[] },
   nav: ShareCapableNavigator | undefined = typeof navigator === "undefined"
     ? undefined
-    : (navigator as ShareCapableNavigator),
+    : navigator,
 ): Promise<XShareOutcome> {
   if (!nav || typeof nav.share !== "function") {
     return "unsupported";

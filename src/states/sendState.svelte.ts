@@ -179,6 +179,8 @@ export class SendState {
 
   private itemSequence = 0;
   private dragDepth = 0;
+  private readonly minTextareaHeight = 128;
+  private readonly maxTextareaHeight = 380;
   private onDraftChangeCallback?: (payload: SendPayload) => void;
   private onSubmitCallback: (payload: SendPayload) => void | Promise<void>;
 
@@ -218,7 +220,10 @@ export class SendState {
       return;
     }
     element.style.height = "auto";
-    const nextHeight = Math.min(Math.max(element.scrollHeight, 128), 380);
+    const nextHeight = Math.min(
+      Math.max(element.scrollHeight, this.minTextareaHeight),
+      this.maxTextareaHeight,
+    );
     element.style.height = `${nextHeight}px`;
   }
 

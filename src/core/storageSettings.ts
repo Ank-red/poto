@@ -32,18 +32,118 @@ const SETTINGS_STORAGE_KEY = "poto:settings:v1";
 /** 汎用入力UI (`Send.svelte`) と整合する添付ファイル上限の最大値 */
 export const MAX_TARGET_FILES_LIMIT = 20;
 
+function generateTargetId(prefix: TargetType): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}`;
+}
+
+function resolveLoadedAiProvider(
+  rawProvider: unknown,
+  enableAiFilter: boolean,
+): AiProviderId {
+  if (isAiProviderId(rawProvider)) {
+    return rawProvider;
+  }
+  return enableAiFilter ? "gemini" : "none";
+}
+
+function collectCredentialTargetSetupIssue(
+  target: PostTarget,
+): SetupIssue | null {
+  const missingUrl = !target.endpoint?.trim();
+  const missingToken = !target.token?.trim();
+  if (!missingUrl && !missingToken) {
+    return null;
+  }
+
+  if (target.type === "misskey") {
+    let message = `「${target.name}」のMisskeyアクセストークンが未設定です（MiAuth連携または手動入力してください）。`;
+    if (missingUrl && missingToken) {
+      message = `「${target.name}」のインスタンスURLとAPIトークンが未設定です（MiAuthで1クリック連携できます）。`;
+    } else if (missingUrl) {
+      message = `「${target.name}」のMisskeyインスタンスURLが未設定です。`;
+    }
+    return { id: `target-${target.id}`, message, severity: "warning" };
+  }
+
+  if (target.type === "mastodon") {
+    let message = `「${target.name}」のMastodonアクセストークンが未設定です（OAuth連携または手動入力してください）。`;
+    if (missingUrl && missingToken) {
+      message = `「${target.name}」のインスタンスURLとアクセストークンが未設定です（OAuth連携または手動入力してください）。`;
+    } else if (missingUrl) {
+      message = `「${target.name}」のMastodonインスタンスURLが未設定です。`;
+    }
+    return { id: `target-${target.id}`, message, severity: "warning" };
+  }
+
+  return null;
+}
+
+function resolveTargetNonEmptyString(
+  value: unknown,
+  fallback: () => string,
+): string {
+  return typeof value === "string" && value.trim().length > 0
+    ? value
+    : fallback();
+}
+
+function resolveOptionalMisskeyVisibility(
+  type: TargetType,
+  value: unknown,
+  fallback: MisskeyVisibility,
+): MisskeyVisibility | undefined {
+  if (type !== "misskey") {
+    return undefined;
+  }
+  return isMisskeyVisibility(value) ? value : fallback;
+}
+
+function resolveOptionalMastodonVisibility(
+  type: TargetType,
+  value: unknown,
+  fallback: MastodonVisibility,
+): MastodonVisibility | undefined {
+  if (type !== "mastodon") {
+    return undefined;
+  }
+  return isMastodonVisibility(value) ? value : fallback;
+}
+
 /**
  * LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。
  * 個人利用前提の軽量設定永続化を担当する。
  */
 export class SettingsService {
+  private readonly storageKey: string;
+  private readonly maxTargetFilesLimit = MAX_TARGET_FILES_LIMIT;
+  private readonly defaultMastodonVisibility: MastodonVisibility = "public";
+  private readonly defaultMisskeyVisibility: MisskeyVisibility = "public";
+  private readonly emptyGroupName = "";
+  private readonly moveStepUnit = 1;
+  private readonly tokenRequiredTypes: ReadonlySet<TargetType> = new Set([
+    "misskey",
+    "mastodon",
+  ]);
+  private readonly idGenerator: (prefix: TargetType) => string =
+    generateTargetId;
+
+  constructor(storageKey = SETTINGS_STORAGE_KEY) {
+    this.storageKey = storageKey;
+  }
+
   /**
    * Misskey 用の初期ターゲット設定を生成する（デフォルト最大16枚・3000文字）。
    * @param overrides 上書きする初期プロパティ
    */
   createMisskeyTarget(overrides?: Partial<PostTarget>): PostTarget {
     return {
-      id: this.generateTargetId("misskey"),
+      id: this.idGenerator("misskey"),
       name: "Misskey.io",
       type: "misskey",
       group: "",
@@ -65,7 +165,7 @@ export class SettingsService {
    */
   createMastodonTarget(overrides?: Partial<PostTarget>): PostTarget {
     return {
-      id: this.generateTargetId("mastodon"),
+      id: this.idGenerator("mastodon"),
       name: "Mastodon",
       type: "mastodon",
       group: "",
@@ -86,7 +186,7 @@ export class SettingsService {
    */
   createXTarget(overrides?: Partial<PostTarget>): PostTarget {
     return {
-      id: this.generateTargetId("x"),
+      id: this.idGenerator("x"),
       name: "X",
       type: "x",
       group: "",
@@ -131,7 +231,7 @@ export class SettingsService {
   resolveMastodonVisibility(target: PostTarget): MastodonVisibility {
     return isMastodonVisibility(target.mastodonVisibility)
       ? target.mastodonVisibility
-      : "public";
+      : this.defaultMastodonVisibility;
   }
 
   /**
@@ -141,7 +241,7 @@ export class SettingsService {
   resolveMisskeyVisibility(target: PostTarget): MisskeyVisibility {
     return isMisskeyVisibility(target.misskeyVisibility)
       ? target.misskeyVisibility
-      : "public";
+      : this.defaultMisskeyVisibility;
   }
 
   /**
@@ -149,7 +249,7 @@ export class SettingsService {
    * @param target 対象のターゲット設定
    */
   resolveGroupName(target: PostTarget): string {
-    return target.group?.trim() ?? "";
+    return target.group?.trim() ?? this.emptyGroupName;
   }
 
   /**
@@ -184,7 +284,7 @@ export class SettingsService {
     if (index === -1) {
       return targets;
     }
-    const nextIndex = index + direction;
+    const nextIndex = index + direction * this.moveStepUnit;
     if (nextIndex < 0 || nextIndex >= targets.length) {
       return targets;
     }
@@ -228,7 +328,7 @@ export class SettingsService {
    * @param target 判定対象のターゲット
    */
   isTargetReady(target: PostTarget): boolean {
-    if (target.type === "misskey" || target.type === "mastodon") {
+    if (this.tokenRequiredTypes.has(target.type)) {
       return Boolean(target.endpoint?.trim() && target.token?.trim());
     }
     return true;
@@ -266,53 +366,12 @@ export class SettingsService {
     }
 
     for (const target of enabledTargets) {
-      if (target.type === "misskey") {
-        const missingUrl = !target.endpoint?.trim();
-        const missingToken = !target.token?.trim();
-        if (missingUrl && missingToken) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のインスタンスURLとAPIトークンが未設定です（MiAuthで1クリック連携できます）。`,
-            severity: "warning",
-          });
-        } else if (missingUrl) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のMisskeyインスタンスURLが未設定です。`,
-            severity: "warning",
-          });
-        } else if (missingToken) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のMisskeyアクセストークンが未設定です（MiAuth連携または手動入力してください）。`,
-            severity: "warning",
-          });
-        }
+      if (!this.tokenRequiredTypes.has(target.type)) {
         continue;
       }
-
-      if (target.type === "mastodon") {
-        const missingUrl = !target.endpoint?.trim();
-        const missingToken = !target.token?.trim();
-        if (missingUrl && missingToken) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のインスタンスURLとアクセストークンが未設定です（OAuth連携または手動入力してください）。`,
-            severity: "warning",
-          });
-        } else if (missingUrl) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のMastodonインスタンスURLが未設定です。`,
-            severity: "warning",
-          });
-        } else if (missingToken) {
-          issues.push({
-            id: `target-${target.id}`,
-            message: `「${target.name}」のMastodonアクセストークンが未設定です（OAuth連携または手動入力してください）。`,
-            severity: "warning",
-          });
-        }
+      const targetIssue = collectCredentialTargetSetupIssue(target);
+      if (targetIssue) {
+        issues.push(targetIssue);
       }
     }
 
@@ -331,7 +390,7 @@ export class SettingsService {
     }
 
     try {
-      const rawJson = localStorage.getItem(SETTINGS_STORAGE_KEY);
+      const rawJson = localStorage.getItem(this.storageKey);
       if (!rawJson) {
         return defaults;
       }
@@ -370,11 +429,10 @@ export class SettingsService {
         typeof parsed.enableAiFilter === "boolean"
           ? parsed.enableAiFilter
           : defaults.enableAiFilter;
-      const aiProvider: AiProviderId = isAiProviderId(parsed.aiProvider)
-        ? parsed.aiProvider
-        : enableAiFilter
-          ? "gemini"
-          : "none";
+      const aiProvider = resolveLoadedAiProvider(
+        parsed.aiProvider,
+        enableAiFilter,
+      );
 
       return {
         aiProvider,
@@ -465,7 +523,7 @@ export class SettingsService {
         maxFiles: sanitizePositiveInt(
           target.maxFiles,
           defaultMaxFiles(target.type),
-          MAX_TARGET_FILES_LIMIT,
+          this.maxTargetFilesLimit,
         ),
       })),
     };
@@ -482,21 +540,11 @@ export class SettingsService {
     }
 
     try {
-      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      localStorage.setItem(this.storageKey, JSON.stringify(settings));
       return true;
     } catch {
       return false;
     }
-  }
-
-  private generateTargetId(prefix: TargetType): string {
-    if (
-      typeof crypto !== "undefined" &&
-      typeof crypto.randomUUID === "function"
-    ) {
-      return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
-    }
-    return `${prefix}-${Date.now().toString(36)}`;
   }
 
   private normalizeTarget(raw: unknown): PostTarget | null {
@@ -509,43 +557,42 @@ export class SettingsService {
       return null;
     }
 
-    const id =
-      typeof raw.id === "string" && raw.id.trim().length > 0
-        ? raw.id
-        : this.generateTargetId(type);
-    const name =
-      typeof raw.name === "string" && raw.name.trim().length > 0
-        ? raw.name
-        : defaultTargetName(type);
+    const id = resolveTargetNonEmptyString(raw.id, () =>
+      this.idGenerator(type),
+    );
+    const name = resolveTargetNonEmptyString(raw.name, () =>
+      defaultTargetName(type),
+    );
+    const hasRemoteAuth = this.tokenRequiredTypes.has(type);
     // X は外部連携を持たないため、旧版で保存した中継先 URL・トークンは読み込まない
     const endpoint =
-      type !== "x" && typeof raw.endpoint === "string" ? raw.endpoint : "";
+      hasRemoteAuth && typeof raw.endpoint === "string" ? raw.endpoint : "";
+    const token =
+      hasRemoteAuth && typeof raw.token === "string" ? raw.token : "";
 
     return {
       id,
       name,
       type,
       group: typeof raw.group === "string" ? raw.group.trim() : "",
-      misskeyVisibility:
-        type === "misskey"
-          ? isMisskeyVisibility(raw.misskeyVisibility)
-            ? raw.misskeyVisibility
-            : "public"
-          : undefined,
+      misskeyVisibility: resolveOptionalMisskeyVisibility(
+        type,
+        raw.misskeyVisibility,
+        this.defaultMisskeyVisibility,
+      ),
       misskeyLocalOnly:
         type === "misskey" ? Boolean(raw.misskeyLocalOnly) : undefined,
-      mastodonVisibility:
-        type === "mastodon"
-          ? isMastodonVisibility(raw.mastodonVisibility)
-            ? raw.mastodonVisibility
-            : "public"
-          : undefined,
+      mastodonVisibility: resolveOptionalMastodonVisibility(
+        type,
+        raw.mastodonVisibility,
+        this.defaultMastodonVisibility,
+      ),
       mastodonSupportedMimeTypes:
         type === "mastodon"
           ? sanitizeMimeTypes(raw.mastodonSupportedMimeTypes)
           : undefined,
       endpoint,
-      token: type !== "x" && typeof raw.token === "string" ? raw.token : "",
+      token,
       accountHandle:
         typeof raw.accountHandle === "string" ? raw.accountHandle : "",
       maxTextLength: sanitizePositiveInt(
@@ -555,7 +602,7 @@ export class SettingsService {
       maxFiles: sanitizePositiveInt(
         raw.maxFiles,
         defaultMaxFiles(type),
-        MAX_TARGET_FILES_LIMIT,
+        this.maxTargetFilesLimit,
       ),
       enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
     };

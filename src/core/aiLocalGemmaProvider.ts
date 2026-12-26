@@ -69,11 +69,12 @@ function readRuntimeCapabilityEnv(): LocalGemmaCapabilityEnv {
   };
 
   const gpu = nav.gpu;
+  const requestAdapter = gpu?.requestAdapter;
   return {
     hasGpu: "gpu" in nav && Boolean(gpu),
     requestAdapter:
-      gpu && typeof gpu.requestAdapter === "function"
-        ? () => gpu.requestAdapter!()
+      gpu && typeof requestAdapter === "function"
+        ? () => requestAdapter.call(gpu)
         : undefined,
     deviceMemory:
       typeof nav.deviceMemory === "number" ? nav.deviceMemory : undefined,
@@ -208,6 +209,10 @@ function writeDownloadedFlag(ready: boolean): void {
   }
 }
 
+function createRequestId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * `@huggingface/transformers` + WebGPU を Web Worker 内で動的ロードし、
  * `onnx-community/gemma-4-E2B-it-ONNX` (`q4f16`) で完全ローカル判定するオプションプロバイダ。
@@ -306,7 +311,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
 
     this.isPreparing = true;
     const worker = this.ensureWorker();
-    const requestId = this.createRequestId();
+    const requestId = createRequestId();
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -423,7 +428,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     const userPrompt = buildFilterUserPrompt(request.text, request.fileCount);
 
     const worker = this.ensureWorker();
-    const requestId = this.createRequestId();
+    const requestId = createRequestId();
 
     const rawText = await new Promise<string>((resolve, reject) => {
       const rejectPending = (err: Error): void => {
@@ -538,10 +543,6 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
       this.worker = null;
     }
     this.isLoadedInWorker = false;
-  }
-
-  private createRequestId(): string {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   }
 }
 

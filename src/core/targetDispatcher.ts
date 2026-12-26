@@ -20,6 +20,8 @@ import { xTargetService } from "./targetX";
 export class PostDispatcherService {
   private readonly adapters: Record<TargetType, TargetAdapter>;
   private readonly converter: ImageConverterService;
+  private readonly singleLimitTitle = "添付枚数の上限を超えています";
+  private readonly multiLimitTitle = "複数の投稿先で添付上限を超えています";
 
   constructor(
     adapters?: Partial<Record<TargetType, TargetAdapter>>,
@@ -38,7 +40,9 @@ export class PostDispatcherService {
    * @param targets 全投稿先リスト
    */
   getEnabledTargets(targets: PostTarget[]): PostTarget[] {
-    return targets.filter((target) => target.enabled);
+    return targets.filter(
+      (target) => target.enabled && Boolean(this.adapters[target.type]),
+    );
   }
 
   /**
@@ -64,7 +68,7 @@ export class PostDispatcherService {
     if (overLimitTargets.length === 1) {
       const target = overLimitTargets[0];
       return {
-        title: "添付枚数の上限を超えています",
+        title: this.singleLimitTitle,
         message: `「${target.name}」は画像上限（${target.maxFiles}枚）を超えています。先頭 ${target.maxFiles} 枚だけ添付して投稿しますか？`,
         details: [
           `現在の添付数: ${attachedCount}枚 → 送信対象: 先頭 ${target.maxFiles}枚`,
@@ -73,7 +77,7 @@ export class PostDispatcherService {
     }
 
     return {
-      title: "複数の投稿先で添付上限を超えています",
+      title: this.multiLimitTitle,
       message:
         "選択中の複数ターゲットが画像上限を超えています。それぞれの先頭上限枚数だけ添付して投稿しますか？",
       details: overLimitTargets.map(

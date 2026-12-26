@@ -13,6 +13,11 @@ class ThemeService {
   private currentPreference: ThemePreference = "auto";
   private mediaQuery: MediaQueryList | null = null;
   private initialized = false;
+  private readonly cycleOrder: Record<ThemePreference, ThemePreference> = {
+    auto: "dark",
+    dark: "light",
+    light: "auto",
+  };
 
   /**
    * テーマ機能を初期化する。OSカラースキーム変更の監視も登録する。
@@ -51,13 +56,7 @@ class ThemeService {
 
   /** 次のテーマ設定を循環返却する（`auto` → `dark` → `light` → `auto`）。 */
   getNextPreference(current: ThemePreference): ThemePreference {
-    if (current === "auto") {
-      return "dark";
-    }
-    if (current === "dark") {
-      return "light";
-    }
-    return "auto";
+    return this.cycleOrder[current];
   }
 
   private handleSystemChange = (): void => {
@@ -66,18 +65,22 @@ class ThemeService {
     }
   };
 
+  private resolveIsDark(): boolean {
+    if (this.currentPreference === "dark") {
+      return true;
+    }
+    if (this.currentPreference === "light") {
+      return false;
+    }
+    return Boolean(this.mediaQuery?.matches);
+  }
+
   private applyCurrentMode(): void {
     if (typeof window === "undefined") {
       return;
     }
 
-    const isDark =
-      this.currentPreference === "dark"
-        ? true
-        : this.currentPreference === "light"
-          ? false
-          : Boolean(this.mediaQuery?.matches);
-
+    const isDark = this.resolveIsDark();
     void ui("mode", isDark ? "dark" : "light");
 
     const themeColorMeta = document.querySelector<HTMLMetaElement>(

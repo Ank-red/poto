@@ -51,6 +51,18 @@ function createInitialAvailabilities(): Record<
   };
 }
 
+function resolvePrepareErrorMessage(
+  error: unknown,
+  aborted: boolean,
+): string | undefined {
+  if (aborted) {
+    return undefined;
+  }
+  return error instanceof Error
+    ? error.message
+    : "モデルの準備に失敗しました。";
+}
+
 /**
  * 設定画面およびセットアップウィザードで共通利用する
  * AI プロバイダ可用性診断・モデルダウンロード制御コントローラ。
@@ -152,11 +164,7 @@ export class AiConfigController {
           loading: false,
           progress: 0,
           statusText: aborted ? "ダウンロードをキャンセルしました。" : "",
-          error: aborted
-            ? undefined
-            : error instanceof Error
-              ? error.message
-              : "モデルの準備に失敗しました。",
+          error: resolvePrepareErrorMessage(error, aborted),
         },
       };
       await this.refreshAvailability();
@@ -216,6 +224,7 @@ export class NgWordConfigController {
   private readonly onCachesUpdated?: (
     nextCaches: Record<string, CachedNgWordList>,
   ) => void;
+  private readonly wordSanitizer = sanitizeWordList;
 
   constructor(options?: {
     onCachesUpdated?: (nextCaches: Record<string, CachedNgWordList>) => void;
@@ -377,8 +386,8 @@ export class NgWordConfigController {
 
   /** カスタム NG ワードを1件削除する */
   removeCustomWord = (ngWords: NgWordSettings, targetWord: string): void => {
-    ngWords.customWords = ngWords.customWords.filter(
-      (word) => word !== targetWord,
+    ngWords.customWords = this.wordSanitizer(
+      ngWords.customWords.filter((word) => word !== targetWord),
     );
   };
 
@@ -388,7 +397,7 @@ export class NgWordConfigController {
     if (parsed.length === 0) {
       return;
     }
-    ngWords.excludedWords = sanitizeWordList([
+    ngWords.excludedWords = this.wordSanitizer([
       ...ngWords.excludedWords,
       ...parsed,
     ]);
@@ -397,8 +406,8 @@ export class NgWordConfigController {
 
   /** 除外ワードを1件削除する */
   removeExcludedWord = (ngWords: NgWordSettings, targetWord: string): void => {
-    ngWords.excludedWords = ngWords.excludedWords.filter(
-      (word) => word !== targetWord,
+    ngWords.excludedWords = this.wordSanitizer(
+      ngWords.excludedWords.filter((word) => word !== targetWord),
     );
   };
 }

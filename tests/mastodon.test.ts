@@ -29,7 +29,7 @@ describe("MastodonTargetService", () => {
   test("fetchInstanceInfo が /api/v2/instance から上限情報と対応MIMEを取得する", async () => {
     const service = new MastodonTargetService();
 
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v2/instance") {
         return new Response(
@@ -55,7 +55,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const info = await service.fetchInstanceInfo("https://mstdn.example");
     expect(info).toEqual({
@@ -76,7 +76,7 @@ describe("MastodonTargetService", () => {
     const service = new MastodonTargetService();
     const calledUrls: string[] = [];
 
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = String(input);
       calledUrls.push(url);
       if (url.endsWith("/api/v2/instance")) {
@@ -93,7 +93,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const info = await service.fetchInstanceInfo("https://legacy.example");
     expect(calledUrls).toEqual([
@@ -111,10 +111,7 @@ describe("MastodonTargetService", () => {
     let capturedAppBody: Record<string, unknown> | null = null;
     let capturedTokenBody = "";
 
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v1/apps") {
         capturedAppBody = JSON.parse(String(init?.body)) as Record<
@@ -141,7 +138,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const redirectUri = "https://poto.ank.red/?mastodon_oauth=1";
     const app = await service.registerApp("https://mstdn.example", redirectUri);
@@ -192,10 +189,7 @@ describe("MastodonTargetService", () => {
     let uploadedFile: File | null = null;
     let statusBody: Record<string, unknown> | null = null;
 
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v2/media") {
         const form = init?.body as FormData;
@@ -235,7 +229,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const target: PostTarget = {
       id: "md-1",
@@ -275,7 +269,7 @@ describe("MastodonTargetService", () => {
     });
     let statusCalled = false;
 
-    globalThis.fetch = (async (input: RequestInfo | URL) => {
+    globalThis.fetch = async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/api/v2/media")) {
         return new Response(JSON.stringify({ id: "media-slow", url: null }), {
@@ -293,7 +287,7 @@ describe("MastodonTargetService", () => {
         statusCalled = true;
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const target: PostTarget = {
       id: "md-timeout",

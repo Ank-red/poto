@@ -220,6 +220,16 @@ export function extractJsonObjectString(rawText: string): string {
   return trimmed.slice(start);
 }
 
+function readRawRevisedText(parsed: Record<string, unknown>): string {
+  if (typeof parsed.revisedText === "string") {
+    return parsed.revisedText;
+  }
+  if (typeof parsed.revised_text === "string") {
+    return parsed.revised_text;
+  }
+  return "";
+}
+
 /**
  * モデルの構造化 JSON 文字列を検証・正規化して `FilterDecision` を返す。
  * @param rawJson モデル出力の文字列
@@ -254,12 +264,7 @@ export function parseFilterDecisionJson(
       : "判定理由は取得できませんでした。";
 
   if (normalizedStatus === "revise") {
-    const rawRevised =
-      typeof parsed.revisedText === "string"
-        ? parsed.revisedText
-        : typeof parsed.revised_text === "string"
-          ? parsed.revised_text
-          : "";
+    const rawRevised = readRawRevisedText(parsed);
     const candidate =
       rawRevised.trim().length > 0 ? rawRevised.trim() : originalText;
     return {

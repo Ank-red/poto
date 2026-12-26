@@ -142,10 +142,7 @@ describe("MisskeyTargetService", () => {
     let uploadedFile: File | null = null;
     let noteRequestBody: Record<string, unknown> | null = null;
 
-    globalThis.fetch = (async (
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/drive/files/create")) {
         const body = init?.body as FormData;
@@ -172,7 +169,7 @@ describe("MisskeyTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    }) as typeof fetch;
+    };
 
     const target: PostTarget = {
       id: "mk-avif",
@@ -254,10 +251,10 @@ describe("XTargetService", () => {
   test("送信時は API を呼ばず、共有用の本文・画像と投稿画面 URL を返す", async () => {
     const service = new XTargetService();
     let fetchCalled = false;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = async () => {
       fetchCalled = true;
       return new Response("{}");
-    }) as unknown as typeof fetch;
+    };
 
     const target: PostTarget = {
       id: "x-share",

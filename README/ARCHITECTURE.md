@@ -5,7 +5,7 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **47**
-- 総行数: **14,139** 行
+- 総行数: **14,256** 行
 - 800 行超ファイル数: **0**
 - doc 未記載の公開要素数: **0**
 
@@ -13,12 +13,12 @@
 | :----------- | :---------------------------------------- | ---: | :-------------------------------------------------------------------------------------------------- |
 | `src`        | `src/app.d.ts`                            |    7 | —                                                                                                   |
 | `src/core`   | `src/core/aiBrowserProvider.ts`           |  418 | —                                                                                                   |
-| `src/core`   | `src/core/aiGeminiFilter.ts`              |   51 | —                                                                                                   |
+| `src/core`   | `src/core/aiGeminiFilter.ts`              |   54 | —                                                                                                   |
 | `src/core`   | `src/core/aiGeminiProvider.ts`            |  267 | `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装                  |
 | `src/core`   | `src/core/aiLocalGemma.worker.ts`         |  249 | —                                                                                                   |
-| `src/core`   | `src/core/aiLocalGemmaProvider.ts`        |  550 | —                                                                                                   |
-| `src/core`   | `src/core/aiPromptBuilder.ts`             |  288 | —                                                                                                   |
-| `src/core`   | `src/core/aiProviderRegistry.ts`          |  128 | —                                                                                                   |
+| `src/core`   | `src/core/aiLocalGemmaProvider.ts`        |  551 | —                                                                                                   |
+| `src/core`   | `src/core/aiPromptBuilder.ts`             |  293 | —                                                                                                   |
+| `src/core`   | `src/core/aiProviderRegistry.ts`          |  125 | —                                                                                                   |
 | `src/core`   | `src/core/aiTypes.ts`                     |   84 | —                                                                                                   |
 | `src/core`   | `src/core/appArchiveActions.ts`           |  216 | 非公開ログ・投稿履歴のコピー・JSONL インポート/エクスポート・削除・Undo アクションヘルパー          |
 | `src/core`   | `src/core/appAuthFlow.ts`                 |  266 | MiAuth / Mastodon OAuth 2.0 PKCE コールバック復帰フローを処理するヘルパー                           |
@@ -27,10 +27,10 @@
 | `src/core`   | `src/core/appFilterFlow.ts`               |   97 | 送信前の AI 文面フィルタ評価・キャンセル・結果反映フローヘルパー                                    |
 | `src/core`   | `src/core/appMediaDispatch.ts`            |   76 | 送信・再送信パイプライン共通の画像変換バッチ実行ヘルパー                                            |
 | `src/core`   | `src/core/appSettingsActions.ts`          |   98 | AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー             |
-| `src/core`   | `src/core/appViewModels.ts`               |  370 | AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー          |
+| `src/core`   | `src/core/appViewModels.ts`               |  379 | AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー          |
 | `src/core`   | `src/core/appVmTypes.ts`                  |  172 | AppState の画面表示用 ViewModel 型・通知バナー・確認ダイアログ・再送信コンテキスト定義              |
 | `src/core`   | `src/core/filterAhoCorasick.ts`           |  290 | 1語あたりの最大許可文字数（正規化前後ともこの上限を超える長大パターンは無視）                       |
-| `src/core`   | `src/core/filterNgWordService.ts`         |  667 | 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス                  |
+| `src/core`   | `src/core/filterNgWordService.ts`         |  674 | 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス                  |
 | `src/core`   | `src/core/filterNgWordStream.ts`          |  170 | NG ワード辞書サービスのハッシュ計算・タイムアウト付きストリーム読込・ASCII 境界判定ヘルパー         |
 | `src/core`   | `src/core/mediaAutoQualitySearch.ts`      |  212 | —                                                                                                   |
 | `src/core`   | `src/core/mediaConverter.ts`              |  756 | —                                                                                                   |
@@ -39,22 +39,22 @@
 | `src/core`   | `src/core/mediaTypes.ts`                  |  130 | —                                                                                                   |
 | `src/core`   | `src/core/pendingAuthSession.ts`          |  100 | OAuth / MiAuth リダイレクト待機中の sessionStorage セッション情報を安全に保存・消費するヘルパー     |
 | `src/core`   | `src/core/storageDraftSync.ts`            |  167 | 下書き永続化バックエンドの最小インターフェース（テスト容易性確保）                                  |
-| `src/core`   | `src/core/storageService.ts`              |  741 | —                                                                                                   |
-| `src/core`   | `src/core/storageSettings.ts`             |  567 | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービス                   |
+| `src/core`   | `src/core/storageService.ts`              |  766 | —                                                                                                   |
+| `src/core`   | `src/core/storageSettings.ts`             |  614 | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービス                   |
 | `src/core`   | `src/core/storageSettingsNormalize.ts`    |  296 | アプリ設定・投稿先ターゲット・NGワード／画像変換設定の型ガードおよび正規化ヘルパー群                |
-| `src/core`   | `src/core/targetDispatcher.ts`            |  257 | —                                                                                                   |
+| `src/core`   | `src/core/targetDispatcher.ts`            |  261 | —                                                                                                   |
 | `src/core`   | `src/core/targetHttp.ts`                  |   68 | SNS ターゲットアダプタ共通の HTTP JSON 安全読込・エラー整形・投稿入力検証ヘルパー                   |
 | `src/core`   | `src/core/targetMastodon.ts`              |  687 | Mastodon API 通信・動的アプリ登録 OAuth 2.0 PKCE・HTTP 202 メディアポーリングを提供する投稿アダプタ |
 | `src/core`   | `src/core/targetMisskey.ts`               |  477 | Misskey API 通信・MiAuth 認可・AVIF 無変換アップロードを提供する投稿アダプタ                        |
 | `src/core`   | `src/core/targetX.ts`                     |  274 | —                                                                                                   |
-| `src/core`   | `src/core/themeService.ts`                |   94 | —                                                                                                   |
+| `src/core`   | `src/core/themeService.ts`                |   97 | —                                                                                                   |
 | `src/core`   | `src/core/types.ts`                       |  447 | アプリ全体で共有するドメイン型・設定スキーマ・投稿結果インターフェース定義                          |
 | `src/core`   | `src/core/uiDialogFocus.ts`               |   96 | —                                                                                                   |
 | `src`        | `src/main.ts`                             |   17 | —                                                                                                   |
 | `src/states` | `src/states/appState.svelte.ts`           |  788 | poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス       |
-| `src/states` | `src/states/featureConfigState.svelte.ts` |  405 | —                                                                                                   |
-| `src/states` | `src/states/onboardingState.svelte.ts`    |  754 | 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス         |
-| `src/states` | `src/states/sendState.svelte.ts`          |  511 | —                                                                                                   |
+| `src/states` | `src/states/featureConfigState.svelte.ts` |  414 | —                                                                                                   |
+| `src/states` | `src/states/onboardingState.svelte.ts`    |  756 | 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス         |
+| `src/states` | `src/states/sendState.svelte.ts`          |  516 | —                                                                                                   |
 | `src/states` | `src/states/settingsState.svelte.ts`      |  711 | 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス           |
 | `root`       | `svelte.config.js`                        |   12 | —                                                                                                   |
 | `root`       | `vite.config.ts`                          |  125 | —                                                                                                   |

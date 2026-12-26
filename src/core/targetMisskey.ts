@@ -98,6 +98,18 @@ interface MisskeyNoteCreateResponse extends MisskeyErrorBody {
   };
 }
 
+function extractMisskeyErrorMessage(
+  body: MisskeyErrorBody | null,
+  status: number,
+  fallback: string,
+): string {
+  return extractTargetErrorMessage(
+    body?.error?.message ?? body?.error?.code,
+    status,
+    fallback,
+  );
+}
+
 /**
  * Misskey API（`/api/meta`, `/api/drive/files/create`, `/api/notes/create`）を扱うサービスクラス。
  * ドライブ容量節約のため、AVIF画像を再エンコードせず原本 `File` / `Blob` のまま送信する。
@@ -132,7 +144,7 @@ export class MisskeyTargetService implements TargetAdapter {
     const data = await readJsonSafe<MisskeyMetaApiResponse>(response);
     if (!response.ok || !data) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMisskeyErrorMessage(
           data,
           response.status,
           "/api/meta の取得に失敗しました",
@@ -199,7 +211,7 @@ export class MisskeyTargetService implements TargetAdapter {
     const data = await readJsonSafe<MisskeyMiAuthCheckResponse>(response);
     if (!response.ok || !data) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMisskeyErrorMessage(
           data,
           response.status,
           "MiAuth セッションの確認に失敗しました",
@@ -279,7 +291,7 @@ export class MisskeyTargetService implements TargetAdapter {
     return {
       info: meta,
       tokenStatus: "invalid",
-      message: this.extractErrorMessage(
+      message: extractMisskeyErrorMessage(
         data,
         response.status,
         `${meta.name} へ接続できましたが、APIトークンが無効です`,
@@ -308,7 +320,7 @@ export class MisskeyTargetService implements TargetAdapter {
     const data = await readJsonSafe<MisskeyDriveFileResponse>(response);
     if (!response.ok || !data?.id) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMisskeyErrorMessage(
           data,
           response.status,
           `ファイル「${file.name}」のアップロードに失敗しました`,
@@ -379,7 +391,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
     if (!response.ok || !noteId) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMisskeyErrorMessage(
           data,
           response.status,
           "ノートの投稿に失敗しました",
@@ -457,18 +469,6 @@ export class MisskeyTargetService implements TargetAdapter {
           : "Misskey への投稿中に不明なエラーが発生しました。",
       );
     }
-  }
-
-  private extractErrorMessage(
-    body: MisskeyErrorBody | null,
-    status: number,
-    fallback: string,
-  ): string {
-    return extractTargetErrorMessage(
-      body?.error?.message ?? body?.error?.code,
-      status,
-      fallback,
-    );
   }
 }
 

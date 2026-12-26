@@ -38,6 +38,16 @@ interface StoredDraftRecord {
   updatedAt: string;
 }
 
+function resolveStorageFractionDigits(
+  unitIndex: number,
+  value: number,
+): number {
+  if (unitIndex === 0 || value >= 100) {
+    return 0;
+  }
+  return value >= 10 ? 1 : 2;
+}
+
 /** バイト数を人間が読みやすい単位（B / KB / MB / GB）へ整形する */
 export function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -50,7 +60,7 @@ export function formatStorageBytes(bytes: number): string {
     value /= 1024;
     unitIndex += 1;
   }
-  const digits = unitIndex === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const digits = resolveStorageFractionDigits(unitIndex, value);
   return `${value.toFixed(digits)} ${units[unitIndex]}`;
 }
 
@@ -64,6 +74,8 @@ export function isProtectedBrowserCacheKey(key: string): boolean {
 
 interface StorageManagerLike {
   estimate?: () => Promise<StorageEstimate>;
+  persist?: () => Promise<boolean>;
+  persisted?: () => Promise<boolean>;
 }
 
 interface CacheStorageLike {
@@ -71,27 +83,70 @@ interface CacheStorageLike {
   delete(cacheName: string): Promise<boolean>;
 }
 
+function generateStorageRecordId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function waitForRequest<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(
+        request.error ?? new Error("IndexedDB リクエストに失敗しました。"),
+      );
+  });
+}
+
+function waitForTransaction(transaction: IDBTransaction): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(
+        transaction.error ??
+          new Error("IndexedDB トランザクションに失敗しました。"),
+      );
+    transaction.onabort = () =>
+      reject(
+        transaction.error ??
+          new Error("IndexedDB トランザクションが中断されました。"),
+      );
+  });
+}
+
 /**
  * IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。
  */
 export class StorageService {
   private dbPromise: Promise<IDBDatabase> | null = null;
+  private readonly defaultStorageManager?: StorageManagerLike;
+  private readonly protectedCachePrefix = "workbox-precache";
+  private readonly jsonlLineDelimiter = "\n";
+  private readonly idGenerator: () => string = generateStorageRecordId;
 
   /**
    * ブラウザへ永続ストレージ保護を要求し、スマホPWAでのデータ自動削除を抑制する。
    * @returns 永続化が許可または既に有効であれば `true`
    */
   async requestPersistentStorage(): Promise<boolean> {
-    if (typeof navigator === "undefined" || !navigator.storage?.persist) {
+    const storageApi =
+      this.defaultStorageManager ??
+      (typeof navigator !== "undefined" ? navigator.storage : undefined);
+    if (!storageApi?.persist) {
       return false;
     }
 
     try {
-      const alreadyPersisted = await navigator.storage.persisted?.();
+      const alreadyPersisted = await storageApi.persisted?.();
       if (alreadyPersisted) {
         return true;
       }
-      return await navigator.storage.persist();
+      return await storageApi.persist();
     } catch {
       return false;
     }
@@ -103,17 +158,18 @@ export class StorageService {
    * @param storageApi テスト用ストレージマネージャ差し替え
    */
   async estimateStorageUsage(
-    storageApi: StorageManagerLike | undefined = typeof navigator !==
-    "undefined"
-      ? navigator.storage
-      : undefined,
+    storageApi?: StorageManagerLike,
   ): Promise<StorageUsageEstimate> {
-    if (!storageApi || typeof storageApi.estimate !== "function") {
+    const resolvedApi =
+      storageApi ??
+      this.defaultStorageManager ??
+      (typeof navigator !== "undefined" ? navigator.storage : undefined);
+    if (!resolvedApi || typeof resolvedApi.estimate !== "function") {
       return { supported: false };
     }
 
     try {
-      const estimate = await storageApi.estimate();
+      const estimate = await resolvedApi.estimate();
       const usageBytes =
         typeof estimate.usage === "number" && Number.isFinite(estimate.usage)
           ? estimate.usage
@@ -167,7 +223,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -192,7 +248,10 @@ export class StorageService {
       const keys = await cacheApi.keys();
       let deletedCount = 0;
       for (const key of keys) {
-        if (isProtectedBrowserCacheKey(key)) {
+        if (
+          key.toLowerCase().startsWith(this.protectedCachePrefix) ||
+          isProtectedBrowserCacheKey(key)
+        ) {
           continue;
         }
         if (await cacheApi.delete(key)) {
@@ -237,7 +296,7 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -249,7 +308,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_DRAFTS, "readonly");
     const store = transaction.objectStore(STORE_DRAFTS);
 
-    const raw = await this.waitForRequest<StoredDraftRecord | undefined>(
+    const raw = await waitForRequest<StoredDraftRecord | undefined>(
       store.get(CURRENT_DRAFT_ID) as IDBRequest<StoredDraftRecord | undefined>,
     );
 
@@ -280,7 +339,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_DRAFTS, "readwrite");
     const store = transaction.objectStore(STORE_DRAFTS);
     store.delete(CURRENT_DRAFT_ID);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -296,7 +355,7 @@ export class StorageService {
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
 
     const record: PrivateLogRecord = {
-      id: this.generateId(),
+      id: this.idGenerator(),
       text: input.text,
       reason: input.reason,
       status: input.status,
@@ -305,7 +364,7 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
     return record;
   }
 
@@ -318,7 +377,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readonly");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
 
-    const records = await this.waitForRequest<PrivateLogRecord[]>(
+    const records = await waitForRequest<PrivateLogRecord[]>(
       store.getAll() as IDBRequest<PrivateLogRecord[]>,
     );
 
@@ -337,7 +396,7 @@ export class StorageService {
       ...record,
       fileNames: [...record.fileNames],
     });
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -349,7 +408,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
     store.delete(id);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -360,7 +419,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -369,7 +428,9 @@ export class StorageService {
    * @returns 改行区切りの JSONL 文字列
    */
   formatPrivateLogsAsJsonl(logs: PrivateLogRecord[]): string {
-    return logs.map((record) => JSON.stringify(record)).join("\n");
+    return logs
+      .map((record) => JSON.stringify(record))
+      .join(this.jsonlLineDelimiter);
   }
 
   /**
@@ -407,7 +468,7 @@ export class StorageService {
         const id =
           typeof item.id === "string" && item.id.trim().length > 0
             ? item.id.trim()
-            : this.generateId();
+            : this.idGenerator();
         const reason = typeof item.reason === "string" ? item.reason : "";
         const status: "drop" | "manual" =
           item.status === "drop" ? "drop" : "manual";
@@ -476,7 +537,7 @@ export class StorageService {
       for (const record of toInsert) {
         store.put(record);
       }
-      await this.waitForTransaction(transaction);
+      await waitForTransaction(transaction);
     }
 
     return {
@@ -533,7 +594,7 @@ export class StorageService {
     const store = transaction.objectStore(STORE_POST_HISTORY);
 
     const record: PostHistoryRecord = {
-      id: this.generateId(),
+      id: this.idGenerator(),
       text: input.text,
       fileNames: [...input.fileNames],
       filterStatus: input.filterStatus,
@@ -543,7 +604,7 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
     return record;
   }
 
@@ -557,7 +618,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_POST_HISTORY, "readonly");
     const store = transaction.objectStore(STORE_POST_HISTORY);
 
-    const records = await this.waitForRequest<PostHistoryRecord[]>(
+    const records = await waitForRequest<PostHistoryRecord[]>(
       store.getAll() as IDBRequest<PostHistoryRecord[]>,
     );
 
@@ -580,7 +641,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_POST_HISTORY, "readwrite");
     const store = transaction.objectStore(STORE_POST_HISTORY);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -598,7 +659,7 @@ export class StorageService {
       fetchedAt: record.fetchedAt,
       etag: record.etag,
     });
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
@@ -608,7 +669,7 @@ export class StorageService {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
-    return this.waitForRequest<CachedNgWordList[]>(
+    return waitForRequest<CachedNgWordList[]>(
       store.getAll() as IDBRequest<CachedNgWordList[]>,
     );
   }
@@ -621,7 +682,7 @@ export class StorageService {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
-    const raw = await this.waitForRequest<CachedNgWordList | undefined>(
+    const raw = await waitForRequest<CachedNgWordList | undefined>(
       store.get(id) as IDBRequest<CachedNgWordList | undefined>,
     );
     return raw ?? null;
@@ -636,17 +697,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
     store.delete(id);
-    await this.waitForTransaction(transaction);
-  }
-
-  private generateId(): string {
-    if (
-      typeof crypto !== "undefined" &&
-      typeof crypto.randomUUID === "function"
-    ) {
-      return crypto.randomUUID();
-    }
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    await waitForTransaction(transaction);
   }
 
   private openDatabase(): Promise<IDBDatabase> {
@@ -707,32 +758,6 @@ export class StorageService {
     });
 
     return this.dbPromise;
-  }
-
-  private waitForRequest<T>(request: IDBRequest<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () =>
-        reject(
-          request.error ?? new Error("IndexedDB リクエストに失敗しました。"),
-        );
-    });
-  }
-
-  private waitForTransaction(transaction: IDBTransaction): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () =>
-        reject(
-          transaction.error ??
-            new Error("IndexedDB トランザクションに失敗しました。"),
-        );
-      transaction.onabort = () =>
-        reject(
-          transaction.error ??
-            new Error("IndexedDB トランザクションが中断されました。"),
-        );
-    });
   }
 }
 

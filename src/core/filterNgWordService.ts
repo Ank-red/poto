@@ -209,6 +209,7 @@ export function createDefaultNgWordSettings(): NgWordSettings {
  * AI 判定の前段で同期・オフライン動作する。
  */
 export class NgWordService {
+  private readonly requiredProtocol = "https:";
   private cachedFingerprint: string | null = null;
   private cachedAutomaton: AhoCorasickAutomaton<string[]> | null = null;
   private cachedEmpty = false;
@@ -245,7 +246,7 @@ export class NgWordService {
       throw new Error(`購読 URL の形式が正しくありません: ${rawUrl}`);
     }
 
-    if (parsed.protocol !== "https:") {
+    if (parsed.protocol !== this.requiredProtocol) {
       throw new Error("購読 URL は https:// で指定してください。");
     }
 
@@ -325,27 +326,7 @@ export class NgWordService {
         timeout.cleanup();
       }
 
-      // 不透明レスポンスやリダイレクト先の最終 URL を厳格に再検証し、リダイレクト SSRF を遮断する
-      if (response.type === "opaque" || response.type === "opaqueredirect") {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(
-          "リダイレクト先を検証できない応答のため購読辞書の取得を中止しました。",
-        );
-      }
-      if (response.redirected && !response.url) {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(
-          "リダイレクト先 URL を確認できないため購読辞書の取得を中止しました。",
-        );
-      }
-      if (response.url) {
-        try {
-          this.normalizeSubscriptionUrl(response.url);
-        } catch (error: unknown) {
-          await response.body?.cancel().catch(() => undefined);
-          throw error;
-        }
-      }
+      await this.verifySubscriptionResponseUrl(response);
 
       const nowIso = new Date().toISOString();
 
@@ -574,6 +555,32 @@ export class NgWordService {
       matchedWords,
       segments,
     };
+  }
+
+  /** 不透明レスポンスやリダイレクト先の最終 URL を再検証し、リダイレクト SSRF を遮断する */
+  private async verifySubscriptionResponseUrl(
+    response: Response,
+  ): Promise<void> {
+    if (response.type === "opaque" || response.type === "opaqueredirect") {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(
+        "リダイレクト先を検証できない応答のため購読辞書の取得を中止しました。",
+      );
+    }
+    if (response.redirected && !response.url) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(
+        "リダイレクト先 URL を確認できないため購読辞書の取得を中止しました。",
+      );
+    }
+    if (response.url) {
+      try {
+        this.normalizeSubscriptionUrl(response.url);
+      } catch (error: unknown) {
+        await response.body?.cancel().catch(() => undefined);
+        throw error;
+      }
+    }
   }
 
   private resolveCachedAutomaton(

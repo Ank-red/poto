@@ -93,6 +93,13 @@ const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   },
 ];
 
+function formatOnboardingTargetCredentialSuffix(target: PostTarget): string {
+  if (target.accountHandle) {
+    return ` (@${target.accountHandle})`;
+  }
+  return target.token?.trim() ? "（トークン設定済み）" : "（トークン未設定）";
+}
+
 /**
  * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、
  * 各項目の接続テスト、MiAuth / Mastodon OAuth 2.0 PKCE / X OAuth 遷移、および完了保存を管理する状態クラス。
@@ -249,12 +256,7 @@ export class OnboardingState {
       .filter((target) => target.enabled)
       .map((target) => {
         if (target.type === "misskey" || target.type === "mastodon") {
-          const handle = target.accountHandle
-            ? ` (@${target.accountHandle})`
-            : target.token?.trim()
-              ? "（トークン設定済み）"
-              : "（トークン未設定）";
-          return `${target.name}${handle}`;
+          return `${target.name}${formatOnboardingTargetCredentialSuffix(target)}`;
         }
 
         return `${target.name}（共有メニュー・投稿画面）`;

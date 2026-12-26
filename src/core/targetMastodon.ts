@@ -106,6 +106,61 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function parseInstanceResponse(
+  origin: string,
+  data: MastodonInstanceApiResponse,
+): MastodonInstanceInfo {
+  const hostFallback = new URL(origin).host;
+  const rawMaxChars =
+    data.configuration?.statuses?.max_characters ?? data.max_toot_chars;
+  const maxTextLength =
+    typeof rawMaxChars === "number" &&
+    Number.isFinite(rawMaxChars) &&
+    rawMaxChars > 0
+      ? Math.floor(rawMaxChars)
+      : MASTODON_DEFAULT_MAX_TEXT_LENGTH;
+
+  const rawMaxFiles = data.configuration?.statuses?.max_media_attachments;
+  const maxFiles =
+    typeof rawMaxFiles === "number" &&
+    Number.isFinite(rawMaxFiles) &&
+    rawMaxFiles > 0
+      ? Math.floor(rawMaxFiles)
+      : MASTODON_DEFAULT_MAX_FILES;
+
+  const rawMimeTypes =
+    data.configuration?.media_attachments?.supported_mime_types;
+  const supportedMimeTypes = Array.isArray(rawMimeTypes)
+    ? rawMimeTypes.filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
+
+  return {
+    title:
+      typeof data.title === "string" && data.title.trim().length > 0
+        ? data.title.trim()
+        : hostFallback,
+    maxTextLength,
+    maxFiles,
+    supportedMimeTypes,
+    version: typeof data.version === "string" ? data.version : undefined,
+  };
+}
+
+function extractMastodonErrorMessage(
+  body: MastodonErrorBody | null,
+  status: number,
+  fallback: string,
+): string {
+  return extractTargetErrorMessage(
+    body?.error_description ?? body?.error,
+    status,
+    fallback,
+  );
+}
+
 /**
  * Mastodon API（`/api/v2/instance`, `/api/v1/apps`, `/oauth/token`, `/api/v2/media`, `/api/v1/statuses`）を扱うサービスクラス。
  * 動的アプリ登録によるブラウザ完結の OAuth 2.0 PKCE 認証、インスタンス上限の自動取得、
@@ -148,7 +203,7 @@ export class MastodonTargetService implements TargetAdapter {
       const v2Data =
         await readJsonSafe<MastodonInstanceApiResponse>(v2Response);
       if (v2Data) {
-        return this.parseInstanceResponse(origin, v2Data);
+        return parseInstanceResponse(origin, v2Data);
       }
     }
 
@@ -161,7 +216,7 @@ export class MastodonTargetService implements TargetAdapter {
     const v1Data = await readJsonSafe<MastodonInstanceApiResponse>(v1Response);
     if (!v1Response.ok || !v1Data) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           v1Data,
           v1Response.status,
           "Mastodon インスタンス情報の取得に失敗しました",
@@ -169,7 +224,7 @@ export class MastodonTargetService implements TargetAdapter {
       );
     }
 
-    return this.parseInstanceResponse(origin, v1Data);
+    return parseInstanceResponse(origin, v1Data);
   }
 
   /**
@@ -200,7 +255,7 @@ export class MastodonTargetService implements TargetAdapter {
     const data = await readJsonSafe<MastodonAppApiResponse>(response);
     if (!response.ok || !data?.client_id) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon OAuth アプリの動的登録に失敗しました",
@@ -302,7 +357,7 @@ export class MastodonTargetService implements TargetAdapter {
     const data = await readJsonSafe<MastodonTokenApiResponse>(response);
     if (!response.ok || !data?.access_token) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon アクセストークンの取得に失敗しました",
@@ -373,7 +428,7 @@ export class MastodonTargetService implements TargetAdapter {
     return {
       info: instance,
       tokenStatus: "invalid",
-      message: this.extractErrorMessage(
+      message: extractMastodonErrorMessage(
         data,
         response.status,
         `${instance.title} へ接続できましたが、アクセストークンが無効です`,
@@ -412,7 +467,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (!mediaId) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           `メディア「${file.name}」のアップロードに失敗しました`,
@@ -435,7 +490,7 @@ export class MastodonTargetService implements TargetAdapter {
     }
 
     throw new Error(
-      this.extractErrorMessage(
+      extractMastodonErrorMessage(
         data,
         response.status,
         `メディア「${file.name}」のアップロードに失敗しました`,
@@ -496,7 +551,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (!response.ok || !statusId) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon への投稿に失敗しました",
@@ -613,7 +668,7 @@ export class MastodonTargetService implements TargetAdapter {
       const errorData =
         await readJsonSafe<MastodonMediaApiResponse>(pollResponse);
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           errorData,
           pollResponse.status,
           `メディア「${fileName}」の処理確認に失敗しました`,
@@ -623,61 +678,6 @@ export class MastodonTargetService implements TargetAdapter {
 
     throw new Error(
       `メディア「${fileName}」のサーバー側処理がタイムアウトしました。時間をおいて再送信してください。`,
-    );
-  }
-
-  private parseInstanceResponse(
-    origin: string,
-    data: MastodonInstanceApiResponse,
-  ): MastodonInstanceInfo {
-    const hostFallback = new URL(origin).host;
-    const rawMaxChars =
-      data.configuration?.statuses?.max_characters ?? data.max_toot_chars;
-    const maxTextLength =
-      typeof rawMaxChars === "number" &&
-      Number.isFinite(rawMaxChars) &&
-      rawMaxChars > 0
-        ? Math.floor(rawMaxChars)
-        : MASTODON_DEFAULT_MAX_TEXT_LENGTH;
-
-    const rawMaxFiles = data.configuration?.statuses?.max_media_attachments;
-    const maxFiles =
-      typeof rawMaxFiles === "number" &&
-      Number.isFinite(rawMaxFiles) &&
-      rawMaxFiles > 0
-        ? Math.floor(rawMaxFiles)
-        : MASTODON_DEFAULT_MAX_FILES;
-
-    const rawMimeTypes =
-      data.configuration?.media_attachments?.supported_mime_types;
-    const supportedMimeTypes = Array.isArray(rawMimeTypes)
-      ? rawMimeTypes.filter(
-          (item): item is string =>
-            typeof item === "string" && item.trim().length > 0,
-        )
-      : [];
-
-    return {
-      title:
-        typeof data.title === "string" && data.title.trim().length > 0
-          ? data.title.trim()
-          : hostFallback,
-      maxTextLength,
-      maxFiles,
-      supportedMimeTypes,
-      version: typeof data.version === "string" ? data.version : undefined,
-    };
-  }
-
-  private extractErrorMessage(
-    body: MastodonErrorBody | null,
-    status: number,
-    fallback: string,
-  ): string {
-    return extractTargetErrorMessage(
-      body?.error_description ?? body?.error,
-      status,
-      fallback,
     );
   }
 }
