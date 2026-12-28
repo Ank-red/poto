@@ -1,12 +1,12 @@
-/** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
-import { settingsService } from "./storageSettings";
-import { themeService } from "./themeService";
-import type { AiProviderId, AppSettings } from "./types";
 import type {
   ConfirmDialogState,
   NoticeBanner,
   TargetChipViewModel,
 } from "./appVmTypes";
+/** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
+import { settingsService } from "./storageSettings";
+import { themeService } from "./themeService";
+import type { AiProviderId, AppSettings } from "./types";
 
 /** 設定変更アクションに必要な最小ホスト */
 export interface SettingsActionsHost {

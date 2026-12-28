@@ -100,18 +100,18 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem 1.1rem;
-    border-radius: 1rem;
-    border-color: var(--error);
     background: color-mix(
       in srgb,
       var(--error-container) 34%,
       var(--surface-container-low)
     );
+    border-color: var(--error);
+    border-radius: 1rem;
   }
 
   .ng-header {
-    font-size: 0.94rem;
     align-items: center;
+    font-size: 0.94rem;
   }
 
   .ng-header strong {
@@ -119,14 +119,14 @@
   }
 
   .ng-pill {
+    padding: 0.2rem 0.55rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.05em;
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    background: var(--error);
     color: var(--on-error);
+    background: var(--error);
+    border-radius: 999px;
   }
 
   .ng-description {
@@ -140,14 +140,14 @@
   }
 
   .ng-word-chip {
+    padding: 0.14rem 0.52rem;
     font-family: var(--font-mono);
     font-size: 0.74rem;
     font-weight: 600;
-    padding: 0.14rem 0.52rem;
-    border-radius: 999px;
+    color: var(--error);
     background: color-mix(in srgb, var(--error) 18%, transparent);
     border: 1px solid color-mix(in srgb, var(--error) 50%, transparent);
-    color: var(--error);
+    border-radius: 999px;
   }
 
   .highlight-box {
@@ -155,9 +155,9 @@
     flex-direction: column;
     gap: 0.4rem;
     padding: 0.75rem;
-    border-radius: 0.75rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.75rem;
   }
 
   .highlight-label {
@@ -167,23 +167,23 @@
   }
 
   .highlight-preview {
-    white-space: pre-wrap;
-    word-break: break-word;
     font-size: 0.92rem;
     line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 
   .ng-mark {
     padding: 0.05rem 0.22rem;
-    border-radius: 0.28rem;
-    background: color-mix(in srgb, var(--error) 28%, transparent);
-    color: var(--on-surface);
     font-weight: 700;
     text-decoration: underline wavy var(--error);
+    color: var(--on-surface);
+    background: color-mix(in srgb, var(--error) 28%, transparent);
+    border-radius: 0.28rem;
   }
 
   .tuck-btn {
-    background: var(--poto-plum);
     color: var(--poto-on-plum);
+    background: var(--poto-plum);
   }
 </style>

@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { GOOGLE_AI_STUDIO_API_KEY_URL } from "../core/aiGeminiProvider";
   import { STRICTNESS_LABELS } from "../core/aiPromptBuilder";
   import { aiProviderRegistry } from "../core/aiProviderRegistry";
-  import { GOOGLE_AI_STUDIO_API_KEY_URL } from "../core/aiGeminiProvider";
   import type {
     AiFilterStrictness,
     AiProviderId,
@@ -377,24 +377,24 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    border-radius: 0.85rem;
-    border: 1px solid var(--outline-variant);
-    background: var(--surface-container);
     overflow: hidden;
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
   }
 
   .provider-card.is-selected {
-    border-color: var(--primary);
     background: color-mix(
       in srgb,
       var(--primary-container) 28%,
       var(--surface-container)
     );
+    border-color: var(--primary);
   }
 
   .provider-card.is-disabled {
-    opacity: 0.68;
     background: var(--surface-container-low);
+    opacity: 0.68;
   }
 
   .provider-select-btn {
@@ -402,17 +402,17 @@
     flex-direction: column;
     align-items: stretch;
     gap: 0.28rem;
-    padding: 0.75rem 0.9rem;
-    margin: 0;
     inline-size: 100%;
     block-size: auto;
     min-block-size: 0;
-    border: none;
-    border-radius: 0;
-    background: transparent;
-    color: var(--on-surface);
+    margin: 0;
+    padding: 0.75rem 0.9rem;
     text-align: left;
     white-space: normal;
+    color: var(--on-surface);
+    background: transparent;
+    border: none;
+    border-radius: 0;
   }
 
   .provider-select-btn:active {
@@ -434,31 +434,31 @@
   }
 
   .pill-badge {
+    padding: 0.12rem 0.48rem;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 700;
-    padding: 0.12rem 0.48rem;
     border-radius: 999px;
   }
 
   .pill-badge.is-recommended {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .pill-badge.is-ready {
-    background: color-mix(in srgb, var(--primary) 16%, transparent);
     color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
   }
 
   .pill-badge.is-download {
-    background: color-mix(in srgb, var(--poto-amber) 20%, transparent);
     color: var(--poto-amber);
+    background: color-mix(in srgb, var(--poto-amber) 20%, transparent);
   }
 
   .pill-badge.is-unavailable {
-    background: var(--surface-container-highest);
     color: var(--on-surface-variant);
+    background: var(--surface-container-highest);
   }
 
   .provider-desc {
@@ -493,25 +493,25 @@
     flex-direction: column;
     gap: 0.7rem;
     padding: 0.8rem 0.9rem;
-    border-radius: 0.85rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
   }
 
   .guide-box {
     padding: 0.65rem 0.8rem;
-    border-radius: 0.7rem;
-    background: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
     font-size: 0.79rem;
     line-height: 1.55;
     color: var(--on-surface-variant);
+    background: var(--surface-container-high);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.7rem;
   }
 
   .guide-box a {
-    color: var(--primary);
-    text-decoration: underline;
     font-weight: 600;
+    text-decoration: underline;
+    color: var(--primary);
   }
 
   .secret-row {
@@ -521,8 +521,8 @@
 
   .input-grow {
     flex: 1 1 220px;
-    min-width: 0;
     inline-size: 100%;
+    min-width: 0;
   }
 
   .inline-actions {
@@ -544,8 +544,8 @@
   .field-hint {
     font-size: 0.76rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
     white-space: normal;
+    color: var(--on-surface-variant);
   }
 
   .field-hint.is-ok {

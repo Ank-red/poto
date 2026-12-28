@@ -132,7 +132,7 @@ describe("NgWordService", () => {
 
   test("fetchSubscription が ETag 付き条件付きリクエストと 304 キャッシュ維持を処理する", async () => {
     let sentIfNoneMatch: string | null = null;
-    globalThis.fetch = (async (
+    globalThis.fetch = async (
       _input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
@@ -145,7 +145,7 @@ describe("NgWordService", () => {
         status: 200,
         headers: { ETag: '"etag-v1"' },
       });
-    }) as typeof fetch;
+    };
 
     const sub = {
       id: "sub-test",
@@ -291,7 +291,7 @@ describe("NgWordService", () => {
 
     // 1. タイムアウト用 AbortSignal が渡されること + Content-Length 2MB 超拒否
     let receivedSignal: AbortSignal | undefined;
-    globalThis.fetch = (async (
+    globalThis.fetch = async (
       _input: RequestInfo | URL,
       init?: RequestInit,
     ) => {
@@ -300,7 +300,7 @@ describe("NgWordService", () => {
         status: 200,
         headers: { "Content-Length": String(MAX_SUBSCRIPTION_BYTES + 1) },
       });
-    }) as typeof fetch;
+    };
 
     const tooLargeHeaderRes = await service.fetchSubscription(sub, null);
     expect(receivedSignal).toBeInstanceOf(AbortSignal);
@@ -309,7 +309,7 @@ describe("NgWordService", () => {
 
     // 2. Content-Length 無しでストリームが 2MB を超えたら読み取り途中で打ち切り拒否
     let cancelled = false;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = async () => {
       const chunk = new Uint8Array(600 * 1024).fill(0x61); // 600KB
       let sentChunks = 0;
       const stream = new ReadableStream<Uint8Array>({
@@ -326,7 +326,7 @@ describe("NgWordService", () => {
         },
       });
       return new Response(stream, { status: 200 });
-    }) as typeof fetch;
+    };
 
     const streamOverRes = await service.fetchSubscription(sub, null);
     expect(streamOverRes.ok).toBe(false);
@@ -339,13 +339,13 @@ describe("NgWordService", () => {
       "https://[64:ff9b::169.254.169.254]/meta",
       "http://example.com/downgrade.txt",
     ]) {
-      globalThis.fetch = (async () => {
+      globalThis.fetch = async () => {
         const res = new Response("secret", { status: 200 });
         Object.defineProperty(res, "url", {
           value: badRedirect,
         });
         return res;
-      }) as typeof fetch;
+      };
 
       const redirectSsrfRes = await service.fetchSubscription(sub, null);
       expect(redirectSsrfRes.ok).toBe(false);

@@ -235,8 +235,8 @@
   }
 
   .export-button {
-    background: var(--poto-plum);
     color: var(--poto-on-plum);
+    background: var(--poto-plum);
   }
 
   .clear-button {
@@ -246,8 +246,8 @@
 
   .filter-toolbar {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.65rem;
   }
 
@@ -259,8 +259,8 @@
 
   .filter-nav {
     flex-shrink: 0;
-    max-inline-size: 100%;
     flex-wrap: wrap;
+    max-inline-size: 100%;
   }
 
   .empty-state {
@@ -269,10 +269,10 @@
     align-items: center;
     gap: 0.5rem;
     padding: 2.25rem 1.25rem;
-    border-radius: 1rem;
     text-align: center;
-    border-style: dashed;
     color: var(--on-surface-variant);
+    border-style: dashed;
+    border-radius: 1rem;
   }
 
   .empty-state p {
@@ -285,10 +285,10 @@
   }
 
   .log-list {
-    list-style: none;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
+    list-style: none;
   }
 
   .log-card {
@@ -300,24 +300,24 @@
   }
 
   .log-meta {
+    align-items: center;
     font-size: 0.78rem;
     color: var(--on-surface-variant);
-    align-items: center;
   }
 
   .status-tag {
+    padding: 0.14rem 0.5rem;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 700;
-    padding: 0.14rem 0.5rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .status-tag.is-drop {
-    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
     color: var(--poto-plum);
+    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
   }
 
   .card-actions {
@@ -329,24 +329,24 @@
   }
 
   .log-text {
-    white-space: pre-wrap;
-    word-break: break-word;
     font-size: 0.95rem;
     line-height: 1.65;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 
   .log-reason {
+    padding-top: 0.45rem;
     font-size: 0.82rem;
     color: var(--on-surface-variant);
-    padding-top: 0.45rem;
-    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .log-files {
-    font-size: 0.76rem;
     font-family: var(--font-mono);
-    color: var(--on-surface-variant);
+    font-size: 0.76rem;
     word-break: break-word;
+    color: var(--on-surface-variant);
   }
 </style>

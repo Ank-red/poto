@@ -9,6 +9,7 @@ const FOCUSABLE_SELECTOR = [
 
 /**
  * 指定コンテナ内でキーボードフォーカス可能な要素一覧を DOM 順で取得する。
+ *
  * @param container 探索対象のルート要素
  */
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
@@ -25,6 +26,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
 
 /**
  * モーダルダイアログ開放時のアクセシビリティ制御（開時フォーカス移動・Tab フォーカストラップ・閉時フォーカス復帰）を有効化する。
+ *
  * @param dialogEl 対象の `<dialog>` 要素
  * @returns モーダル閉鎖時に呼び出すクリーンアップ関数
  */

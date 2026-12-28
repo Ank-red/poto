@@ -1,4 +1,3 @@
-import type { FilterDecision } from "./types";
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
@@ -10,6 +9,7 @@ import type {
   AiPrepareProgress,
   AiProviderAvailability,
 } from "./aiTypes";
+import type { FilterDecision } from "./types";
 
 /** サプライチェーン保護のためピン留めする Hugging Face コミットリビジョン */
 export const LOCAL_GEMMA_MODEL_REVISION =
@@ -69,11 +69,12 @@ function readRuntimeCapabilityEnv(): LocalGemmaCapabilityEnv {
   };
 
   const gpu = nav.gpu;
+  const requestAdapter = gpu?.requestAdapter;
   return {
     hasGpu: "gpu" in nav && Boolean(gpu),
     requestAdapter:
-      gpu && typeof gpu.requestAdapter === "function"
-        ? () => gpu.requestAdapter!()
+      gpu && typeof requestAdapter === "function"
+        ? () => requestAdapter.call(gpu)
         : undefined,
     deviceMemory:
       typeof nav.deviceMemory === "number" ? nav.deviceMemory : undefined,
@@ -88,8 +89,8 @@ function readRuntimeCapabilityEnv(): LocalGemmaCapabilityEnv {
 
 /**
  * 現在の端末がローカル LLM (Gemma 4 E2B WebGPU) の実行要件を満たしているか厳格に判定する。
- * 非対応端末（モバイル・WebGPU非対応・アダプタ取得不可・VRAM/バッファ不足・メモリ4GB未満）を
- * 明確に切り捨てて非対応理由を返す。
+ * 非対応端末（モバイル・WebGPU非対応・アダプタ取得不可・VRAM/バッファ不足・メモリ4GB未満）を 明確に切り捨てて非対応理由を返す。
+ *
  * @param env 検査対象環境（省略時はブラウザランタイムから取得）
  */
 export async function checkLocalGemmaCapability(
@@ -208,6 +209,10 @@ function writeDownloadedFlag(ready: boolean): void {
   }
 }
 
+function createRequestId(): string {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 /**
  * `@huggingface/transformers` + WebGPU を Web Worker 内で動的ロードし、
  * `onnx-community/gemma-4-E2B-it-ONNX` (`q4f16`) で完全ローカル判定するオプションプロバイダ。
@@ -283,9 +288,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     };
   }
 
-  /**
-   * ユーザーの明示操作で Gemma 4 E2B モデルをダウンロード・初期化する（進捗通知・キャンセル対応）。
-   */
+  /** ユーザーの明示操作で Gemma 4 E2B モデルをダウンロード・初期化する（進捗通知・キャンセル対応）。 */
   async prepare(
     onProgress?: (progress: AiPrepareProgress) => void,
     signal?: AbortSignal,
@@ -306,7 +309,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
 
     this.isPreparing = true;
     const worker = this.ensureWorker();
-    const requestId = this.createRequestId();
+    const requestId = createRequestId();
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -423,7 +426,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     const userPrompt = buildFilterUserPrompt(request.text, request.fileCount);
 
     const worker = this.ensureWorker();
-    const requestId = this.createRequestId();
+    const requestId = createRequestId();
 
     const rawText = await new Promise<string>((resolve, reject) => {
       const rejectPending = (err: Error): void => {
@@ -538,10 +541,6 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
       this.worker = null;
     }
     this.isLoadedInWorker = false;
-  }
-
-  private createRequestId(): string {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   }
 }
 

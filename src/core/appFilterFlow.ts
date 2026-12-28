@@ -1,8 +1,8 @@
 /** 送信前の AI 文面フィルタ評価・キャンセル・結果反映フローヘルパー */
 import { isFilterAbortError } from "./aiPromptBuilder";
 import { aiProviderRegistry } from "./aiProviderRegistry";
-import type { AppSettings, FilterDecision } from "./types";
 import type { NoticeBanner, SendPayload } from "./appVmTypes";
+import type { AppSettings, FilterDecision } from "./types";
 
 /** AI フィルタ実行に必要な `AppState` 側の操作インタフェース */
 export interface FilterFlowHost {
@@ -25,8 +25,8 @@ export interface FilterFlowHost {
 }
 
 /**
- * AI フィルタが実効 ON かつ本文ありの場合に判定を実行し、`pass` ならそのまま送信へ進む。
- * OFF または本文空の場合はフィルタをスキップして送信パイプラインへ進む。
+ * AI フィルタが実効 ON かつ本文ありの場合に判定を実行し、`pass` ならそのまま送信へ進む。 OFF
+ * または本文空の場合はフィルタをスキップして送信パイプラインへ進む。
  */
 export async function runAiFilterOrDispatchFlow(
   payload: SendPayload,

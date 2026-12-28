@@ -5,10 +5,7 @@ import type { StoredFilterStatus, TargetPostResult } from "./types";
 export type OnboardingStepId =
   "ai" | "ngwords" | "misskey" | "mastodon" | "x" | "media";
 
-/**
- * 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。
- * SNS・AI・永続化の知識を一切持たない疎結合な契約として定義する。
- */
+/** 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。 SNS・AI・永続化の知識を一切持たない疎結合な契約として定義する。 */
 export interface SendPayload {
   /** 入力された本文テキスト */
   text: string;

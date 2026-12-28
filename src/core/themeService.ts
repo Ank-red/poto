@@ -6,16 +6,22 @@ const DARK_THEME_COLOR = "#14161a";
 const LIGHT_THEME_COLOR = "#f7f2f7";
 
 /**
- * BeerCSS のライト／ダーク切替、Material Dynamic Colors テーマ初期化、
- * および PWA ステータスバー色（`meta[name="theme-color"]`）の同期を担うサービスクラス。
+ * BeerCSS のライト／ダーク切替、Material Dynamic Colors テーマ初期化、 および PWA
+ * ステータスバー色（`meta[name="theme-color"]`）の同期を担うサービスクラス。
  */
 class ThemeService {
   private currentPreference: ThemePreference = "auto";
   private mediaQuery: MediaQueryList | null = null;
   private initialized = false;
+  private readonly cycleOrder: Record<ThemePreference, ThemePreference> = {
+    auto: "dark",
+    dark: "light",
+    light: "auto",
+  };
 
   /**
    * テーマ機能を初期化する。OSカラースキーム変更の監視も登録する。
+   *
    * @param initialPreference 保存済みの初期テーマ設定
    */
   initialize(initialPreference: ThemePreference): void {
@@ -42,6 +48,7 @@ class ThemeService {
 
   /**
    * ユーザーのテーマ設定（`auto` / `light` / `dark`）を即時反映する。
+   *
    * @param preference 適用するテーマ設定
    */
   applyPreference(preference: ThemePreference): void {
@@ -51,13 +58,7 @@ class ThemeService {
 
   /** 次のテーマ設定を循環返却する（`auto` → `dark` → `light` → `auto`）。 */
   getNextPreference(current: ThemePreference): ThemePreference {
-    if (current === "auto") {
-      return "dark";
-    }
-    if (current === "dark") {
-      return "light";
-    }
-    return "auto";
+    return this.cycleOrder[current];
   }
 
   private handleSystemChange = (): void => {
@@ -66,18 +67,22 @@ class ThemeService {
     }
   };
 
+  private resolveIsDark(): boolean {
+    if (this.currentPreference === "dark") {
+      return true;
+    }
+    if (this.currentPreference === "light") {
+      return false;
+    }
+    return Boolean(this.mediaQuery?.matches);
+  }
+
   private applyCurrentMode(): void {
     if (typeof window === "undefined") {
       return;
     }
 
-    const isDark =
-      this.currentPreference === "dark"
-        ? true
-        : this.currentPreference === "light"
-          ? false
-          : Boolean(this.mediaQuery?.matches);
-
+    const isDark = this.resolveIsDark();
     void ui("mode", isDark ? "dark" : "light");
 
     const themeColorMeta = document.querySelector<HTMLMetaElement>(

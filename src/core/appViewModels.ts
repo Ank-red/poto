@@ -1,3 +1,11 @@
+import type {
+  FilterViewModel,
+  PostHistoryViewModel,
+  PrivateLogFilterMode,
+  PrivateLogViewModel,
+  TargetChipViewModel,
+  TargetMeterViewModel,
+} from "./appVmTypes";
 /** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
 import { settingsService } from "./storageSettings";
 import { countXWeightedLength } from "./targetX";
@@ -9,14 +17,6 @@ import type {
   PrivateLogRecord,
   StoredFilterStatus,
 } from "./types";
-import type {
-  FilterViewModel,
-  PostHistoryViewModel,
-  PrivateLogFilterMode,
-  PrivateLogViewModel,
-  TargetChipViewModel,
-  TargetMeterViewModel,
-} from "./appVmTypes";
 
 /** ターゲット種別に応じた文字数カウント（X のみウェイト換算） */
 function countTargetTextLength(target: PostTarget, text: string): number {
@@ -91,6 +91,98 @@ export function buildTargetMeters(
   });
 }
 
+const TARGET_TYPE_LABELS: Record<PostTarget["type"], string> = {
+  misskey: "MK",
+  mastodon: "MD",
+  x: "X",
+};
+
+const AI_PROVIDER_LOADING_HEADLINES: Record<AiProviderId, string> = {
+  "browser-builtin": "ブラウザ組み込み AI で文面を確認中…",
+  "local-gemma": "ローカル LLM（Gemma 4 E2B）で文面を確認中…",
+  gemini: "AIフィルタ（gemini-4-helium）で文面を確認中…",
+  none: "AIフィルタ（gemini-4-helium）で文面を確認中…",
+};
+
+function buildGroupTargetChip(
+  groupName: string,
+  targets: readonly PostTarget[],
+  draft: { text: string; fileCount: number },
+): TargetChipViewModel {
+  const members = targets.filter(
+    (item) => settingsService.resolveGroupName(item) === groupName,
+  );
+  const enabledMembers = members.filter((item) => item.enabled);
+  const allEnabled = enabledMembers.length === members.length;
+  const partial =
+    enabledMembers.length > 0 && enabledMembers.length < members.length;
+
+  const fileOver = enabledMembers.some(
+    (item) => draft.fileCount > item.maxFiles,
+  );
+  const textOver = enabledMembers.some(
+    (item) => countTargetTextLength(item, draft.text) > item.maxTextLength,
+  );
+  const incomplete = enabledMembers.some(
+    (item) => !settingsService.isTargetReady(item),
+  );
+
+  const parts = [`${members.length}件`];
+  if (partial) parts.push(`${enabledMembers.length}件ON`);
+  if (fileOver) parts.push("枚数超過");
+  if (textOver) parts.push("文字数超過");
+  if (incomplete) parts.push("未設定");
+
+  const memberList = members.map((item) => item.name).join(" / ");
+  return {
+    id: `group:${groupName}`,
+    kind: "group",
+    name: groupName,
+    groupName,
+    typeLabel: "GRP",
+    showTypeLabel: true,
+    metaLabel: parts.join("・"),
+    tooltip: `グループ「${groupName}」: ${memberList}（クリックで一括ON/OFF）`,
+    enabled: allEnabled,
+    partial,
+    hasWarning: fileOver || textOver || incomplete,
+  };
+}
+
+function buildSingleTargetChip(
+  target: PostTarget,
+  draft: { text: string; fileCount: number },
+): TargetChipViewModel {
+  const fileOver = target.enabled && draft.fileCount > target.maxFiles;
+  const textOver =
+    target.enabled &&
+    countTargetTextLength(target, draft.text) > target.maxTextLength;
+  const incomplete = target.enabled && !settingsService.isTargetReady(target);
+
+  const parts = [`最大${target.maxFiles}枚`];
+  if (target.type === "x") parts.push("共有");
+  if (fileOver) parts.push("枚数超過");
+  if (textOver) parts.push("文字数超過");
+  if (incomplete) parts.push("未設定");
+
+  const typeLabel = TARGET_TYPE_LABELS[target.type];
+  const showTypeLabel =
+    target.name.trim().toUpperCase() !== typeLabel.toUpperCase();
+
+  return {
+    id: target.id,
+    kind: "target",
+    name: target.name,
+    typeLabel,
+    showTypeLabel,
+    metaLabel: parts.join("・"),
+    tooltip: `${target.name}（最大${target.maxTextLength}文字 / 最大${target.maxFiles}枚）`,
+    enabled: target.enabled,
+    partial: false,
+    hasWarning: fileOver || textOver || incomplete,
+  };
+}
+
 /** ターゲットバー表示用のチップ一覧（グループ集約＋単体）を構築する */
 export function buildTargetChips(
   targets: readonly PostTarget[],
@@ -99,95 +191,18 @@ export function buildTargetChips(
 ): TargetChipViewModel[] {
   const chips: TargetChipViewModel[] = [];
   const emittedGroups = new Set<string>();
+  const draft = { text: draftText, fileCount };
 
   for (const target of targets) {
     const groupName = settingsService.resolveGroupName(target);
-
     if (groupName) {
-      if (emittedGroups.has(groupName)) {
-        continue;
+      if (!emittedGroups.has(groupName)) {
+        emittedGroups.add(groupName);
+        chips.push(buildGroupTargetChip(groupName, targets, draft));
       }
-      emittedGroups.add(groupName);
-
-      const members = targets.filter(
-        (item) => settingsService.resolveGroupName(item) === groupName,
-      );
-      const enabledMembers = members.filter((item) => item.enabled);
-      const allEnabled = enabledMembers.length === members.length;
-      const partial =
-        enabledMembers.length > 0 && enabledMembers.length < members.length;
-
-      const fileOver = enabledMembers.some((item) => fileCount > item.maxFiles);
-      const textOver = enabledMembers.some(
-        (item) => countTargetTextLength(item, draftText) > item.maxTextLength,
-      );
-      const incomplete = enabledMembers.some(
-        (item) => !settingsService.isTargetReady(item),
-      );
-
-      const warnings: string[] = [];
-      if (fileOver) warnings.push("枚数超過");
-      if (textOver) warnings.push("文字数超過");
-      if (incomplete) warnings.push("未設定");
-
-      const parts = [`${members.length}件`];
-      if (partial) {
-        parts.push(`${enabledMembers.length}件ON`);
-      }
-      if (warnings.length > 0) {
-        parts.push(...warnings);
-      }
-
-      const memberList = members.map((item) => item.name).join(" / ");
-      chips.push({
-        id: `group:${groupName}`,
-        kind: "group",
-        name: groupName,
-        groupName,
-        typeLabel: "GRP",
-        showTypeLabel: true,
-        metaLabel: parts.join("・"),
-        tooltip: `グループ「${groupName}」: ${memberList}（クリックで一括ON/OFF）`,
-        enabled: allEnabled,
-        partial,
-        hasWarning: fileOver || textOver || incomplete,
-      });
       continue;
     }
-
-    const fileOver = target.enabled && fileCount > target.maxFiles;
-    const textOver =
-      target.enabled &&
-      countTargetTextLength(target, draftText) > target.maxTextLength;
-    const incomplete = target.enabled && !settingsService.isTargetReady(target);
-
-    const parts = [`最大${target.maxFiles}枚`];
-    if (target.type === "x") parts.push("共有");
-    if (fileOver) parts.push("枚数超過");
-    if (textOver) parts.push("文字数超過");
-    if (incomplete) parts.push("未設定");
-
-    const typeLabel =
-      target.type === "misskey"
-        ? "MK"
-        : target.type === "mastodon"
-          ? "MD"
-          : "X";
-    const showTypeLabel =
-      target.name.trim().toUpperCase() !== typeLabel.toUpperCase();
-
-    chips.push({
-      id: target.id,
-      kind: "target",
-      name: target.name,
-      typeLabel,
-      showTypeLabel,
-      metaLabel: parts.join("・"),
-      tooltip: `${target.name}（最大${target.maxTextLength}文字 / 最大${target.maxFiles}枚）`,
-      enabled: target.enabled,
-      partial: false,
-      hasWarning: fileOver || textOver || incomplete,
-    });
+    chips.push(buildSingleTargetChip(target, draft));
   }
 
   return chips;
@@ -227,16 +242,10 @@ export function buildFilterViewModel(params: {
       : "";
 
   if (isFiltering) {
-    const providerHeadline =
-      aiProvider === "browser-builtin"
-        ? "ブラウザ組み込み AI で文面を確認中…"
-        : aiProvider === "local-gemma"
-          ? "ローカル LLM（Gemma 4 E2B）で文面を確認中…"
-          : "AIフィルタ（gemini-4-helium）で文面を確認中…";
     return {
       mode: "loading",
       pillLabel: "ANALYZING",
-      headline: providerHeadline,
+      headline: AI_PROVIDER_LOADING_HEADLINES[aiProvider],
       description: "書いた内容の要点をまとめています。",
       originalText,
       revisedLength,

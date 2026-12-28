@@ -1,4 +1,3 @@
-import type { PostTarget, TargetType } from "./types";
 import {
   isSvgFile,
   MAX_IMAGE_DIMENSION,
@@ -12,6 +11,7 @@ import type {
   ImageConvertSkipReason,
   PreparedMediaItem,
 } from "./mediaTypes";
+import type { PostTarget, TargetType } from "./types";
 
 export {
   isSvgFile,
@@ -24,8 +24,9 @@ const VIDEO_EXT_PATTERN = /\.(mp4|webm|mov|mkv|m4v|avi)$/i;
 const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
 
 /**
- * バイナリデータがアニメーション GIF（2フレーム以上）かどうかを GIF87a/89a 仕様に従って判定する。
- * 静止画 GIF は `false`、2フレーム以上あるアニメーション GIF は `true` を返す。
+ * バイナリデータがアニメーション GIF（2フレーム以上）かどうかを GIF87a/89a 仕様に従って判定する。 静止画 GIF は
+ * `false`、2フレーム以上あるアニメーション GIF は `true` を返す。
+ *
  * @param bytes GIF ファイルのバイト配列
  */
 export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
@@ -161,8 +162,9 @@ function isGifFile(file: { name: string; type: string }): boolean {
 }
 
 /**
- * 対象ファイルを無変換保護すべきか判定する純粋関数。
- * 動画・アニメーション GIF・AVIF 指定時の既 AVIF・非画像・無変換モードは変換をスキップする。
+ * 対象ファイルを無変換保護すべきか判定する純粋関数。 動画・アニメーション GIF・AVIF 指定時の既
+ * AVIF・非画像・無変換モードは変換をスキップする。
+ *
  * @param file 判定対象ファイル（または `{ name, type }`）
  * @param format 指定された変換形式
  * @param gifBytes GIF ファイル時の先頭/全体バイナリ（アニメーション判定用）
@@ -221,6 +223,7 @@ export function formatDateStampForFileName(date: Date): string {
 
 /**
  * SNS ターゲット種別・日時・連番・拡張子から標準出力ファイル名を生成する。
+ *
  * - 単数枚: `{sns}_{YYYYMMDD_HHmmss}.{ext}`
  * - 複数枚: `{sns}_{YYYYMMDD_HHmmss}_{01}.{ext}`
  */
@@ -241,8 +244,8 @@ export function buildTargetMediaFileName(
 }
 
 /**
- * 指定ターゲットが AVIF アップロード非対応かどうかを判定する。
- * X（投稿画面が AVIF を受け付けない）および `mastodonSupportedMimeTypes` に `image/avif` が含まれない Mastodon が該当する。
+ * 指定ターゲットが AVIF アップロード非対応かどうかを判定する。 X（投稿画面が AVIF を受け付けない）および
+ * `mastodonSupportedMimeTypes` に `image/avif` が含まれない Mastodon が該当する。
  */
 export function targetRequiresAvifFallback(target: PostTarget): boolean {
   if (target.type === "x") {
@@ -304,6 +307,70 @@ export type SingleImageEncoder = (
   signal?: AbortSignal,
 ) => Promise<EncodedImageOutput>;
 
+async function encodeViaCanvasJpeg(
+  file: File,
+): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
+  if (
+    typeof document === "undefined" ||
+    typeof createImageBitmap !== "function"
+  ) {
+    return null;
+  }
+  try {
+    const bitmap = await createImageBitmap(file);
+    try {
+      validateImageDimensions(bitmap.width, bitmap.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(bitmap, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((res) => resolve(res), "image/jpeg", 0.92);
+      });
+      if (!blob) return null;
+      return { blob, mimeType: "image/jpeg", extension: "jpg" };
+    } finally {
+      bitmap.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function decodeOnMainThread(
+  blob: Blob,
+): Promise<{ rgbaBuffer: ArrayBuffer; width: number; height: number }> {
+  if (
+    typeof document === "undefined" ||
+    typeof createImageBitmap !== "function"
+  ) {
+    throw new Error("画像デコードに必要なブラウザ API が利用できません。");
+  }
+  const bitmap = await createImageBitmap(blob);
+  try {
+    validateImageDimensions(bitmap.width, bitmap.height);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("2D キャンバスの初期化に失敗しました。");
+    }
+    ctx.drawImage(bitmap, 0, 0);
+    const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    const copy = new Uint8ClampedArray(imageData.data);
+    return {
+      rgbaBuffer: copy.buffer,
+      width: imageData.width,
+      height: imageData.height,
+    };
+  } finally {
+    bitmap.close();
+  }
+}
+
 /**
  * WASM (`@jsquash/webp` / `@jsquash/avif`) + ES Module Web Worker を用いた
  * 送信前画像変換・マルチ SNS バイナリ共有・出力ファイル名差し替えを担うサービスクラス。
@@ -318,8 +385,9 @@ export class ImageConverterService {
   }
 
   /**
-   * 添付ファイル配列を現在の画像変換設定に従って 1 回だけエンコードし、
-   * 複数 SNS 間で `Blob` を共有できる `PreparedMediaItem[]` を返す。
+   * 添付ファイル配列を現在の画像変換設定に従って 1 回だけエンコードし、 複数 SNS 間で `Blob` を共有できる
+   * `PreparedMediaItem[]` を返す。
+   *
    * @param files 送信対象の原本 File 配列
    * @param settings 画像変換オプション設定
    * @param options 進捗コールバックおよびキャンセル用 AbortSignal
@@ -421,6 +489,7 @@ export class ImageConverterService {
 
   /**
    * 事前エンコード済み `PreparedMediaItem[]` から、特定 SNS ターゲット用の `File[]` を組み立てる。
+   *
    * - WASM エンコード済みの `Blob` を再エンコードせずそのまま再利用し、送信直前にファイル名のみ差し替える。
    * - X API 等 AVIF 非対応ターゲット宛てに AVIF が含まれる場合は、互換形式（WebP / JPEG）へ自動フォールバックする。
    */
@@ -536,7 +605,7 @@ export class ImageConverterService {
       });
     } catch {
       // WebP WASM が利用できない環境（テスト等）は Canvas JPEG 変換または原本へフォールバック
-      const jpeg = await this.encodeViaCanvasJpeg(sourceFile);
+      const jpeg = await encodeViaCanvasJpeg(sourceFile);
       if (jpeg) {
         return jpeg;
       }
@@ -545,38 +614,6 @@ export class ImageConverterService {
         mimeType: sourceFile.type || "image/avif",
         extension: resolveFileExtension(sourceFile),
       };
-    }
-  }
-
-  private async encodeViaCanvasJpeg(
-    file: File,
-  ): Promise<{ blob: Blob; mimeType: string; extension: string } | null> {
-    if (
-      typeof document === "undefined" ||
-      typeof createImageBitmap !== "function"
-    ) {
-      return null;
-    }
-    try {
-      const bitmap = await createImageBitmap(file);
-      try {
-        validateImageDimensions(bitmap.width, bitmap.height);
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return null;
-        ctx.drawImage(bitmap, 0, 0);
-        const blob = await new Promise<Blob | null>((resolve) => {
-          canvas.toBlob((res) => resolve(res), "image/jpeg", 0.92);
-        });
-        if (!blob) return null;
-        return { blob, mimeType: "image/jpeg", extension: "jpg" };
-      } finally {
-        bitmap.close();
-      }
-    } catch {
-      return null;
     }
   }
 
@@ -614,7 +651,7 @@ export class ImageConverterService {
     let decodedPayload:
       { rgbaBuffer: ArrayBuffer; width: number; height: number } | undefined;
     if (typeof OffscreenCanvas === "undefined") {
-      decodedPayload = await this.decodeOnMainThread(sourceBlob);
+      decodedPayload = await decodeOnMainThread(sourceBlob);
     }
 
     const worker = this.ensureWorker();
@@ -706,38 +743,6 @@ export class ImageConverterService {
         });
       }
     });
-  }
-
-  private async decodeOnMainThread(
-    blob: Blob,
-  ): Promise<{ rgbaBuffer: ArrayBuffer; width: number; height: number }> {
-    if (
-      typeof document === "undefined" ||
-      typeof createImageBitmap !== "function"
-    ) {
-      throw new Error("画像デコードに必要なブラウザ API が利用できません。");
-    }
-    const bitmap = await createImageBitmap(blob);
-    try {
-      validateImageDimensions(bitmap.width, bitmap.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        throw new Error("2D キャンバスの初期化に失敗しました。");
-      }
-      ctx.drawImage(bitmap, 0, 0);
-      const imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
-      const copy = new Uint8ClampedArray(imageData.data);
-      return {
-        rgbaBuffer: copy.buffer,
-        width: imageData.width,
-        height: imageData.height,
-      };
-    } finally {
-      bitmap.close();
-    }
   }
 
   private ensureWorker(): Worker {

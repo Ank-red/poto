@@ -1,8 +1,8 @@
-/** structuredClone Proxy トラップ（$state.snapshot() 漏れ検出）回帰テスト */
+/** StructuredClone Proxy トラップ（$state.snapshot() 漏れ検出）回帰テスト */
 import { describe, expect, test } from "bun:test";
-import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
 
 const STATES_DIR = join(import.meta.dir, "..", "src", "states");
 

@@ -71,13 +71,13 @@
     flex-direction: column;
     gap: 0.6rem;
     padding: 0.8rem 1rem;
-    border-radius: 1rem;
-    border-color: var(--poto-amber);
     background: color-mix(
       in srgb,
       var(--poto-amber) 10%,
       var(--surface-container-low)
     );
+    border-color: var(--poto-amber);
+    border-radius: 1rem;
   }
 
   .guide-banner.is-collapsed {
@@ -85,8 +85,8 @@
   }
 
   .guide-head {
-    font-size: 0.9rem;
     align-items: center;
+    font-size: 0.9rem;
   }
 
   .guide-head strong {
@@ -94,8 +94,8 @@
   }
 
   .warn-icon {
-    color: var(--poto-amber);
     flex-shrink: 0;
+    color: var(--poto-amber);
   }
 
   .toggle-btn {
@@ -104,10 +104,10 @@
   }
 
   .issue-list {
-    padding-left: 1.25rem;
     display: flex;
     flex-direction: column;
     gap: 0.3rem;
+    padding-left: 1.25rem;
     font-size: 0.84rem;
     line-height: 1.5;
     color: var(--on-surface-variant);

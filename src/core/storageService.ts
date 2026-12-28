@@ -1,3 +1,4 @@
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 import type {
   CachedNgWordList,
   ImportPrivateLogsResult,
@@ -8,7 +9,6 @@ import type {
   StoredDraftAttachment,
   TargetPostResult,
 } from "./types";
-import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
 function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
   // 共有用の本文・画像はその場限りの操作に使うだけなので、履歴には残さない
@@ -38,6 +38,16 @@ interface StoredDraftRecord {
   updatedAt: string;
 }
 
+function resolveStorageFractionDigits(
+  unitIndex: number,
+  value: number,
+): number {
+  if (unitIndex === 0 || value >= 100) {
+    return 0;
+  }
+  return value >= 10 ? 1 : 2;
+}
+
 /** バイト数を人間が読みやすい単位（B / KB / MB / GB）へ整形する */
 export function formatStorageBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) {
@@ -50,12 +60,13 @@ export function formatStorageBytes(bytes: number): string {
     value /= 1024;
     unitIndex += 1;
   }
-  const digits = unitIndex === 0 ? 0 : value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const digits = resolveStorageFractionDigits(unitIndex, value);
   return `${value.toFixed(digits)} ${units[unitIndex]}`;
 }
 
 /**
  * オフライン起動に必要な Workbox プリキャッシュなど、削除から保護すべきキャッシュキーかどうかを判定する。
+ *
  * @param key Cache Storage のキー名
  */
 export function isProtectedBrowserCacheKey(key: string): boolean {
@@ -64,6 +75,8 @@ export function isProtectedBrowserCacheKey(key: string): boolean {
 
 interface StorageManagerLike {
   estimate?: () => Promise<StorageEstimate>;
+  persist?: () => Promise<boolean>;
+  persisted?: () => Promise<boolean>;
 }
 
 interface CacheStorageLike {
@@ -71,49 +84,93 @@ interface CacheStorageLike {
   delete(cacheName: string): Promise<boolean>;
 }
 
-/**
- * IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。
- */
+function generateStorageRecordId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function waitForRequest<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(
+        request.error ?? new Error("IndexedDB リクエストに失敗しました。"),
+      );
+  });
+}
+
+function waitForTransaction(transaction: IDBTransaction): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onerror = () =>
+      reject(
+        transaction.error ??
+          new Error("IndexedDB トランザクションに失敗しました。"),
+      );
+    transaction.onabort = () =>
+      reject(
+        transaction.error ??
+          new Error("IndexedDB トランザクションが中断されました。"),
+      );
+  });
+}
+
+/** IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。 */
 export class StorageService {
   private dbPromise: Promise<IDBDatabase> | null = null;
+  private readonly defaultStorageManager?: StorageManagerLike;
+  private readonly protectedCachePrefix = "workbox-precache";
+  private readonly jsonlLineDelimiter = "\n";
+  private readonly idGenerator: () => string = generateStorageRecordId;
 
   /**
    * ブラウザへ永続ストレージ保護を要求し、スマホPWAでのデータ自動削除を抑制する。
+   *
    * @returns 永続化が許可または既に有効であれば `true`
    */
   async requestPersistentStorage(): Promise<boolean> {
-    if (typeof navigator === "undefined" || !navigator.storage?.persist) {
+    const storageApi =
+      this.defaultStorageManager ??
+      (typeof navigator !== "undefined" ? navigator.storage : undefined);
+    if (!storageApi?.persist) {
       return false;
     }
 
     try {
-      const alreadyPersisted = await navigator.storage.persisted?.();
+      const alreadyPersisted = await storageApi.persisted?.();
       if (alreadyPersisted) {
         return true;
       }
-      return await navigator.storage.persist();
+      return await storageApi.persist();
     } catch {
       return false;
     }
   }
 
   /**
-   * `navigator.storage.estimate()` を用いて現在のストレージ使用量・割り当て容量を取得する。
-   * 非対応環境またはエラー時は `{ supported: false }` を返す。
+   * `navigator.storage.estimate()` を用いて現在のストレージ使用量・割り当て容量を取得する。 非対応環境またはエラー時は
+   * `{ supported: false }` を返す。
+   *
    * @param storageApi テスト用ストレージマネージャ差し替え
    */
   async estimateStorageUsage(
-    storageApi: StorageManagerLike | undefined = typeof navigator !==
-    "undefined"
-      ? navigator.storage
-      : undefined,
+    storageApi?: StorageManagerLike,
   ): Promise<StorageUsageEstimate> {
-    if (!storageApi || typeof storageApi.estimate !== "function") {
+    const resolvedApi =
+      storageApi ??
+      this.defaultStorageManager ??
+      (typeof navigator !== "undefined" ? navigator.storage : undefined);
+    if (!resolvedApi || typeof resolvedApi.estimate !== "function") {
       return { supported: false };
     }
 
     try {
-      const estimate = await storageApi.estimate();
+      const estimate = await resolvedApi.estimate();
       const usageBytes =
         typeof estimate.usage === "number" && Number.isFinite(estimate.usage)
           ? estimate.usage
@@ -159,20 +216,19 @@ export class StorageService {
     }
   }
 
-  /**
-   * `ng_word_lists` ストアにキャッシュされている共有 NG ワード辞書を全削除する。
-   */
+  /** `ng_word_lists` ストアにキャッシュされている共有 NG ワード辞書を全削除する。 */
   async clearNgWordLists(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
-   * ブラウザの Cache Storage から再取得可能なキャッシュ（ローカルモデル等）を削除し、削除件数を返す。
-   * PWA のオフライン起動を破壊しないよう `workbox-precache*` は保護して残す。
+   * ブラウザの Cache Storage から再取得可能なキャッシュ（ローカルモデル等）を削除し、削除件数を返す。 PWA
+   * のオフライン起動を破壊しないよう `workbox-precache*` は保護して残す。
+   *
    * @param cacheApi テスト用 CacheStorage 差し替え
    */
   async clearBrowserCaches(
@@ -192,7 +248,10 @@ export class StorageService {
       const keys = await cacheApi.keys();
       let deletedCount = 0;
       for (const key of keys) {
-        if (isProtectedBrowserCacheKey(key)) {
+        if (
+          key.toLowerCase().startsWith(this.protectedCachePrefix) ||
+          isProtectedBrowserCacheKey(key)
+        ) {
           continue;
         }
         if (await cacheApi.delete(key)) {
@@ -206,8 +265,8 @@ export class StorageService {
   }
 
   /**
-   * 入力中の下書き（本文および無変換の添付ファイル）を `drafts` ストアへ保存する。
-   * 本文・添付がともに空の場合は既存の下書きを削除する。
+   * 入力中の下書き（本文および無変換の添付ファイル）を `drafts` ストアへ保存する。 本文・添付がともに空の場合は既存の下書きを削除する。
+   *
    * @param text 入力中の本文
    * @param files 添付中のファイル一覧
    */
@@ -237,11 +296,12 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
    * `drafts` ストアに保存されている下書きを読み込み、`File` 配列へ復元する。
+   *
    * @returns 下書きが存在すれば復元結果、存在しなければ `null`
    */
   async loadDraft(): Promise<RestoredDraft | null> {
@@ -249,7 +309,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_DRAFTS, "readonly");
     const store = transaction.objectStore(STORE_DRAFTS);
 
-    const raw = await this.waitForRequest<StoredDraftRecord | undefined>(
+    const raw = await waitForRequest<StoredDraftRecord | undefined>(
       store.get(CURRENT_DRAFT_ID) as IDBRequest<StoredDraftRecord | undefined>,
     );
 
@@ -272,19 +332,18 @@ export class StorageService {
     };
   }
 
-  /**
-   * 保存中の下書きを `drafts` ストアから削除する。
-   */
+  /** 保存中の下書きを `drafts` ストアから削除する。 */
   async clearDraft(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_DRAFTS, "readwrite");
     const store = transaction.objectStore(STORE_DRAFTS);
     store.delete(CURRENT_DRAFT_ID);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
    * `drop` 判定または手動退避された文面を `private_logs` ストアへ保存する。
+   *
    * @param input 保存する非公開ログ本体
    * @returns ID・タイムスタンプを付与して保存したレコード
    */
@@ -296,7 +355,7 @@ export class StorageService {
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
 
     const record: PrivateLogRecord = {
-      id: this.generateId(),
+      id: this.idGenerator(),
       text: input.text,
       reason: input.reason,
       status: input.status,
@@ -305,12 +364,13 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
     return record;
   }
 
   /**
    * `private_logs` ストアから非公開ログ全件を新しい順で読み込む。
+   *
    * @returns 新しい順に並んだ非公開ログ配列
    */
   async loadPrivateLogs(): Promise<PrivateLogRecord[]> {
@@ -318,7 +378,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readonly");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
 
-    const records = await this.waitForRequest<PrivateLogRecord[]>(
+    const records = await waitForRequest<PrivateLogRecord[]>(
       store.getAll() as IDBRequest<PrivateLogRecord[]>,
     );
 
@@ -327,6 +387,7 @@ export class StorageService {
 
   /**
    * 削除直後の Undo 用に、既存ID・日時を保ったまま非公開ログを再保存する。
+   *
    * @param record 復元する非公開ログレコード
    */
   async restorePrivateLog(record: PrivateLogRecord): Promise<void> {
@@ -337,11 +398,12 @@ export class StorageService {
       ...record,
       fileNames: [...record.fileNames],
     });
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
    * 指定IDの非公開ログを1件削除する。
+   *
    * @param id 削除対象のログID
    */
   async removePrivateLog(id: string): Promise<void> {
@@ -349,32 +411,33 @@ export class StorageService {
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
     store.delete(id);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
-  /**
-   * `private_logs` ストア内の非公開ログを全件削除する。
-   */
+  /** `private_logs` ストア内の非公開ログを全件削除する。 */
   async clearPrivateLogs(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
     const store = transaction.objectStore(STORE_PRIVATE_LOGS);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
    * 非公開ログ配列を1行1JSONの JSONL 文字列へ変換する。
+   *
    * @param logs 変換対象の非公開ログ配列
    * @returns 改行区切りの JSONL 文字列
    */
   formatPrivateLogsAsJsonl(logs: PrivateLogRecord[]): string {
-    return logs.map((record) => JSON.stringify(record)).join("\n");
+    return logs
+      .map((record) => JSON.stringify(record))
+      .join(this.jsonlLineDelimiter);
   }
 
   /**
-   * JSONL 文字列から有効な非公開ログレコード一覧を解析する。
-   * 不正な行は無視して件数をカウントする。
+   * JSONL 文字列から有効な非公開ログレコード一覧を解析する。 不正な行は無視して件数をカウントする。
+   *
    * @param jsonlText 読み込んだ JSONL テキスト
    */
   parsePrivateLogsFromJsonl(jsonlText: string): {
@@ -407,7 +470,7 @@ export class StorageService {
         const id =
           typeof item.id === "string" && item.id.trim().length > 0
             ? item.id.trim()
-            : this.generateId();
+            : this.idGenerator();
         const reason = typeof item.reason === "string" ? item.reason : "";
         const status: "drop" | "manual" =
           item.status === "drop" ? "drop" : "manual";
@@ -440,6 +503,7 @@ export class StorageService {
 
   /**
    * JSONL 文字列を解析し、重複IDを除外して `private_logs` ストアへ取り込む。
+   *
    * @param jsonlText 読み込んだ JSONL テキスト
    */
   async importPrivateLogsFromJsonl(
@@ -476,7 +540,7 @@ export class StorageService {
       for (const record of toInsert) {
         store.put(record);
       }
-      await this.waitForTransaction(transaction);
+      await waitForTransaction(transaction);
     }
 
     return {
@@ -488,6 +552,7 @@ export class StorageService {
 
   /**
    * 非公開ログ一覧を JSONL ファイルとしてブラウザからダウンロードする。
+   *
    * @param logs エクスポート対象の非公開ログ配列
    */
   exportPrivateLogsAsJsonl(logs: PrivateLogRecord[]): void {
@@ -522,6 +587,7 @@ export class StorageService {
 
   /**
    * SNS送信結果の履歴を `post_history` ストアへ保存する。
+   *
    * @param input 保存する投稿履歴データ
    * @returns ID・タイムスタンプを付与して保存した履歴レコード
    */
@@ -533,7 +599,7 @@ export class StorageService {
     const store = transaction.objectStore(STORE_POST_HISTORY);
 
     const record: PostHistoryRecord = {
-      id: this.generateId(),
+      id: this.idGenerator(),
       text: input.text,
       fileNames: [...input.fileNames],
       filterStatus: input.filterStatus,
@@ -543,12 +609,13 @@ export class StorageService {
     };
 
     store.put(record);
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
     return record;
   }
 
   /**
    * `post_history` ストアから投稿履歴を新しい順で読み込む。
+   *
    * @param limit 最大取得件数（デフォルト: 50）
    * @returns 投稿履歴レコード配列
    */
@@ -557,7 +624,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_POST_HISTORY, "readonly");
     const store = transaction.objectStore(STORE_POST_HISTORY);
 
-    const records = await this.waitForRequest<PostHistoryRecord[]>(
+    const records = await waitForRequest<PostHistoryRecord[]>(
       store.getAll() as IDBRequest<PostHistoryRecord[]>,
     );
 
@@ -572,19 +639,18 @@ export class StorageService {
       }));
   }
 
-  /**
-   * `post_history` ストア内の投稿履歴を全件削除する。
-   */
+  /** `post_history` ストア内の投稿履歴を全件削除する。 */
   async clearPostHistory(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_POST_HISTORY, "readwrite");
     const store = transaction.objectStore(STORE_POST_HISTORY);
     store.clear();
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
   /**
    * 取得した公開NGワード辞書キャッシュを `ng_word_lists` ストアへ保存する。
+   *
    * @param record 保存する辞書キャッシュレコード
    */
   async saveNgWordList(record: CachedNgWordList): Promise<void> {
@@ -598,30 +664,29 @@ export class StorageService {
       fetchedAt: record.fetchedAt,
       etag: record.etag,
     });
-    await this.waitForTransaction(transaction);
+    await waitForTransaction(transaction);
   }
 
-  /**
-   * `ng_word_lists` ストアからキャッシュ済みNGワード辞書を全件読み込む。
-   */
+  /** `ng_word_lists` ストアからキャッシュ済みNGワード辞書を全件読み込む。 */
   async loadNgWordLists(): Promise<CachedNgWordList[]> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
-    return this.waitForRequest<CachedNgWordList[]>(
+    return waitForRequest<CachedNgWordList[]>(
       store.getAll() as IDBRequest<CachedNgWordList[]>,
     );
   }
 
   /**
    * 指定IDのNGワード辞書キャッシュを1件読み込む。
+   *
    * @param id 購読エントリID
    */
   async loadNgWordList(id: string): Promise<CachedNgWordList | null> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
-    const raw = await this.waitForRequest<CachedNgWordList | undefined>(
+    const raw = await waitForRequest<CachedNgWordList | undefined>(
       store.get(id) as IDBRequest<CachedNgWordList | undefined>,
     );
     return raw ?? null;
@@ -629,6 +694,7 @@ export class StorageService {
 
   /**
    * 指定IDのNGワード辞書キャッシュを `ng_word_lists` ストアから削除する。
+   *
    * @param id 削除対象の購読エントリID
    */
   async removeNgWordList(id: string): Promise<void> {
@@ -636,17 +702,7 @@ export class StorageService {
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
     const store = transaction.objectStore(STORE_NG_WORD_LISTS);
     store.delete(id);
-    await this.waitForTransaction(transaction);
-  }
-
-  private generateId(): string {
-    if (
-      typeof crypto !== "undefined" &&
-      typeof crypto.randomUUID === "function"
-    ) {
-      return crypto.randomUUID();
-    }
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    await waitForTransaction(transaction);
   }
 
   private openDatabase(): Promise<IDBDatabase> {
@@ -707,32 +763,6 @@ export class StorageService {
     });
 
     return this.dbPromise;
-  }
-
-  private waitForRequest<T>(request: IDBRequest<T>): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () =>
-        reject(
-          request.error ?? new Error("IndexedDB リクエストに失敗しました。"),
-        );
-    });
-  }
-
-  private waitForTransaction(transaction: IDBTransaction): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () =>
-        reject(
-          transaction.error ??
-            new Error("IndexedDB トランザクションに失敗しました。"),
-        );
-      transaction.onabort = () =>
-        reject(
-          transaction.error ??
-            new Error("IndexedDB トランザクションが中断されました。"),
-        );
-    });
   }
 }
 

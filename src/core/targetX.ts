@@ -1,3 +1,4 @@
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 import { validateImageDimensions } from "./mediaTypes";
 import type {
   PostPayload,
@@ -5,7 +6,6 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
 /** X（t.co）における URL 1件あたりの固定換算文字数 */
 export const X_URL_WEIGHTED_LENGTH = 23;
@@ -37,6 +37,7 @@ function countNonUrlSegmentWeight(segment: string): number {
 /**
  * X（旧Twitter）の加重文字数仕様（CJK・全角・絵文字は 2 ウェイト、URL は長さに関わらず 23 文字換算）で
  * 投稿本文の換算文字数を計算する。
+ *
  * @param text 計測対象の投稿本文
  */
 export function countXWeightedLength(text: string): number {
@@ -136,6 +137,7 @@ async function convertAvifForX(file: File): Promise<File> {
 
 /**
  * 本文を引き渡した X の投稿画面（公式 Web 画面、スマホでは公式アプリ）の URL を組み立てる。
+ *
  * @param text 投稿本文
  */
 export function buildXIntentUrl(text: string): string {
@@ -162,10 +164,10 @@ export type XShareOutcome =
   | "unsupported";
 
 /**
- * 端末の共有シート（Web Share API）で本文と画像を X へ渡す。
- * 画像付きの共有に対応しない環境（多くの PC ブラウザ等）では `unsupported` を返し、
- * 呼び出し側で投稿画面を開く方式と画像の保存・コピー補助へ切り替える。
+ * 端末の共有シート（Web Share API）で本文と画像を X へ渡す。 画像付きの共有に対応しない環境（多くの PC ブラウザ等）では
+ * `unsupported` を返し、 呼び出し側で投稿画面を開く方式と画像の保存・コピー補助へ切り替える。
  * 利用者の操作（クリック等）の中から呼び出すこと。
+ *
  * @param payload 共有する本文と画像
  * @param nav 共有に使う `navigator`（テスト時の差し替え用）
  */
@@ -173,7 +175,7 @@ export async function shareToX(
   payload: { text: string; files: readonly File[] },
   nav: ShareCapableNavigator | undefined = typeof navigator === "undefined"
     ? undefined
-    : (navigator as ShareCapableNavigator),
+    : navigator,
 ): Promise<XShareOutcome> {
   if (!nav || typeof nav.share !== "function") {
     return "unsupported";
@@ -207,8 +209,7 @@ export async function shareToX(
 }
 
 /**
- * X（旧Twitter）向け投稿アダプタ。
- * X の API 連携は行わず、送信時には本文と画像を共有用に準備するだけとする。
+ * X（旧Twitter）向け投稿アダプタ。 X の API 連携は行わず、送信時には本文と画像を共有用に準備するだけとする。
  * 実際の共有は結果画面のボタン（利用者の操作）から `shareToX` で端末の共有シートを開くか、
  * 非対応環境では投稿画面を開いて画像を保存・コピーしてもらう。
  */
@@ -217,6 +218,7 @@ export class XTargetService implements TargetAdapter {
 
   /**
    * 文字数を確認し、共有用の本文・画像（AVIF は JPEG へ変換したコピー）と投稿画面 URL を返す。
+   *
    * @param target 投稿先の X 設定
    * @param payload 投稿本文と添付ファイル一覧
    */

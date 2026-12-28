@@ -1,25 +1,6 @@
-/** poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス */
-import { aiProviderRegistry } from "../core/aiProviderRegistry";
-import { ngWordService } from "../core/filterNgWordService";
-import { imageConverterService } from "../core/mediaConverter";
-import type { ImageConvertProgress } from "../core/mediaTypes";
-import { DraftSyncController } from "../core/storageDraftSync";
-import { settingsService } from "../core/storageSettings";
-import { storageService } from "../core/storageService";
-import { postDispatcherService } from "../core/targetDispatcher";
-import { themeService } from "../core/themeService";
-import type {
-  ActiveView,
-  AppSettings,
-  CachedNgWordList,
-  FilterDecision,
-  NgWordCheckResult,
-  PostHistoryRecord,
-  PrivateLogRecord,
-  SetupIssue,
-  TargetPostResult,
-} from "../core/types";
 import { runViewTransition } from "@ankred/toolkit-ui/svelte";
+/** Poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス */
+import { aiProviderRegistry } from "../core/aiProviderRegistry";
 import {
   copyTextWithFeedback,
   importPrivateLogsAction,
@@ -30,19 +11,19 @@ import {
 import type { ArchiveActionsHost } from "../core/appArchiveActions";
 import { initializeAppState } from "../core/appBootstrap";
 import {
-  cycleThemeAction,
-  requestCloseSettingsAction,
-  toggleAiFilterAction,
-  toggleTargetChipAction,
-} from "../core/appSettingsActions";
-import type { SettingsActionsHost } from "../core/appSettingsActions";
-import {
   retryFailedTargetsAction,
   savePrivateLogAndResetAction,
   startDispatchWithLimitCheckAction,
 } from "../core/appDispatchActions";
 import type { DispatchActionsHost } from "../core/appDispatchActions";
 import { runAiFilterOrDispatchFlow } from "../core/appFilterFlow";
+import {
+  cycleThemeAction,
+  requestCloseSettingsAction,
+  toggleAiFilterAction,
+  toggleTargetChipAction,
+} from "../core/appSettingsActions";
+import type { SettingsActionsHost } from "../core/appSettingsActions";
 import {
   buildFilterViewModel,
   buildPrivateLogItems,
@@ -61,6 +42,25 @@ import type {
   TargetChipViewModel,
   TargetMeterViewModel,
 } from "../core/appVmTypes";
+import { ngWordService } from "../core/filterNgWordService";
+import { imageConverterService } from "../core/mediaConverter";
+import type { ImageConvertProgress } from "../core/mediaTypes";
+import { DraftSyncController } from "../core/storageDraftSync";
+import { storageService } from "../core/storageService";
+import { settingsService } from "../core/storageSettings";
+import { postDispatcherService } from "../core/targetDispatcher";
+import { themeService } from "../core/themeService";
+import type {
+  ActiveView,
+  AppSettings,
+  CachedNgWordList,
+  FilterDecision,
+  NgWordCheckResult,
+  PostHistoryRecord,
+  PrivateLogRecord,
+  SetupIssue,
+  TargetPostResult,
+} from "../core/types";
 import type { OnboardingStepId } from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
 
@@ -75,9 +75,21 @@ export type {
   TargetMeterViewModel,
 };
 
+const THEME_ICONS: Record<AppSettings["themePreference"], string> = {
+  dark: "dark_mode",
+  light: "light_mode",
+  auto: "contrast",
+};
+
+const THEME_LABELS: Record<AppSettings["themePreference"], string> = {
+  dark: "ダーク",
+  light: "ライト",
+  auto: "自動",
+};
+
 /**
- * `poto` アプリケーション全体の状態・派生データ・イベントハンドラ・
- * 初回セットアップ制御・OAuth/MiAuth コールバック復帰・送信パイプラインを集約する状態クラス。
+ * `poto` アプリケーション全体の状態・派生データ・イベントハンドラ・ 初回セットアップ制御・OAuth/MiAuth
+ * コールバック復帰・送信パイプラインを集約する状態クラス。
  */
 export class AppState {
   settings = $state<AppSettings>(settingsService.loadSettings());
@@ -127,20 +139,8 @@ export class AppState {
   readonly failedRetryCount = $derived(
     this.retryContext?.failedTargetIds.length ?? 0,
   );
-  readonly themeIcon = $derived(
-    this.settings.themePreference === "dark"
-      ? "dark_mode"
-      : this.settings.themePreference === "light"
-        ? "light_mode"
-        : "contrast",
-  );
-  readonly themeLabel = $derived(
-    this.settings.themePreference === "dark"
-      ? "ダーク"
-      : this.settings.themePreference === "light"
-        ? "ライト"
-        : "自動",
-  );
+  readonly themeIcon = $derived(THEME_ICONS[this.settings.themePreference]);
+  readonly themeLabel = $derived(THEME_LABELS[this.settings.themePreference]);
   readonly overLimitTargets = $derived.by(() =>
     postDispatcherService.getOverLimitTargets(
       this.settings.targets,

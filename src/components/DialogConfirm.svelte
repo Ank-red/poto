@@ -88,6 +88,9 @@
 <style>
   .confirm-dialog {
     inset: 50% auto auto 50%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
     inline-size: min(440px, calc(100vw - 2rem));
     max-block-size: min(
       calc(
@@ -96,9 +99,6 @@
       640px
     );
     transform: translate(-50%, calc(-50% - 1.5rem));
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
   }
 
   .confirm-dialog.active {
@@ -117,14 +117,14 @@
   }
 
   .detail-list {
-    padding: 0.7rem 0.9rem 0.7rem 1.65rem;
-    border-radius: 0.7rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    font-size: 0.84rem;
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    padding: 0.7rem 0.9rem 0.7rem 1.65rem;
+    font-size: 0.84rem;
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.7rem;
   }
 
   .dialog-actions {
@@ -132,7 +132,7 @@
   }
 
   .is-warning {
-    background: var(--poto-amber);
     color: var(--poto-on-amber);
+    background: var(--poto-amber);
   }
 </style>

@@ -586,8 +586,8 @@
 
   .input-grow {
     flex: 1 1 240px;
-    min-width: 0;
     inline-size: 100%;
+    min-width: 0;
   }
 
   .mode-nav {
@@ -605,15 +605,15 @@
     display: flex;
     flex-direction: column;
     gap: 0.85rem;
-    padding: 0.95rem;
-    border-radius: 0.9rem;
-    background: var(--surface-container);
     min-width: 0;
+    padding: 0.95rem;
+    background: var(--surface-container);
+    border-radius: 0.9rem;
   }
 
   .target-card-head {
-    padding-bottom: 0.25rem;
     align-items: center;
+    padding-bottom: 0.25rem;
   }
 
   .card-order-actions {
@@ -621,8 +621,8 @@
   }
 
   .order-btn {
-    padding-inline: 0.42rem;
     min-inline-size: 2rem;
+    padding-inline: 0.42rem;
   }
 
   .order-btn i {
@@ -630,22 +630,22 @@
   }
 
   .type-tag {
+    padding: 0.16rem 0.5rem;
     font-family: var(--font-mono);
     font-size: 0.74rem;
     font-weight: 700;
-    padding: 0.16rem 0.5rem;
-    border-radius: 0.4rem;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 0.4rem;
   }
 
   .handle-badge {
+    padding: 0.12rem 0.5rem;
     font-family: var(--font-mono);
     font-size: 0.74rem;
-    padding: 0.12rem 0.5rem;
-    border-radius: 999px;
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
+    border-radius: 999px;
   }
 
   .delete-btn {
@@ -672,10 +672,10 @@
     block-size: 1.65rem;
     padding: 0 0.6rem;
     font-size: 0.74rem;
-    border-radius: 999px;
-    background: var(--surface-container-high);
     color: var(--on-surface-variant);
+    background: var(--surface-container-high);
     border: 1px solid var(--outline-variant);
+    border-radius: 999px;
   }
 
   .group-quick-chip:active {
@@ -683,14 +683,14 @@
   }
 
   .group-quick-chip.is-selected {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
     border-color: var(--primary);
   }
 
   .group-quick-chip.is-clear {
-    background: transparent;
     color: var(--error);
+    background: transparent;
     border-color: color-mix(in srgb, var(--error) 40%, transparent);
   }
 
@@ -701,13 +701,13 @@
   }
 
   .field-hint {
+    max-inline-size: 100%;
+    min-width: 0;
     font-size: 0.76rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
     white-space: normal;
-    min-width: 0;
-    max-inline-size: 100%;
     word-break: break-word;
+    color: var(--on-surface-variant);
   }
 
   .field-hint.is-ok {

@@ -32,9 +32,7 @@ function hashWordListFingerprint(words: readonly string[]): string {
   return `${words.length}:${totalChars}:${(h1 >>> 0).toString(16)}:${(h2 >>> 0).toString(16)}`;
 }
 
-/**
- * 現在の NG ワード設定とキャッシュ状態から、オートマトン再利用判定用のフィンガープリントを生成する。
- */
+/** 現在の NG ワード設定とキャッシュ状態から、オートマトン再利用判定用のフィンガープリントを生成する。 */
 export function computeDictionaryFingerprint(
   settings: NgWordSettings,
   cachedLists: Readonly<Record<string, CachedNgWordList>>,
@@ -60,9 +58,7 @@ export function computeDictionaryFingerprint(
   return parts.join("\u001e");
 }
 
-/**
- * 辞書フェッチ用のタイムアウト付き `AbortSignal` を生成する。
- */
+/** 辞書フェッチ用のタイムアウト付き `AbortSignal` を生成する。 */
 export function createFetchTimeoutSignal(timeoutMs: number): {
   signal: AbortSignal;
   cleanup: () => void;
@@ -91,9 +87,7 @@ export function createFetchTimeoutSignal(timeoutMs: number): {
   };
 }
 
-/**
- * レスポンスボディをバイト数上限付きで UTF-8 テキストとして安全に読み込む。
- */
+/** レスポンスボディをバイト数上限付きで UTF-8 テキストとして安全に読み込む。 */
 export async function readResponseTextWithLimit(
   response: Response,
   maxBytes: number,
@@ -148,9 +142,7 @@ export async function readResponseTextWithLimit(
   }
 }
 
-/**
- * ASCII 英数字の NG ワードが前後の英数字と連結していない（単語境界を満たす）かを判定する。
- */
+/** ASCII 英数字の NG ワードが前後の英数字と連結していない（単語境界を満たす）かを判定する。 */
 export function isAsciiBoundaryValid(
   normalizedText: string,
   start: number,

@@ -1,12 +1,12 @@
 /** OAuth / MiAuth リダイレクト待機中の sessionStorage セッション情報を安全に保存・消費するヘルパー */
 
-/** sessionStorage で共有する MiAuth 一時保存キー */
+/** SessionStorage で共有する MiAuth 一時保存キー */
 export const PENDING_MIAUTH_KEY = "poto:miauth:pending";
 
-/** sessionStorage で共有する Mastodon OAuth 一時保存キー */
+/** SessionStorage で共有する Mastodon OAuth 一時保存キー */
 export const PENDING_MASTODON_OAUTH_KEY = "poto:mastodon:oauth:pending";
 
-/** sessionStorage に一時保存する Misskey MiAuth 待機情報 */
+/** SessionStorage に一時保存する Misskey MiAuth 待機情報 */
 export interface PendingMiAuthSession {
   /** MiAuth 用に生成した一意セッションID */
   sessionId: string;
@@ -18,7 +18,7 @@ export interface PendingMiAuthSession {
   returnTo: "onboarding" | "settings" | "compose";
 }
 
-/** sessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報 */
+/** SessionStorage に一時保存する Mastodon OAuth 2.0 PKCE 待機情報 */
 export interface PendingMastodonOAuthSession {
   /** CSRF 防止用 state 文字列 */
   state: string;
@@ -38,9 +38,7 @@ export interface PendingMastodonOAuthSession {
   returnTo: "onboarding" | "settings" | "compose";
 }
 
-/**
- * 認可フロー用のランダムセッション UUID を生成する。
- */
+/** 認可フロー用のランダムセッション UUID を生成する。 */
 export function createAuthSessionId(): string {
   if (
     typeof crypto !== "undefined" &&
@@ -52,8 +50,8 @@ export function createAuthSessionId(): string {
 }
 
 /**
- * 認可待機セッションを `sessionStorage` へ保存する。
- * 書き込み不可環境では明確なエラーを送出する。
+ * 認可待機セッションを `sessionStorage` へ保存する。 書き込み不可環境では明確なエラーを送出する。
+ *
  * @param key ストレージキー
  * @param payload 保存する待機セッション情報
  * @param serviceLabel エラーメッセージ用の認可方式名（例: `"MiAuth"`）
@@ -74,6 +72,7 @@ export function savePendingAuthSession<T>(
 
 /**
  * 認可待機セッションを `sessionStorage` から読み出して即座に削除する（ワンタイム消費）。
+ *
  * @param key ストレージキー
  */
 export function consumePendingAuthSession<T>(

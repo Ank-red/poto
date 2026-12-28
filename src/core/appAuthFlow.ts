@@ -1,3 +1,5 @@
+import { cleanCurrentUrlQuery } from "./appViewModels";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 /** MiAuth / Mastodon OAuth 2.0 PKCE コールバック復帰フローを処理するヘルパー */
 import {
   consumePendingAuthSession,
@@ -14,8 +16,6 @@ import {
   resolveValidatedMiAuthSessionId,
 } from "./targetMisskey";
 import type { AppSettings } from "./types";
-import { cleanCurrentUrlQuery } from "./appViewModels";
-import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 
 /** OAuth コールバック完了時の復帰先・通知・設定更新コールバック群 */
 export interface AuthRedirectHost {
@@ -26,9 +26,7 @@ export interface AuthRedirectHost {
   openSettingsFromCompose: () => void;
 }
 
-/**
- * URL クエリを確認し、MiAuth または Mastodon OAuth コールバックであれば処理を実行する。
- */
+/** URL クエリを確認し、MiAuth または Mastodon OAuth コールバックであれば処理を実行する。 */
 export async function handleOAuthRedirectFlow(
   host: AuthRedirectHost,
 ): Promise<boolean> {

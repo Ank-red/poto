@@ -212,6 +212,9 @@
 <style>
   .lightbox-dialog {
     inset: 50% auto auto 50%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
     inline-size: min(760px, calc(100vw - 1.5rem));
     max-block-size: min(
       calc(
@@ -219,11 +222,8 @@
       ),
       840px
     );
-    transform: translate(-50%, calc(-50% - 1.5rem));
     padding: 0.9rem 1rem;
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
+    transform: translate(-50%, calc(-50% - 1.5rem));
   }
 
   .lightbox-dialog.active {
@@ -237,24 +237,24 @@
 
   .format-badge-inline {
     padding: 2px 6px;
-    border-radius: 6px;
-    background: rgba(16, 18, 22, 0.78);
-    color: #e2e4ea;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 600;
+    color: #e2e4ea;
+    background: rgba(16, 18, 22, 0.78);
+    border-radius: 6px;
   }
 
   .format-badge-inline.is-avif {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .lightbox-title {
-    font-size: 0.88rem;
-    font-weight: 600;
     min-width: 0;
     overflow: hidden;
+    font-size: 0.88rem;
+    font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
@@ -267,14 +267,14 @@
   }
 
   .lightbox-stage {
-    flex: 1 1 auto;
-    min-height: 180px;
     display: flex;
-    align-items: center;
+    flex: 1 1 auto;
     justify-content: center;
+    align-items: center;
+    min-height: 180px;
     overflow: hidden;
-    border-radius: 0.6rem;
     background: rgba(8, 10, 14, 0.85);
+    border-radius: 0.6rem;
   }
 
   .lightbox-stage img,

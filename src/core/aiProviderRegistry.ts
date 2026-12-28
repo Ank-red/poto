@@ -1,38 +1,34 @@
 import { browserAiFilterProvider } from "./aiBrowserProvider";
 import { geminiFilterProvider } from "./aiGeminiProvider";
 import { localGemmaFilterProvider } from "./aiLocalGemmaProvider";
-import type { FilterDecision } from "./types";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiProviderAvailability,
   AiProviderId,
 } from "./aiTypes";
+import type { FilterDecision } from "./types";
 
 /** AI フィルタを無効化するダミープロバイダ */
-class NoneFilterProvider implements AiFilterProvider {
-  readonly id = "none" as const;
-  readonly label = "AI フィルタを使わない";
-  readonly description =
-    "AI による文面チェックをスキップし、そのまま送信します（ローカル NG ワード辞書は独立して動作します）。";
-
+const noneFilterProvider: AiFilterProvider = {
+  id: "none",
+  label: "AI フィルタを使わない",
+  description:
+    "AI による文面チェックをスキップし、そのまま送信します（ローカル NG ワード辞書は独立して動作します）。",
   async checkAvailability(): Promise<AiProviderAvailability> {
     return {
       status: "available",
       ready: true,
       reason: "AI 判定なしで投稿します。",
     };
-  }
-
+  },
   async evaluate(_request: AiEvaluateRequest): Promise<FilterDecision> {
     return {
       status: "pass",
       reason: "AI フィルタが無効のためそのまま通過しました。",
     };
-  }
-}
-
-const noneFilterProvider = new NoneFilterProvider();
+  },
+};
 
 /** UI 表示・推奨順の標準プロバイダ並び順 */
 const AI_PROVIDER_ORDER: readonly AiProviderId[] = [
@@ -42,9 +38,7 @@ const AI_PROVIDER_ORDER: readonly AiProviderId[] = [
   "none",
 ];
 
-/**
- * 複数の AI フィルタプロバイダを統一インターフェースで管理するレジストリクラス。
- */
+/** 複数の AI フィルタプロバイダを統一インターフェースで管理するレジストリクラス。 */
 export class AiProviderRegistry {
   private readonly providers: Record<AiProviderId, AiFilterProvider>;
 
@@ -97,22 +91,20 @@ export class AiProviderRegistry {
     >;
   }
 
-  /**
-   * 現在の端末の可用性マップからデフォルト推奨プロバイダを決定する。
-   * ブラウザ組み込み AI が利用可能またはダウンロード可能な環境では最優先推奨とする。
-   */
+  /** 現在の端末の可用性マップからデフォルト推奨プロバイダを決定する。 ブラウザ組み込み AI が利用可能またはダウンロード可能な環境では最優先推奨とする。 */
   resolveRecommendedProvider(
     availabilities: Readonly<Record<AiProviderId, AiProviderAvailability>>,
   ): AiProviderId {
-    const browserStatus = availabilities["browser-builtin"]?.status;
+    const browserId = this.providers["browser-builtin"].id;
+    const browserStatus = availabilities[browserId]?.status;
     if (
       browserStatus === "available" ||
       browserStatus === "downloadable" ||
       browserStatus === "downloading"
     ) {
-      return "browser-builtin";
+      return browserId;
     }
-    return "gemini";
+    return this.providers.gemini.id;
   }
 
   /** 全プロバイダが保持するリソース（Worker 等）を解放する */

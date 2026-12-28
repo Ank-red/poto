@@ -1,12 +1,3 @@
-/** 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス */
-import type {
-  CachedNgWordList,
-  NgWordCheckResult,
-  NgWordHighlightSegment,
-  NgWordMatch,
-  NgWordSettings,
-  NgWordSubscription,
-} from "./types";
 import { isDisallowedRemoteHost } from "@ankred/toolkit-dev/security";
 import {
   AhoCorasickAutomaton,
@@ -22,6 +13,15 @@ import {
   isAsciiBoundaryValid,
   readResponseTextWithLimit,
 } from "./filterNgWordStream";
+/** 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス */
+import type {
+  CachedNgWordList,
+  NgWordCheckResult,
+  NgWordHighlightSegment,
+  NgWordMatch,
+  NgWordSettings,
+  NgWordSubscription,
+} from "./types";
 
 export { normalizeNgWordText };
 
@@ -91,6 +91,7 @@ export interface NgWordCacheRepository {
 
 /**
  * 単語リストの項目をトリム・空要素除去・文字数上限(128文字)・語数上限(50,000語)・重複排除して整える。
+ *
  * @param words 元の単語配列
  */
 export function sanitizeWordList(words: readonly string[]): string[] {
@@ -138,8 +139,8 @@ function extractNgWordsFromJson(trimmed: string): string[] | null {
 }
 
 /**
- * 公開辞書テキスト（1行1語・コメント `#` 付き・JSON 配列・`{ words: [] }`・カンマ区切り等）から
- * ワード一覧を抽出する。
+ * 公開辞書テキスト（1行1語・コメント `#` 付き・JSON 配列・`{ words: [] }`・カンマ区切り等）から ワード一覧を抽出する。
+ *
  * @param rawContent ダウンロードまたは貼り付けされた文字列
  */
 export function parseNgWordListContent(rawContent: string): string[] {
@@ -178,6 +179,7 @@ export function parseNgWordListContent(rawContent: string): string[] {
 
 /**
  * テキスト貼り付け入力（改行・カンマ・スペース区切り）を単語配列へ変換する。
+ *
  * @param pastedText ユーザーが貼り付けたテキスト
  */
 export function parsePastedNgWords(pastedText: string): string[] {
@@ -186,15 +188,14 @@ export function parsePastedNgWords(pastedText: string): string[] {
 
 /**
  * 購読先ホスト名がローカル・プライベートネットワーク等の禁止宛先かどうかを判定する。
+ *
  * @param hostname URL のホスト名
  */
 function isDisallowedSubscriptionHost(hostname: string): boolean {
   return isDisallowedRemoteHost(hostname);
 }
 
-/**
- * デフォルトの NG ワード設定（既定プリセット全 ON）を生成する。
- */
+/** デフォルトの NG ワード設定（既定プリセット全 ON）を生成する。 */
 export function createDefaultNgWordSettings(): NgWordSettings {
   return {
     enabled: true,
@@ -204,11 +205,9 @@ export function createDefaultNgWordSettings(): NgWordSettings {
   };
 }
 
-/**
- * 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理を担うサービスクラス。
- * AI 判定の前段で同期・オフライン動作する。
- */
+/** 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理を担うサービスクラス。 AI 判定の前段で同期・オフライン動作する。 */
 export class NgWordService {
+  private readonly requiredProtocol = "https:";
   private cachedFingerprint: string | null = null;
   private cachedAutomaton: AhoCorasickAutomaton<string[]> | null = null;
   private cachedEmpty = false;
@@ -227,9 +226,11 @@ export class NgWordService {
   }
   /**
    * 入力 URL が安全な公開 HTTPS URL か検証して正規化済み URL 文字列を返す。
+   *
    * - `https:` のみ許可
    * - ユーザー情報（`username` / `password`）付き URL を拒否
    * - `localhost` / プライベート IP / リンクローカル / `.local` 等の SSRF 対象宛先を拒否
+   *
    * @param rawUrl 入力された辞書 URL
    */
   normalizeSubscriptionUrl(rawUrl: string): string {
@@ -245,7 +246,7 @@ export class NgWordService {
       throw new Error(`購読 URL の形式が正しくありません: ${rawUrl}`);
     }
 
-    if (parsed.protocol !== "https:") {
+    if (parsed.protocol !== this.requiredProtocol) {
       throw new Error("購読 URL は https:// で指定してください。");
     }
 
@@ -266,6 +267,7 @@ export class NgWordService {
 
   /**
    * カスタム購読エントリを新規作成する。
+   *
    * @param name 表示名（空欄時は URL のホスト＋ファイル名から自動生成）
    * @param rawUrl 購読先 URL
    * @param license 任意のライセンス表記
@@ -298,6 +300,7 @@ export class NgWordService {
 
   /**
    * 指定された購読リストをリモートから取得し、`ETag` による条件付きリクエストでキャッシュを更新する。
+   *
    * @param subscription 購読設定
    * @param existingCache IndexedDB 上の既存キャッシュ（あれば `If-None-Match` に利用）
    */
@@ -325,27 +328,7 @@ export class NgWordService {
         timeout.cleanup();
       }
 
-      // 不透明レスポンスやリダイレクト先の最終 URL を厳格に再検証し、リダイレクト SSRF を遮断する
-      if (response.type === "opaque" || response.type === "opaqueredirect") {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(
-          "リダイレクト先を検証できない応答のため購読辞書の取得を中止しました。",
-        );
-      }
-      if (response.redirected && !response.url) {
-        await response.body?.cancel().catch(() => undefined);
-        throw new Error(
-          "リダイレクト先 URL を確認できないため購読辞書の取得を中止しました。",
-        );
-      }
-      if (response.url) {
-        try {
-          this.normalizeSubscriptionUrl(response.url);
-        } catch (error: unknown) {
-          await response.body?.cancel().catch(() => undefined);
-          throw error;
-        }
-      }
+      await this.verifySubscriptionResponseUrl(response);
 
       const nowIso = new Date().toISOString();
 
@@ -414,6 +397,7 @@ export class NgWordService {
 
   /**
    * 有効な全購読リストを最新化し、IndexedDB キャッシュを更新する。
+   *
    * @param settings NGワード設定
    * @param repository IndexedDB キャッシュリポジトリ
    * @param forceIds 特定IDのみ同期する場合のフィルタ（省略時は有効リスト全件）
@@ -456,8 +440,9 @@ export class NgWordService {
   }
 
   /**
-   * 投稿テキストに対してローカル NG ワード辞書（有効な公開キャッシュ＋カスタムワード−除外ワード）を
-   * NFKC 正規化＋大小文字正規化で同期照合し、ヒット位置とハイライトセグメントを返す。
+   * 投稿テキストに対してローカル NG ワード辞書（有効な公開キャッシュ＋カスタムワード−除外ワード）を NFKC
+   * 正規化＋大小文字正規化で同期照合し、ヒット位置とハイライトセグメントを返す。
+   *
    * @param text 判定対象の投稿本文
    * @param settings NGワード設定
    * @param cachedLists IndexedDB から読み込んだキャッシュ一覧（`id -> CachedNgWordList`）
@@ -574,6 +559,32 @@ export class NgWordService {
       matchedWords,
       segments,
     };
+  }
+
+  /** 不透明レスポンスやリダイレクト先の最終 URL を再検証し、リダイレクト SSRF を遮断する */
+  private async verifySubscriptionResponseUrl(
+    response: Response,
+  ): Promise<void> {
+    if (response.type === "opaque" || response.type === "opaqueredirect") {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(
+        "リダイレクト先を検証できない応答のため購読辞書の取得を中止しました。",
+      );
+    }
+    if (response.redirected && !response.url) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error(
+        "リダイレクト先 URL を確認できないため購読辞書の取得を中止しました。",
+      );
+    }
+    if (response.url) {
+      try {
+        this.normalizeSubscriptionUrl(response.url);
+      } catch (error: unknown) {
+        await response.body?.cancel().catch(() => undefined);
+        throw error;
+      }
+    }
   }
 
   private resolveCachedAutomaton(

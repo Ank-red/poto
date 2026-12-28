@@ -1,20 +1,24 @@
-import type { FilterDecision, FilterRequest } from "./types";
-import { isFilterAbortError, parseFilterDecisionJson } from "./aiPromptBuilder";
 import { geminiFilterProvider } from "./aiGeminiProvider";
+import { isFilterAbortError, parseFilterDecisionJson } from "./aiPromptBuilder";
+import type { FilterDecision, FilterRequest } from "./types";
 
 export { isFilterAbortError };
 
 /**
- * 後方互換用の Gemini フィルタサービスクラス。
- * 実体は `GeminiFilterProvider`（主要4カテゴリ `BLOCK_NONE`・`temperature: 0.2`・原則 `pass` プロンプト）へ委譲する。
+ * 後方互換用の Gemini フィルタサービスクラス。 実体は `GeminiFilterProvider`（主要4カテゴリ
+ * `BLOCK_NONE`・`temperature: 0.2`・原則 `pass` プロンプト）へ委譲する。
  */
 export class GeminiFilterService {
+  private readonly provider = geminiFilterProvider;
+  private readonly decisionParser = parseFilterDecisionJson;
+
   /**
    * 入力テキストと添付件数を評価し、構造化された判定結果を返す。
+   *
    * @param request APIキー・本文・添付件数・カスタム方針・厳格度
    */
   async evaluate(request: FilterRequest): Promise<FilterDecision> {
-    return geminiFilterProvider.evaluate({
+    return this.provider.evaluate({
       apiKey: request.apiKey,
       text: request.text,
       fileCount: request.fileCount,
@@ -26,23 +30,24 @@ export class GeminiFilterService {
   }
 
   /**
-   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、
-   * トークン消費なしでキーの有効性と疎通を簡易確認する。
+   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、 トークン消費なしでキーの有効性と疎通を簡易確認する。
+   *
    * @param apiKey 検証する Gemini APIキー
    */
   async verifyApiKey(
     apiKey: string,
   ): Promise<{ model: string; displayName?: string }> {
-    return geminiFilterProvider.verifyApiKey(apiKey);
+    return this.provider.verifyApiKey(apiKey);
   }
 
   /**
    * モデルの構造化 JSON 文字列を検証・正規化して `FilterDecision` を返す。
+   *
    * @param rawJson モデル出力のJSON文字列
    * @param originalText `revise` 時に修正案が空だった場合のフォールバック原文
    */
   parseDecision(rawJson: string, originalText: string): FilterDecision {
-    return parseFilterDecisionJson(rawJson, originalText);
+    return this.decisionParser(rawJson, originalText);
   }
 }
 

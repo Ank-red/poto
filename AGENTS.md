@@ -1,66 +1,46 @@
 # AGENTS.md — poto (Poto Or Tuck Off)
 
-## 1. 共通規約の参照（作業開始前に必読）
+## 1. 共通規約の参照
 
-本リポジトリでは、`ankred-handler-one`（並列パス `../ankred-handler-one/`）の共通規約を適用する。個別ルールと競合する場合は、本ファイルおよび本リポジトリ内の仕様書を優先する。
+- `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
+- `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
+- `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
 
-- 行動・運用ルール: `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）
-- 共通コーディング規約: `../ankred-handler-one/README/common.md`（ローカル並列配置時のみ参照）
-- 適用スタック規約: `../ankred-handler-one/README/web-svelte.md`（ローカル並列配置時のみ参照）
+---
 
-単体リポジトリのみを開いており `../ankred-handler-one/` が存在しない場合は、本ファイルと [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md) に従って作業する。複数リポジトリにまたがる仕様変更や共通化が必要な場合は、独断で範囲を広げず開発者へ報告すること。
+## 2. プロジェクト概要とディレクトリ構成
 
-## 2. プロジェクト概要・開発運用
+**poto**（_Poto Or Tuck Off_）は、SNS 投稿前のローカル NG ワード辞書＋AI 文面フィルタリングと、AVIF 維持・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA です（Svelte 5 + TypeScript + Vite + Bun + Cloudflare Workers、ライセンス: `GPL-3.0-only`）。
 
-**poto** (_Poto Or Tuck Off_) は、SNS 投稿前のローカル NG ワード辞書＋AI 文面フィルタリングと、AVIF 維持・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA（Svelte 5 + TypeScript + Vite + Bun + Cloudflare Workers）。
+- `README.md`: 利用者向け概要・使い方（アプリ内蔵表示の正本）
+- `README/USAGE.md`: 利用マニュアル（各連携セットアップ・トラブルシューティング）
+- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB / LocalStorage 永続化（`storage*.ts`）、AI フィルタプロバイダ抽象化（`ai*.ts`）、Aho-Corasick 前段 NG ワード辞書（`filter*.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`media*.ts`）、各 SNS 投稿アダプタ（`target*.ts`）
+- `src/states/`: Svelte 5 Runes 状態管理（`appState.svelte.ts`, `settingsState.svelte.ts`, `onboardingState.svelte.ts`, `featureConfigState.svelte.ts`, `sendState.svelte.ts`）
+- `src/components/`: 汎用 UI 部品（`BarTarget.svelte`, `DialogConfirm.svelte`, `DialogSettings.svelte`, `DialogSettingsGuide.svelte`, `FieldSend.svelte`, `FieldAiFilterSettings.svelte`, `FieldImageConvertSettings.svelte`, `FieldNgWordSettings.svelte`）
+- `src/views/`: 画面単位コンポーネント（`Compose.svelte`, `Compose*.svelte`, `PrivateLogs.svelte`, `Onboarding.svelte`）
 
-- エンドユーザー向け概要・使い方（アプリ内蔵表示のソース）: [`README.md`](./README.md)
-- 利用マニュアル: [`README/USAGE.md`](./README/USAGE.md)
-- 開発手順・Worker 設定・リリース運用: [`README/DEVELOPMENT.md`](./README/DEVELOPMENT.md)
-- 設計書: [`README/DESIGN.md`](./README/DESIGN.md)
-- 固有コーディング規約: [`README/CODING_STANDARDS.md`](./README/CODING_STANDARDS.md)
-
-**開発・Git 運用要点**（詳細は `../ankred-handler-one/README/agents.md`（ローカル並列配置時のみ参照）に準拠）:
-
-- **ブランチ・PR 運用**: `prime` ブランチへの直接コミット／直接 push を禁止する。目的別の作業ブランチ（`add/*`・`change/*`・`fix/*`・`remove/*`・`dev/*`）もローカルで `develop` へ統合・push し、完成後に `gh pr create --base prime --head develop` で Pull Request を提出する（最終承認・マージは開発者が実施）。Web / PWA アプリのため LTS ブランチ（`lts/v*`）は設けない。
-- **Worktree 並列運用**: 同一リポジトリ内で複数ブランチを並列実装する場合は `.worktrees/<branch>`（`.gitignore` 対象）で物理分離して作業し、統合後に整理する。
-- **リリース・CI・本番配備（Release-Gated Deploy）**: バージョン更新（`bun run release <patch|minor|major|pre>`）等のリリース処理は開発者が実施し、`prime` マージ後に単一の `.github/workflows/ci.yml` と `ank-dev ci-release` で検証・タグ作成・GitHub Release 公開を行う。本番配備は安定版タグ（`vX.Y.Z`）発行時に連動させる。
-- **コミット規約**: 先頭は `Add:` / `Change:` / `Fix:` / `Remove:` / `Dev:` の 5 種のみ。前 4 種の 1 行目には関数名・ファイル名・技術専門用語を書かず、使う人から見た変化を平易な日本語で記述する。テスト・リファクタ・ドキュメント・CI・バージョン更新はすべて `Dev:` とする。
+---
 
 ## 3. リポジトリ固有の境界制約・セキュリティ不変条件
 
-- **`src/components/FieldSend.svelte` の疎結合維持**:
-  - `FieldSend.svelte` 内に SNS API 呼び出し、AI API 呼び出し、IndexedDB 永続化ロジックを直接書かないこと。
-  - ファイル上限は `maxFiles` prop（デフォルト `20`）で制御し、投稿先ごとの上限差は親・状態層で処理すること。
-- **Svelte 5 `$state.snapshot()` 必須化と `bun --bun` 固定**:
-  - `$state` Proxy を `structuredClone()`・IndexedDB・`postMessage()` 等へ渡す直前には、必ず `$state.snapshot()` でプレーン値へ変換すること（実ブラウザでの `DataCloneError` 防止）。
-  - `package.json` のフロントエンド系スクリプト（`vite` / `svelte-check` 等）は `bun --bun` を用いて Bun ランタイム固定とすること。
-- **AVIF の無変換保護と互換フォールバック**:
-  - Misskey および AVIF 対応 Mastodon へのアップロード時は、添付された `.avif`（または AVIF 変換後データ）を再エンコードせずそのまま `FormData` で送信すること。
-  - X API 等 AVIF 非対応ターゲット宛てのみ、原本および他ターゲット向け共有データを汚さず別コピーで互換形式（WebP / JPEG）へ自動フォールバックすること。
-- **上限超過時の明示的確認**:
-  - 投稿先の `maxFiles` を超えるファイルがある場合は無言で切り捨てず、確認ダイアログでユーザー承認を得た後に `files.slice(0, target.maxFiles)` で切り詰めること。
-- **AI プロバイダ抽象化と構造化出力**:
-  - `src/core/ai*.ts` の `AiFilterProvider` 抽象化（`browser-builtin` / `gemini` (`gemini-4-helium`) / `local-gemma` / `none`）を維持し、構造化出力（JSON Schema）で安全にパースすること。
-- **ReDoS / SSRF / XSS 対策（動的 `RegExp` 禁止・外部 URL スキーム検証）**:
-  - 外部由来の NG ワード文字列を `new RegExp` で動的コンパイルすることを絶対禁止とし、`src/core/filterAhoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）で線形時間照合すること。
-  - 購読 URL は `https:` 限定・リダイレクト先検証・認証情報付き拒否・ローカル/プライベート IP（IPv6 変換レンジ含む）拒否・10 秒タイムアウト・ストリーム 2MB 上限・50,000 語 / 128 文字制限を厳守すること。
+- **`src/components/FieldSend.svelte` の疎結合維持**: SNS API・AI API・IndexedDB 永続化ロジックを直接書かず、ファイル上限は `maxFiles` prop（既定 `20`）で制御し、投稿先ごとの上限差は親・状態層で処理すること。
+- **Svelte 5 `$state.snapshot()` と Object URL 解放**: `$state` Proxy を `structuredClone()`・IndexedDB・`postMessage()` 等へ渡す直前は必ず `$state.snapshot()` でプレーン値へ変換する。`URL.createObjectURL` で生成した URL は不要時に `URL.revokeObjectURL` で解放する。
+- **AVIF の無変換保護と互換フォールバック**: Misskey および AVIF 対応 Mastodon へは `.avif` を再エンコードせず `FormData` でそのまま送信し、AVIF 非対応ターゲット宛てのみ別コピーで互換形式（WebP / JPEG）へフォールバックすること。
+- **上限超過時の明示的確認**: 投稿先の `maxFiles` を超える添付ファイルは無言で切り捨てず、確認ダイアログで承認を得た後に切り詰めること。
+- **AI プロバイダ抽象化と構造化出力**: `AiFilterProvider` 抽象化（`browser-builtin` / `gemini` / `local-gemma` / `none`）を維持し、構造化出力（JSON Schema）で安全にパースすること。
+- **ReDoS / SSRF / XSS 対策**:
+  - 外部由来の NG ワード文字列を `new RegExp` で動的コンパイルすることを禁止し、`src/core/filterAhoCorasick.ts` の Aho-Corasick オートマトン（NFKC＋小文字化）で線形時間照合すること。
+  - リモート辞書購読 URL は `https:` 限定・リダイレクト先再検証・認証情報拒否・ローカル/プライベート IP（IPv6 変換レンジ含む）拒否・10 秒タイムアウト・ストリーム 2MB 上限・50,000 語 / 128 文字制限を厳守すること。
   - SNS 応答由来の `postUrl` 等は保存時・描画時の双方で `http:` / `https:` スキーム検証を行うこと。
-- **X への共有（サーバー処理・Secrets を持たない）**:
-  - X の API 連携・認証・投稿中継をサーバー側に持たせず、配信は Cloudflare Workers Static Assets の静的配信のみとすること。
-  - X への投稿は利用者の操作から Web Share API（`navigator.share`）で共有し、画像付き共有に非対応の環境では投稿画面（`https://x.com/intent/post`）と画像の保存・コピー補助へ切り替えること。共有用の本文・画像は投稿履歴へ保存しないこと。
-- **不採用文面・下書きの保護**:
-  - `drop` 判定された文面を黙って破棄せず、IndexedDB (`poto-db`) の `private_logs` ストアへ退避できるようにし、タブ切替時にも執筆中の下書きが消失しないようにすること。
-- **並列送信のエラー耐性**:
-  - 複数 SNS への同時投稿には `Promise.allSettled` を使用し、片方の失敗がもう片方の結果表示を潰さないようにすること。
-- **Web 標準完結**:
-  - Tauri や Electron などのネイティブ専用 API に依存せず、標準 Web API / PWA 仕様のみで完結させること。
+- **X への共有（サーバー処理・Secrets なし）**: 配信は Cloudflare Workers Static Assets の静的配信のみとし、X への投稿は Web Share API（非対応時は `https://x.com/intent/post` と画像保存・コピー補助）で行う。共有用の本文・画像は投稿履歴へ保存しないこと。
+- **不採用文面・下書き保護と並列送信耐性**: `drop` 判定文面は IndexedDB（`poto-db`）の `private_logs` へ退避可能とし、複数 SNS 同時投稿には `Promise.allSettled` を使用する。Tauri / Electron 等のネイティブ API に依存せず標準 Web API / PWA のみで完結させる。
+
+---
 
 ## 4. 検証ゲート
 
-コード変更時は完了報告・PR 提出前に、以下がエラー・警告ゼロで通過することを確認する：
-
-- 型・フォーマットチェック: `bun run check`
-- ユニットテスト: `bun test`
-- ビルド検証: `bun run build`
-- UI 実測検証（UI 変更時）: `chrome-devtools` MCP で実描画・レイアウト崩れ（PC 1280px / モバイル 390px）・テーマ切替・コンソールエラーゼロを確認（利用できない環境ではその旨を PR に明記する）
+- 整形・設定／CSS 自動ソート: `bun run fmt`
+- 静的解析・型・フォーマット検査: `bun run check`
+- 単体テスト: `bun test`
+- 本番ビルド検証: `bun run build`
+- UI 変更時は `chrome-devtools` MCP で PC（`1280×800`）・モバイル（`390×844`）・テーマ切替・コンソールエラー 0 件を実測確認すること。

@@ -1,3 +1,7 @@
+import {
+  normalizeSecureRemoteOrigin,
+  sanitizeExternalHttpUrl,
+} from "@ankred/toolkit-dev/security";
 /** Mastodon API 通信・動的アプリ登録 OAuth 2.0 PKCE・HTTP 202 メディアポーリングを提供する投稿アダプタ */
 import {
   createTargetFailureResult,
@@ -16,10 +20,6 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import {
-  normalizeSecureRemoteOrigin,
-  sanitizeExternalHttpUrl,
-} from "@ankred/toolkit-dev/security";
 
 /** Mastodon OAuth 2.0 で要求するスコープ一覧（アカウント確認・メディア投稿・ステータス投稿） */
 const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";
@@ -106,10 +106,65 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+function parseInstanceResponse(
+  origin: string,
+  data: MastodonInstanceApiResponse,
+): MastodonInstanceInfo {
+  const hostFallback = new URL(origin).host;
+  const rawMaxChars =
+    data.configuration?.statuses?.max_characters ?? data.max_toot_chars;
+  const maxTextLength =
+    typeof rawMaxChars === "number" &&
+    Number.isFinite(rawMaxChars) &&
+    rawMaxChars > 0
+      ? Math.floor(rawMaxChars)
+      : MASTODON_DEFAULT_MAX_TEXT_LENGTH;
+
+  const rawMaxFiles = data.configuration?.statuses?.max_media_attachments;
+  const maxFiles =
+    typeof rawMaxFiles === "number" &&
+    Number.isFinite(rawMaxFiles) &&
+    rawMaxFiles > 0
+      ? Math.floor(rawMaxFiles)
+      : MASTODON_DEFAULT_MAX_FILES;
+
+  const rawMimeTypes =
+    data.configuration?.media_attachments?.supported_mime_types;
+  const supportedMimeTypes = Array.isArray(rawMimeTypes)
+    ? rawMimeTypes.filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
+
+  return {
+    title:
+      typeof data.title === "string" && data.title.trim().length > 0
+        ? data.title.trim()
+        : hostFallback,
+    maxTextLength,
+    maxFiles,
+    supportedMimeTypes,
+    version: typeof data.version === "string" ? data.version : undefined,
+  };
+}
+
+function extractMastodonErrorMessage(
+  body: MastodonErrorBody | null,
+  status: number,
+  fallback: string,
+): string {
+  return extractTargetErrorMessage(
+    body?.error_description ?? body?.error,
+    status,
+    fallback,
+  );
+}
+
 /**
- * Mastodon API（`/api/v2/instance`, `/api/v1/apps`, `/oauth/token`, `/api/v2/media`, `/api/v1/statuses`）を扱うサービスクラス。
- * 動的アプリ登録によるブラウザ完結の OAuth 2.0 PKCE 認証、インスタンス上限の自動取得、
- * およびメディア非同期処理（`HTTP 202 Accepted`）の指数バックオフポーリングに対応する。
+ * Mastodon API（`/api/v2/instance`, `/api/v1/apps`, `/oauth/token`,
+ * `/api/v2/media`, `/api/v1/statuses`）を扱うサービスクラス。 動的アプリ登録によるブラウザ完結の OAuth 2.0
+ * PKCE 認証、インスタンス上限の自動取得、 およびメディア非同期処理（`HTTP 202 Accepted`）の指数バックオフポーリングに対応する。
  */
 export class MastodonTargetService implements TargetAdapter {
   readonly type = "mastodon" as const;
@@ -123,8 +178,9 @@ export class MastodonTargetService implements TargetAdapter {
   }
 
   /**
-   * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。
-   * 平文 `http:`・認証情報付き URL・ローカル/プライベート宛先は拒否する。
+   * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。 平文 `http:`・認証情報付き
+   * URL・ローカル/プライベート宛先は拒否する。
+   *
    * @param endpoint ユーザー入力のインスタンスURL
    */
   normalizeOrigin(endpoint: string): string {
@@ -132,8 +188,9 @@ export class MastodonTargetService implements TargetAdapter {
   }
 
   /**
-   * `GET /api/v2/instance`（非対応時は `/api/v1/instance` へフォールバック）から
-   * 最大文字数・最大添付枚数・対応 MIME タイプを取得する。
+   * `GET /api/v2/instance`（非対応時は `/api/v1/instance` へフォールバック）から 最大文字数・最大添付枚数・対応
+   * MIME タイプを取得する。
+   *
    * @param endpoint MastodonインスタンスURL
    */
   async fetchInstanceInfo(endpoint: string): Promise<MastodonInstanceInfo> {
@@ -148,7 +205,7 @@ export class MastodonTargetService implements TargetAdapter {
       const v2Data =
         await readJsonSafe<MastodonInstanceApiResponse>(v2Response);
       if (v2Data) {
-        return this.parseInstanceResponse(origin, v2Data);
+        return parseInstanceResponse(origin, v2Data);
       }
     }
 
@@ -161,7 +218,7 @@ export class MastodonTargetService implements TargetAdapter {
     const v1Data = await readJsonSafe<MastodonInstanceApiResponse>(v1Response);
     if (!v1Response.ok || !v1Data) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           v1Data,
           v1Response.status,
           "Mastodon インスタンス情報の取得に失敗しました",
@@ -169,11 +226,12 @@ export class MastodonTargetService implements TargetAdapter {
       );
     }
 
-    return this.parseInstanceResponse(origin, v1Data);
+    return parseInstanceResponse(origin, v1Data);
   }
 
   /**
    * 動的アプリ登録 (`POST /api/v1/apps`) を行い、OAuth 2.0 PKCE 用の `client_id` を取得する。
+   *
    * @param endpoint MastodonインスタンスURL
    * @param redirectUri 認可コールバックURL
    */
@@ -200,7 +258,7 @@ export class MastodonTargetService implements TargetAdapter {
     const data = await readJsonSafe<MastodonAppApiResponse>(response);
     if (!response.ok || !data?.client_id) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon OAuth アプリの動的登録に失敗しました",
@@ -218,9 +276,7 @@ export class MastodonTargetService implements TargetAdapter {
     };
   }
 
-  /**
-   * RFC 7636 準拠の PKCE `code_verifier` / `code_challenge` (S256) ペアを生成する。
-   */
+  /** RFC 7636 準拠の PKCE `code_verifier` / `code_challenge` (S256) ペアを生成する。 */
   async createPkcePair(): Promise<{
     codeVerifier: string;
     codeChallenge: string;
@@ -238,6 +294,7 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * OAuth 2.0 PKCE 用の認可画面遷移URLを構築する。
+   *
    * @param endpoint MastodonインスタンスURL
    * @param params 認可クエリパラメータ
    */
@@ -264,6 +321,7 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * コールバックで受け取った認可コードを `POST /oauth/token` でアクセストークンへ交換する。
+   *
    * @param endpoint MastodonインスタンスURL
    * @param params トークン交換パラメータ
    */
@@ -302,7 +360,7 @@ export class MastodonTargetService implements TargetAdapter {
     const data = await readJsonSafe<MastodonTokenApiResponse>(response);
     if (!response.ok || !data?.access_token) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon アクセストークンの取得に失敗しました",
@@ -320,6 +378,7 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * インスタンス情報取得に加え、トークン入力済み時は `/api/v1/accounts/verify_credentials` で認証状態を確認する。
+   *
    * @param endpoint MastodonインスタンスURL
    * @param token 任意のアクセストークン
    */
@@ -373,7 +432,7 @@ export class MastodonTargetService implements TargetAdapter {
     return {
       info: instance,
       tokenStatus: "invalid",
-      message: this.extractErrorMessage(
+      message: extractMastodonErrorMessage(
         data,
         response.status,
         `${instance.title} へ接続できましたが、アクセストークンが無効です`,
@@ -382,8 +441,9 @@ export class MastodonTargetService implements TargetAdapter {
   }
 
   /**
-   * `POST /api/v2/media` へ添付ファイルをアップロードし、
-   * `HTTP 202 Accepted`（非同期処理中）の場合は `GET /api/v1/media/{id}` を指数バックオフでポーリングして完了を待つ。
+   * `POST /api/v2/media` へ添付ファイルをアップロードし、 `HTTP 202 Accepted`（非同期処理中）の場合は `GET
+   * /api/v1/media/{id}` を指数バックオフでポーリングして完了を待つ。
+   *
    * @param origin 正規化済みオリジンURL
    * @param token Mastodon アクセストークン
    * @param file アップロード対象ファイル
@@ -412,7 +472,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (!mediaId) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           `メディア「${file.name}」のアップロードに失敗しました`,
@@ -435,7 +495,7 @@ export class MastodonTargetService implements TargetAdapter {
     }
 
     throw new Error(
-      this.extractErrorMessage(
+      extractMastodonErrorMessage(
         data,
         response.status,
         `メディア「${file.name}」のアップロードに失敗しました`,
@@ -445,6 +505,7 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * `POST /api/v1/statuses` へ本文および添付メディアID群を送信してステータスを投稿する。
+   *
    * @param origin 正規化済みオリジンURL
    * @param token Mastodon アクセストークン
    * @param text 投稿本文
@@ -496,7 +557,7 @@ export class MastodonTargetService implements TargetAdapter {
 
     if (!response.ok || !statusId) {
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           data,
           response.status,
           "Mastodon への投稿に失敗しました",
@@ -516,6 +577,7 @@ export class MastodonTargetService implements TargetAdapter {
 
   /**
    * 指定された Mastodon ターゲットへメディアを順次アップロード（202 ポーリング含む）した上で投稿する。
+   *
    * @param target 投稿先の Mastodon 設定
    * @param payload 投稿本文と添付ファイル一覧
    */
@@ -613,7 +675,7 @@ export class MastodonTargetService implements TargetAdapter {
       const errorData =
         await readJsonSafe<MastodonMediaApiResponse>(pollResponse);
       throw new Error(
-        this.extractErrorMessage(
+        extractMastodonErrorMessage(
           errorData,
           pollResponse.status,
           `メディア「${fileName}」の処理確認に失敗しました`,
@@ -623,61 +685,6 @@ export class MastodonTargetService implements TargetAdapter {
 
     throw new Error(
       `メディア「${fileName}」のサーバー側処理がタイムアウトしました。時間をおいて再送信してください。`,
-    );
-  }
-
-  private parseInstanceResponse(
-    origin: string,
-    data: MastodonInstanceApiResponse,
-  ): MastodonInstanceInfo {
-    const hostFallback = new URL(origin).host;
-    const rawMaxChars =
-      data.configuration?.statuses?.max_characters ?? data.max_toot_chars;
-    const maxTextLength =
-      typeof rawMaxChars === "number" &&
-      Number.isFinite(rawMaxChars) &&
-      rawMaxChars > 0
-        ? Math.floor(rawMaxChars)
-        : MASTODON_DEFAULT_MAX_TEXT_LENGTH;
-
-    const rawMaxFiles = data.configuration?.statuses?.max_media_attachments;
-    const maxFiles =
-      typeof rawMaxFiles === "number" &&
-      Number.isFinite(rawMaxFiles) &&
-      rawMaxFiles > 0
-        ? Math.floor(rawMaxFiles)
-        : MASTODON_DEFAULT_MAX_FILES;
-
-    const rawMimeTypes =
-      data.configuration?.media_attachments?.supported_mime_types;
-    const supportedMimeTypes = Array.isArray(rawMimeTypes)
-      ? rawMimeTypes.filter(
-          (item): item is string =>
-            typeof item === "string" && item.trim().length > 0,
-        )
-      : [];
-
-    return {
-      title:
-        typeof data.title === "string" && data.title.trim().length > 0
-          ? data.title.trim()
-          : hostFallback,
-      maxTextLength,
-      maxFiles,
-      supportedMimeTypes,
-      version: typeof data.version === "string" ? data.version : undefined,
-    };
-  }
-
-  private extractErrorMessage(
-    body: MastodonErrorBody | null,
-    status: number,
-    fallback: string,
-  ): string {
-    return extractTargetErrorMessage(
-      body?.error_description ?? body?.error,
-      status,
-      fallback,
     );
   }
 }
