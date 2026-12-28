@@ -5,9 +5,9 @@
 
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import FieldSendLightbox from "./FieldSendLightbox.svelte";
   import { SendState } from "../states/sendState.svelte.ts";
   import type { SendProps } from "../states/sendState.svelte.ts";
+  import FieldSendLightbox from "./FieldSendLightbox.svelte";
 
   let {
     maxFiles = 20,
@@ -257,8 +257,8 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 1rem;
-    border-radius: 1rem;
     background-color: var(--surface-container-low);
+    border-radius: 1rem;
     transition:
       border-color 140ms ease,
       box-shadow 140ms ease;
@@ -283,10 +283,10 @@
     inset: 0;
     z-index: 5;
     display: flex;
-    align-items: center;
     justify-content: center;
-    border-radius: inherit;
+    align-items: center;
     background: color-mix(in srgb, var(--surface) 88%, transparent);
+    border-radius: inherit;
     backdrop-filter: blur(4px);
     pointer-events: none;
   }
@@ -297,9 +297,9 @@
     align-items: center;
     gap: 0.35rem;
     padding: 1.25rem 1.75rem;
+    text-align: center;
     border: 1.5px dashed var(--primary);
     border-radius: 0.9rem;
-    text-align: center;
   }
 
   .drop-title {
@@ -323,15 +323,15 @@
     min-height: 128px;
     max-height: 380px;
     padding: 0.15rem 0.1rem;
-    border-radius: 0;
-    resize: none;
-    border: none;
-    outline: none;
-    background: transparent;
-    color: var(--on-surface);
     font: inherit;
     font-size: 1rem;
     line-height: 1.65;
+    color: var(--on-surface);
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    outline: none;
+    resize: none;
   }
 
   .composer-input::placeholder {
@@ -344,8 +344,8 @@
     flex-direction: column;
     gap: 0.6rem;
     padding-top: 0.75rem;
-    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .attachments-header {
@@ -354,12 +354,12 @@
   }
 
   .thumb-grid {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
     gap: 0.6rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .thumb-card {
@@ -372,35 +372,35 @@
   .thumb-media {
     position: relative;
     aspect-ratio: 1 / 1;
-    border-radius: 0.65rem;
     overflow: hidden;
     background: var(--surface-container-highest);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.65rem;
   }
 
   .thumb-preview-trigger {
     --_padding: 0;
+    display: block;
     inline-size: 100%;
     block-size: 100%;
-    padding: 0;
     margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
     border: none;
     border-radius: 0;
-    background: transparent;
-    display: block;
-    overflow: hidden;
   }
 
   .thumb-preview-trigger img,
   .thumb-preview-trigger video {
+    display: block;
     inline-size: 100%;
-    block-size: 100%;
     max-inline-size: none;
+    block-size: 100%;
     max-block-size: none;
+    object-fit: cover;
     margin: 0;
     border: 0;
-    object-fit: cover;
-    display: block;
     border-radius: 0;
   }
 
@@ -408,39 +408,39 @@
     position: absolute;
     top: 6px;
     left: 6px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
     min-width: 20px;
     height: 20px;
     padding: 0 5px;
-    border-radius: 999px;
-    background: rgba(16, 18, 22, 0.78);
-    color: #f4f2ec;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    color: #f4f2ec;
+    background: rgba(16, 18, 22, 0.78);
+    border-radius: 999px;
     pointer-events: none;
   }
 
   .format-badge {
     position: absolute;
-    left: 6px;
     bottom: 6px;
+    left: 6px;
     padding: 2px 6px;
-    border-radius: 6px;
-    background: rgba(16, 18, 22, 0.78);
-    color: #e2e4ea;
     font-family: var(--font-mono);
     font-size: 0.64rem;
     font-weight: 600;
     letter-spacing: 0.03em;
+    color: #e2e4ea;
+    background: rgba(16, 18, 22, 0.78);
+    border-radius: 6px;
     pointer-events: none;
   }
 
   .format-badge.is-avif {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .remove-button {
@@ -448,16 +448,16 @@
     top: 4px;
     right: 4px;
     inline-size: 2rem;
-    block-size: 2rem;
     min-inline-size: 32px;
+    block-size: 2rem;
     min-block-size: 32px;
-    background: rgba(16, 18, 22, 0.8);
     color: #ffffff;
+    background: rgba(16, 18, 22, 0.8);
   }
 
   .remove-button:hover:not(:disabled) {
-    background: var(--error);
     color: var(--on-error);
+    background: var(--error);
   }
 
   .remove-button:active {
@@ -478,14 +478,14 @@
 
   .reorder-btn {
     inline-size: 2rem;
-    block-size: 2rem;
     min-inline-size: 32px;
+    block-size: 2rem;
     min-block-size: 32px;
-    padding: 0;
     margin: 0;
-    border-radius: 999px;
-    background: rgba(16, 18, 22, 0.78);
+    padding: 0;
     color: #ffffff;
+    background: rgba(16, 18, 22, 0.78);
+    border-radius: 999px;
   }
 
   .reorder-btn:disabled {
@@ -502,8 +502,8 @@
 
   .thumb-meta {
     display: flex;
-    align-items: center;
     justify-content: space-between;
+    align-items: center;
     gap: 0.3rem;
     min-width: 0;
     font-size: 0.72rem;
@@ -525,28 +525,28 @@
 
   .limit-notice {
     padding: 0.55rem 0.75rem;
-    border-radius: 0.6rem;
+    font-size: 0.82rem;
+    color: var(--poto-amber);
     background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--poto-amber) 45%, transparent);
-    color: var(--poto-amber);
-    font-size: 0.82rem;
+    border-radius: 0.6rem;
   }
 
   .composer-footer {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    padding-top: 0.75rem;
-    border-radius: 0;
-    border-top: 1px solid var(--outline-variant);
+    justify-content: space-between;
+    align-items: center;
     gap: 0.55rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .footer-left,
   .footer-right {
-    min-width: 0;
     align-items: center;
+    min-width: 0;
   }
 
   .footer-right {
@@ -558,19 +558,19 @@
   }
 
   .count-pill {
+    padding: 0.1rem 0.45rem;
     font-family: var(--font-mono);
     font-size: 0.74rem;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .char-counter {
     font-family: var(--font-mono);
     font-size: 0.8rem;
-    color: var(--on-surface-variant);
     white-space: nowrap;
+    color: var(--on-surface-variant);
   }
 
   .shortcut-hint {
@@ -585,8 +585,8 @@
     }
 
     .attach-button {
-      padding-inline: 0.65rem;
       gap: 0.35rem;
+      padding-inline: 0.65rem;
     }
 
     .submit-button {

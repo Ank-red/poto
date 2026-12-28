@@ -5,26 +5,25 @@
     sans-serif;
   --font-mono:
     ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas, monospace;
-
   --poto-amber: #a86c0e;
   --poto-on-amber: #ffffff;
-  --poto-plum: #6d4ca6;
   --poto-on-plum: #ffffff;
+  --poto-plum: #6d4ca6;
 }
 
 body.dark {
   --poto-amber: #e6b256;
   --poto-on-amber: #1c160b;
-  --poto-plum: #c4a7ec;
   --poto-on-plum: #1a1423;
+  --poto-plum: #c4a7ec;
 }
 
 html,
 body {
   min-block-size: 100%;
   overflow-x: clip;
-  -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
 }
 
 code {
@@ -45,9 +44,9 @@ code {
 
 /* スイッチ横キャプションを <label class="switch"> 内に包含した際の整列・折り返し対応 */
 label.switch.poto-switch {
-  white-space: normal;
   align-items: center;
   min-block-size: 2rem;
+  white-space: normal;
 }
 
 label.switch.poto-switch > input {

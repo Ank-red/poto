@@ -1,3 +1,4 @@
+import type { NoticeBanner } from "./appVmTypes";
 /** 送信・再送信パイプライン共通の画像変換バッチ実行ヘルパー */
 import {
   imageConverterService,
@@ -5,7 +6,6 @@ import {
 } from "./mediaConverter";
 import type { ImageConvertProgress, PreparedMediaItem } from "./mediaTypes";
 import type { ImageConvertSettings } from "./types";
-import type { NoticeBanner } from "./appVmTypes";
 
 /** 画像変換の状態更新コールバック群 */
 export interface MediaPrepareHost {
@@ -16,8 +16,8 @@ export interface MediaPrepareHost {
 }
 
 /**
- * 添付ファイルの変換が必要な場合のみ Web Worker + WASM バッチ変換を実行する。
- * キャンセルまたは失敗時は通知バナーを表示し `{ abortedOrFailed: true }` を返す。
+ * 添付ファイルの変換が必要な場合のみ Web Worker + WASM バッチ変換を実行する。 キャンセルまたは失敗時は通知バナーを表示し `{
+ * abortedOrFailed: true }` を返す。
  */
 export async function prepareMediaBatchForDispatch(
   files: File[],

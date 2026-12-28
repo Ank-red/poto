@@ -138,8 +138,8 @@
     flex-direction: column;
     gap: 0.4rem;
     padding: 0.8rem 0.95rem;
-    border-radius: 0.85rem;
     background: var(--surface-container);
+    border-radius: 0.85rem;
   }
 
   .meta-head {
@@ -152,20 +152,20 @@
   }
 
   .meta-pill {
+    padding: 0.1rem 0.48rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 600;
-    padding: 0.1rem 0.48rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface-variant);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .meta-repo-link {
-    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 0.2rem;
+    margin-left: auto;
     font-size: 0.78rem;
     font-weight: 600;
     color: var(--primary);
@@ -185,11 +185,11 @@
     display: flex;
     flex-direction: column;
     gap: 0.45rem;
+    min-width: 0;
     padding: 0.75rem 0.9rem;
-    border-radius: 0.85rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
-    min-width: 0;
+    border-radius: 0.85rem;
   }
 
   .toc-label {
@@ -207,15 +207,15 @@
     align-items: center;
     block-size: auto;
     min-block-size: 1.85rem;
-    padding: 0.2rem 0.6rem;
     margin: 0;
-    border-radius: 999px;
-    border: 1px solid var(--outline-variant);
-    background: var(--surface-container-high);
-    color: var(--on-surface);
+    padding: 0.2rem 0.6rem;
     font-size: 0.74rem;
-    white-space: normal;
     text-align: left;
+    white-space: normal;
+    color: var(--on-surface);
+    background: var(--surface-container-high);
+    border: 1px solid var(--outline-variant);
+    border-radius: 999px;
   }
 
   .toc-chip:active {
@@ -228,14 +228,14 @@
   }
 
   .readme-body {
+    min-width: 0;
     padding: 1rem 1.05rem;
-    border-radius: 0.85rem;
-    background: var(--surface-container-low);
-    color: var(--on-surface);
     font-size: 0.86rem;
     line-height: 1.65;
-    min-width: 0;
     overflow-wrap: anywhere;
+    color: var(--on-surface);
+    background: var(--surface-container-low);
+    border-radius: 0.85rem;
   }
 
   .readme-body :global(h1),
@@ -243,10 +243,10 @@
   .readme-body :global(h3),
   .readme-body :global(h4) {
     margin-block: 1.1rem 0.5rem;
+    scroll-margin-top: 0.75rem;
     font-weight: 700;
     line-height: 1.35;
     color: var(--on-surface);
-    scroll-margin-top: 0.75rem;
   }
 
   .readme-body :global(h1:first-child),
@@ -259,8 +259,8 @@
   }
 
   .readme-body :global(h2) {
-    font-size: 1.04rem;
     padding-bottom: 0.3rem;
+    font-size: 1.04rem;
     border-bottom: 1px solid var(--outline-variant);
   }
 
@@ -285,64 +285,64 @@
   }
 
   .readme-body :global(a) {
-    color: var(--primary);
     text-decoration: underline;
+    color: var(--primary);
   }
 
   .readme-body :global(code) {
     padding: 0.08rem 0.32rem;
-    border-radius: 0.32rem;
-    background: var(--surface-container-highest);
-    color: var(--on-surface);
     font-size: 0.84em;
+    color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 0.32rem;
   }
 
   .readme-body :global(pre) {
+    max-inline-size: 100%;
     margin-block: 0.65rem;
     padding: 0.75rem 0.85rem;
-    border-radius: 0.65rem;
+    overflow-x: auto;
     background: var(--surface-container-highest);
     border: 1px solid var(--outline-variant);
-    overflow-x: auto;
-    max-inline-size: 100%;
+    border-radius: 0.65rem;
   }
 
   .readme-body :global(pre code) {
     padding: 0;
-    background: transparent;
     font-size: 0.8rem;
+    background: transparent;
   }
 
   .readme-body :global(blockquote) {
     margin-block: 0.65rem;
     margin-inline: 0;
     padding: 0.6rem 0.85rem;
+    background: var(--surface-container);
     border-inline-start: 3px solid var(--primary);
     border-radius: 0 0.6rem 0.6rem 0;
-    background: var(--surface-container);
   }
 
   .readme-body :global(table) {
     display: block;
     max-inline-size: 100%;
-    overflow-x: auto;
-    border-collapse: collapse;
     margin-block: 0.65rem;
+    overflow-x: auto;
     font-size: 0.8rem;
+    border-collapse: collapse;
   }
 
   .readme-body :global(th),
   .readme-body :global(td) {
     padding: 0.45rem 0.6rem;
-    border: 1px solid var(--outline-variant);
     text-align: left;
     vertical-align: top;
+    border: 1px solid var(--outline-variant);
   }
 
   .readme-body :global(th) {
-    background: var(--surface-container-high);
-    color: var(--on-surface);
     font-weight: 700;
+    color: var(--on-surface);
+    background: var(--surface-container-high);
   }
 
   .readme-body :global(img) {
@@ -354,16 +354,16 @@
   .readme-body :global(.markdown-alert) {
     margin-block: 0.65rem;
     padding: 0.65rem 0.85rem;
-    border-radius: 0.65rem;
-    border-inline-start: 3px solid var(--primary);
     background: var(--surface-container);
+    border-inline-start: 3px solid var(--primary);
+    border-radius: 0.65rem;
   }
 
   .readme-body :global(.markdown-alert-title) {
+    margin-block: 0 0.25rem;
     font-family: var(--font-mono);
     font-size: 0.72rem;
     font-weight: 700;
-    margin-block: 0 0.25rem;
     color: var(--primary);
   }
 

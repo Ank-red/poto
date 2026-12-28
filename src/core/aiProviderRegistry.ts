@@ -1,13 +1,13 @@
 import { browserAiFilterProvider } from "./aiBrowserProvider";
 import { geminiFilterProvider } from "./aiGeminiProvider";
 import { localGemmaFilterProvider } from "./aiLocalGemmaProvider";
-import type { FilterDecision } from "./types";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiProviderAvailability,
   AiProviderId,
 } from "./aiTypes";
+import type { FilterDecision } from "./types";
 
 /** AI フィルタを無効化するダミープロバイダ */
 const noneFilterProvider: AiFilterProvider = {
@@ -38,9 +38,7 @@ const AI_PROVIDER_ORDER: readonly AiProviderId[] = [
   "none",
 ];
 
-/**
- * 複数の AI フィルタプロバイダを統一インターフェースで管理するレジストリクラス。
- */
+/** 複数の AI フィルタプロバイダを統一インターフェースで管理するレジストリクラス。 */
 export class AiProviderRegistry {
   private readonly providers: Record<AiProviderId, AiFilterProvider>;
 
@@ -93,10 +91,7 @@ export class AiProviderRegistry {
     >;
   }
 
-  /**
-   * 現在の端末の可用性マップからデフォルト推奨プロバイダを決定する。
-   * ブラウザ組み込み AI が利用可能またはダウンロード可能な環境では最優先推奨とする。
-   */
+  /** 現在の端末の可用性マップからデフォルト推奨プロバイダを決定する。 ブラウザ組み込み AI が利用可能またはダウンロード可能な環境では最優先推奨とする。 */
   resolveRecommendedProvider(
     availabilities: Readonly<Record<AiProviderId, AiProviderAvailability>>,
   ): AiProviderId {

@@ -169,14 +169,14 @@
     flex-direction: column;
     gap: 0.45rem;
     padding: 0.8rem 1rem;
-    border-radius: 0.9rem;
-    border-color: var(--primary);
+    font-size: 0.86rem;
     background: color-mix(
       in srgb,
       var(--primary-container) 24%,
       var(--surface-container-low)
     );
-    font-size: 0.86rem;
+    border-color: var(--primary);
+    border-radius: 0.9rem;
   }
 
   .converting-head {
@@ -200,68 +200,68 @@
   .converting-file {
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     font-family: var(--font-mono);
     font-size: 0.76rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--on-surface-variant);
   }
 
   .dispatching-bar {
     padding: 0.75rem 1rem;
-    border-radius: 0.9rem;
-    border-color: var(--primary);
+    font-size: 0.88rem;
     background: color-mix(
       in srgb,
       var(--primary-container) 28%,
       var(--surface-container-low)
     );
-    font-size: 0.88rem;
+    border-color: var(--primary);
+    border-radius: 0.9rem;
   }
 
   .composer-skeleton {
     display: flex;
-    align-items: center;
     justify-content: center;
+    align-items: center;
     gap: 0.65rem;
     padding: 2rem;
-    border-radius: 1rem;
-    color: var(--on-surface-variant);
     font-size: 0.88rem;
+    color: var(--on-surface-variant);
+    border-radius: 1rem;
   }
 
   .meter-strip {
     gap: 0.4rem;
-    padding: 0 0.15rem;
-    min-width: 0;
     max-inline-size: 100%;
+    min-width: 0;
+    padding: 0 0.15rem;
   }
 
   .meter-pill {
     display: inline-flex;
-    align-items: center;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.25rem 0.35rem;
     max-inline-size: 100%;
     min-width: 0;
     padding: 0.22rem 0.6rem;
-    border-radius: 0.9rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
     font-size: 0.74rem;
     color: var(--on-surface-variant);
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.9rem;
   }
 
   .meter-pill.is-over {
-    border-color: var(--poto-amber);
-    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
-    color: var(--poto-amber);
     font-weight: 600;
+    color: var(--poto-amber);
+    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
+    border-color: var(--poto-amber);
   }
 
   .meter-name {
-    font-weight: 600;
     min-width: 0;
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
 
@@ -272,16 +272,16 @@
 
   .composer-subbar {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
     gap: 0.55rem;
     padding: 0 0.15rem;
   }
 
   .draft-status {
-    min-width: 0;
     flex: 1 1 220px;
+    min-width: 0;
     font-size: 0.76rem;
     line-height: 1.45;
     color: var(--on-surface-variant);

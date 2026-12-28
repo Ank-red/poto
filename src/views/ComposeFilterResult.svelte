@@ -205,44 +205,44 @@
   }
 
   .filter-panel.is-pass {
-    border-color: var(--primary);
     background: color-mix(
       in srgb,
       var(--primary-container) 30%,
       var(--surface-container-low)
     );
+    border-color: var(--primary);
   }
 
   .filter-panel.is-revise {
-    border-color: var(--poto-amber);
     background: color-mix(
       in srgb,
       var(--poto-amber) 10%,
       var(--surface-container-low)
     );
+    border-color: var(--poto-amber);
   }
 
   .filter-panel.is-drop {
-    border-color: var(--poto-plum);
     background: color-mix(
       in srgb,
       var(--poto-plum) 11%,
       var(--surface-container-low)
     );
+    border-color: var(--poto-plum);
   }
 
   .filter-panel.is-error {
-    border-color: var(--error);
     background: color-mix(
       in srgb,
       var(--error-container) 35%,
       var(--surface-container-low)
     );
+    border-color: var(--error);
   }
 
   .status-header {
-    font-size: 0.94rem;
     align-items: center;
+    font-size: 0.94rem;
   }
 
   .status-header strong {
@@ -250,34 +250,34 @@
   }
 
   .status-pill {
+    padding: 0.2rem 0.55rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 700;
     letter-spacing: 0.05em;
-    padding: 0.2rem 0.55rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .is-pass .status-pill {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .is-revise .status-pill {
-    background: color-mix(in srgb, var(--poto-amber) 24%, transparent);
     color: var(--poto-amber);
+    background: color-mix(in srgb, var(--poto-amber) 24%, transparent);
   }
 
   .is-drop .status-pill {
-    background: color-mix(in srgb, var(--poto-plum) 26%, transparent);
     color: var(--poto-plum);
+    background: color-mix(in srgb, var(--poto-plum) 26%, transparent);
   }
 
   .is-error .status-pill {
-    background: var(--error-container);
     color: var(--on-error-container);
+    background: var(--error-container);
   }
 
   .reason-text {
@@ -298,9 +298,9 @@
     gap: 0.45rem;
     min-width: 0;
     padding: 0.75rem;
-    border-radius: 0.75rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.75rem;
   }
 
   .compare-box.is-suggested {
@@ -315,16 +315,16 @@
   }
 
   .original-preview {
-    white-space: pre-wrap;
-    word-break: break-word;
     font-size: 0.9rem;
     line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
   }
 
   .revised-meta {
     justify-content: space-between;
-    font-size: 0.75rem;
     padding-inline: 0.25rem;
+    font-size: 0.75rem;
   }
 
   .revised-count {
@@ -333,13 +333,13 @@
   }
 
   .revised-warn {
-    color: var(--poto-amber);
     font-weight: 600;
+    color: var(--poto-amber);
   }
 
   .tuck-button {
-    background: var(--poto-plum);
     color: var(--poto-on-plum);
+    background: var(--poto-plum);
   }
 
   @media (max-width: 640px) {

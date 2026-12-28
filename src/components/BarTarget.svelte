@@ -159,11 +159,11 @@
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    padding: 0 0 0.75rem;
     min-block-size: auto;
+    padding: 0 0 0.75rem;
     background: transparent;
-    border-radius: 0;
     border-bottom: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .header-row {
@@ -174,9 +174,9 @@
 
   .brand-group,
   .nav-actions {
-    min-width: 0;
-    max-inline-size: 100%;
     align-items: center;
+    max-inline-size: 100%;
+    min-width: 0;
   }
 
   .view-nav {
@@ -185,9 +185,9 @@
   }
 
   .brand-button {
-    padding-inline: 0.25rem;
-    block-size: auto;
     gap: 0.45rem;
+    block-size: auto;
+    padding-inline: 0.25rem;
     color: var(--on-surface);
   }
 
@@ -203,15 +203,15 @@
   }
 
   .filter-status-btn {
+    gap: 0.25rem;
     block-size: 1.75rem;
     padding: 0 0.6rem;
-    gap: 0.25rem;
     font-size: 0.72rem;
     font-weight: 600;
-    border-radius: 999px;
-    background: var(--surface-container-high);
     color: var(--on-surface-variant);
+    background: var(--surface-container-high);
     border: 1px solid var(--outline-variant);
+    border-radius: 999px;
   }
 
   .filter-status-btn i {
@@ -219,8 +219,8 @@
   }
 
   .filter-status-btn.is-on {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
     border-color: transparent;
   }
 
@@ -233,12 +233,12 @@
   }
 
   .count-badge {
+    padding: 0.05rem 0.4rem;
     font-family: var(--font-mono);
     font-size: 0.72rem;
-    padding: 0.05rem 0.4rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .targets-row {
@@ -246,17 +246,17 @@
   }
 
   .targets-row .chip {
-    min-block-size: 2.15rem;
-    border-radius: 999px;
     gap: 0.35rem;
     max-inline-size: 100%;
     min-width: 0;
+    min-block-size: 2.15rem;
     overflow: hidden;
+    border-radius: 999px;
   }
 
   .targets-row .chip.fill {
-    background: var(--secondary-container);
     color: var(--on-secondary-container);
+    background: var(--secondary-container);
   }
 
   .targets-row .chip.is-partial {
@@ -273,11 +273,11 @@
   }
 
   .chip-dot {
+    flex-shrink: 0;
     inline-size: 8px;
     block-size: 8px;
-    flex-shrink: 0;
-    border-radius: 50%;
     background: var(--outline);
+    border-radius: 50%;
     opacity: 0.55;
   }
 
@@ -301,19 +301,19 @@
   }
 
   .chip-type {
+    padding: 0.1rem 0.35rem;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 700;
-    padding: 0.1rem 0.35rem;
-    border-radius: 0.35rem;
-    background: var(--surface-container-highest);
     color: var(--on-surface);
+    background: var(--surface-container-highest);
+    border-radius: 0.35rem;
   }
 
   .chip-name {
-    font-weight: 600;
     min-width: 0;
     overflow: hidden;
+    font-weight: 600;
     text-overflow: ellipsis;
   }
 
@@ -338,8 +338,8 @@
     }
 
     .nav-actions {
-      inline-size: 100%;
       justify-content: space-between;
+      inline-size: 100%;
     }
 
     .settings-label {

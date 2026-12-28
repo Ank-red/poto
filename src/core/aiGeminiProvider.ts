@@ -7,7 +7,6 @@ import {
   Type,
 } from "@google/genai";
 import type { SafetySetting, Schema } from "@google/genai";
-import type { AiThinkingLevel, FilterDecision } from "./types";
 /** `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ実装 */
 import {
   buildFilterSystemPrompt,
@@ -20,6 +19,7 @@ import type {
   AiFilterProvider,
   AiProviderAvailability,
 } from "./aiTypes";
+import type { AiThinkingLevel, FilterDecision } from "./types";
 
 /** フィルタリングに使用する固定 Gemini AI モデル名 */
 const GEMINI_FILTER_MODEL = "gemini-4-helium";
@@ -28,10 +28,7 @@ const GEMINI_FILTER_MODEL = "gemini-4-helium";
 export const GOOGLE_AI_STUDIO_API_KEY_URL =
   "https://aistudio.google.com/apikey";
 
-/**
- * 過剰な安全ブロックによる誤判定・空レスポンスを防ぐため、
- * 主要 4 カテゴリへ明示的に `BLOCK_NONE` を指定する安全設定。
- */
+/** 過剰な安全ブロックによる誤判定・空レスポンスを防ぐため、 主要 4 カテゴリへ明示的に `BLOCK_NONE` を指定する安全設定。 */
 export const GEMINI_SAFETY_SETTINGS: SafetySetting[] = [
   {
     category: HarmCategory.HARM_CATEGORY_HARASSMENT,
@@ -82,6 +79,7 @@ const BEARER_TOKEN_PATTERN = /(Bearer\s+)[A-Za-z0-9._~+/-]+=*/gi;
 /**
  * Gemini API エラーメッセージから API キー（`AIza...` / `key=...` / ヘッダ値等）をマスクし、
  * 画面表示やログへの秘密情報漏えいを防止する。
+ *
  * @param message 元のエラーメッセージ
  */
 export function sanitizeGeminiErrorMessage(message: string): string {
@@ -153,8 +151,8 @@ export function describeGeminiResponseIssue(response: {
 }
 
 /**
- * `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ。
- * 主要4カテゴリの `BLOCK_NONE` 指定・`temperature: 0.2`・原則 `pass` ベースライン＋few-shot 例で
+ * `@google/genai` SDK (`gemini-4-helium`) を用いるクラウド AI フィルタプロバイダ。 主要4カテゴリの
+ * `BLOCK_NONE` 指定・`temperature: 0.2`・原則 `pass` ベースライン＋few-shot 例で
  * 過剰なネガティブ判定を抑止する。
  */
 export class GeminiFilterProvider implements AiFilterProvider {
@@ -234,8 +232,8 @@ export class GeminiFilterProvider implements AiFilterProvider {
   }
 
   /**
-   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、
-   * トークン消費なしでキーの有効性と疎通を簡易確認する。
+   * 入力された Gemini APIキーで `gemini-4-helium` モデル情報を取得し、 トークン消費なしでキーの有効性と疎通を簡易確認する。
+   *
    * @param apiKey 検証する Gemini APIキー（前後空白は自動トリム）
    */
   async verifyApiKey(

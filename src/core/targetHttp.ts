@@ -3,6 +3,7 @@ import type { PostPayload, PostTarget, TargetPostResult } from "./types";
 
 /**
  * Response ボディを安全に JSON として読み込む。JSON 以外の応答時は `null` を返す。
+ *
  * @param response Fetch レスポンス
  */
 export async function readJsonSafe<T>(response: Response): Promise<T | null> {
@@ -15,6 +16,7 @@ export async function readJsonSafe<T>(response: Response): Promise<T | null> {
 
 /**
  * HTTP ステータスとエラー詳細文字列からユーザー向けのエラーメッセージを整形する。
+ *
  * @param detail API 応答から抽出した詳細メッセージ
  * @param status HTTP ステータスコード
  * @param fallback 基本エラーメッセージ
@@ -32,6 +34,7 @@ export function extractTargetErrorMessage(
 
 /**
  * 投稿先ターゲットとペイロードの共通前提条件（文字数上限・空投稿）を検証する。
+ *
  * @param target 投稿先設定
  * @param payload 投稿本文・添付ファイル
  * @returns エラーメッセージ（問題なければ `null`）
@@ -51,6 +54,7 @@ export function validateTargetPostPayload(
 
 /**
  * 投稿失敗時の `TargetPostResult` を生成する。
+ *
  * @param baseResult ターゲット基本識別情報
  * @param errorMessage エラーメッセージ
  */

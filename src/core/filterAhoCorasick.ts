@@ -5,8 +5,8 @@ export const MAX_PATTERN_LENGTH = 128;
 export const MAX_AUTOMATON_PATTERNS = 50_000;
 
 /**
- * 照合用の正規化（Unicode NFKC 正規化＋小文字化）を適用する。
- * 全角英数・半角カナ・合字・大小文字の揺れを吸収する。
+ * 照合用の正規化（Unicode NFKC 正規化＋小文字化）を適用する。 全角英数・半角カナ・合字・大小文字の揺れを吸収する。
+ *
  * @param input 正規化対象の文字列
  */
 export function normalizeNgWordText(input: string): string {
@@ -26,9 +26,9 @@ export interface NormalizedWithMap {
 const COMBINING_OR_HALFWIDTH_MARK = /^[\uFF9E\uFF9F\p{M}]$/u;
 
 /**
- * 原文を NFKC + 小文字化しつつ、正規化後の各文字位置が原文のどの範囲に対応するか記録する。
- * 半角カナ＋濁点/半濁点（例: `ｶﾞ` → `ガ`）や結合文字は1チャンクに束ねて正規化することで、
- * 全角英数・半角カナ濁音・合字でも原文上の正確な範囲をハイライトできる。
+ * 原文を NFKC + 小文字化しつつ、正規化後の各文字位置が原文のどの範囲に対応するか記録する。 半角カナ＋濁点/半濁点（例: `ｶﾞ` →
+ * `ガ`）や結合文字は1チャンクに束ねて正規化することで、 全角英数・半角カナ濁音・合字でも原文上の正確な範囲をハイライトできる。
+ *
  * @param original 原文テキスト
  */
 export function buildNormalizedIndexMap(original: string): NormalizedWithMap {
@@ -96,8 +96,8 @@ interface PatternEntry<T> {
 }
 
 /**
- * 失敗遷移リンク（Failure Link）＋辞書出力リンク（Dictionary Suffix Link）を備えた
- * Aho-Corasick オートマトン。
+ * 失敗遷移リンク（Failure Link）＋辞書出力リンク（Dictionary Suffix Link）を備えた Aho-Corasick
+ * オートマトン。
  *
  * - 外部由来の文字列に対して `new RegExp(...)` を一切使用しないため ReDoS が構造上発生しない。
  * - 構築 $O(\sum |P_i|)$、検索 $O(N + Z)$ の線形時間で数万語と長文を高速照合できる。
@@ -118,8 +118,8 @@ export class AhoCorasickAutomaton<T = undefined> {
   }
 
   /**
-   * 検索パターンをトライ木へ登録する（内部で NFKC 正規化＋小文字化を適用）。
-   * 上限超過や空文字・長大パターンは安全にスキップし、追加可否を返す。
+   * 検索パターンをトライ木へ登録する（内部で NFKC 正規化＋小文字化を適用）。 上限超過や空文字・長大パターンは安全にスキップし、追加可否を返す。
+   *
    * @param rawPattern 登録対象の単語
    * @param payload パターンに紐づけるメタデータ
    */
@@ -164,9 +164,7 @@ export class AhoCorasickAutomaton<T = undefined> {
     return true;
   }
 
-  /**
-   * トライ木に対して BFS（ポインタ走査）で失敗遷移リンクと辞書出力リンクを構築する。
-   */
+  /** トライ木に対して BFS（ポインタ走査）で失敗遷移リンクと辞書出力リンクを構築する。 */
   build(): this {
     const nodeCount = this.transitions.length;
     const fail = new Int32Array(nodeCount);
@@ -209,6 +207,7 @@ export class AhoCorasickAutomaton<T = undefined> {
 
   /**
    * 既に正規化・小文字化済みの文字列に対し、全一致箇所を線形時間 $O(N + Z)$ で列挙する。
+   *
    * @param normalizedText 正規化済み文字列
    */
   searchNormalized(normalizedText: string): Array<AhoCorasickMatch<T>> {
@@ -261,8 +260,8 @@ export class AhoCorasickAutomaton<T = undefined> {
   }
 
   /**
-   * 生の投稿テキストに NFKC 正規化＋小文字化を適用して照合し、
-   * 原文オフセットに逆写像した一致一覧を返す。
+   * 生の投稿テキストに NFKC 正規化＋小文字化を適用して照合し、 原文オフセットに逆写像した一致一覧を返す。
+   *
    * @param originalText 原文テキスト
    */
   search(originalText: string): Array<AhoCorasickOriginalMatch<T>> {

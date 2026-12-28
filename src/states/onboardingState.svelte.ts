@@ -1,11 +1,12 @@
 /** 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス */
 import { geminiFilterService } from "../core/aiGeminiFilter";
+import type { OnboardingStepId } from "../core/appVmTypes";
 import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
 import {
+  createAuthSessionId,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
-  createAuthSessionId,
 } from "../core/pendingAuthSession";
 import type {
   PendingMastodonOAuthSession,
@@ -25,7 +26,6 @@ import type {
   MastodonVisibility,
   PostTarget,
 } from "../core/types";
-import type { OnboardingStepId } from "../core/appVmTypes";
 import {
   AiConfigController,
   NgWordConfigController,
@@ -57,7 +57,9 @@ export interface OnboardingStepDef {
 
 /**
  * 初回セットアップウィザードのステップ一覧定義。
- * 1. AI フィルタ選択 → 2. 共有 NG ワード辞書 → 3. Misskey → 4. Mastodon → 5. X → 6. 画像変換 ＆ 完了サマリー
+ *
+ * 1. AI フィルタ選択 → 2. 共有 NG ワード辞書 → 3. Misskey → 4. Mastodon → 5. X → 6. 画像変換 ＆
+ *    完了サマリー
  */
 const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   {
@@ -101,8 +103,8 @@ function formatOnboardingTargetCredentialSuffix(target: PostTarget): string {
 }
 
 /**
- * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、
- * 各項目の接続テスト、MiAuth / Mastodon OAuth 2.0 PKCE / X OAuth 遷移、および完了保存を管理する状態クラス。
+ * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、 各項目の接続テスト、MiAuth /
+ * Mastodon OAuth 2.0 PKCE / X OAuth 遷移、および完了保存を管理する状態クラス。
  */
 export class OnboardingState {
   /** 現在表示中のステップ識別子 */
@@ -285,6 +287,7 @@ export class OnboardingState {
 
   /**
    * 現在の設定と X OAuth セッション状態からセットアップ画面を初期化する。
+   *
    * @param source 現在のアプリ設定
    * @param initialStep 初期表示するステップ識別子
    */
@@ -494,9 +497,7 @@ export class OnboardingState {
     }
   };
 
-  /**
-   * 現在のドラフトを保存した上で Misskey MiAuth 認可ページへ遷移する。
-   */
+  /** 現在のドラフトを保存した上で Misskey MiAuth 認可ページへ遷移する。 */
   startMisskeyMiAuth = (): void => {
     const target = this.misskeyTarget;
     if (!target) {
@@ -539,9 +540,7 @@ export class OnboardingState {
     }
   };
 
-  /**
-   * Misskey の `/api/meta` と任意トークンの接続確認を実行し、上限文字数を反映する。
-   */
+  /** Misskey の `/api/meta` と任意トークンの接続確認を実行し、上限文字数を反映する。 */
   verifyMisskeyConnection = async (): Promise<void> => {
     const target = this.misskeyTarget;
     if (!target) {
@@ -596,9 +595,7 @@ export class OnboardingState {
     this.nextStep();
   };
 
-  /**
-   * 動的アプリ登録 (`POST /api/v1/apps`) を行い、Mastodon OAuth 2.0 PKCE 認可ページへ遷移する。
-   */
+  /** 動的アプリ登録 (`POST /api/v1/apps`) を行い、Mastodon OAuth 2.0 PKCE 認可ページへ遷移する。 */
   startMastodonOAuth = async (): Promise<void> => {
     const target = this.mastodonTarget;
     if (!target || this.mastodonOAuthLoading) {
@@ -663,9 +660,7 @@ export class OnboardingState {
     }
   };
 
-  /**
-   * Mastodon のインスタンス情報取得と任意トークンの接続確認を実行し、上限文字数・添付枚数を反映する。
-   */
+  /** Mastodon のインスタンス情報取得と任意トークンの接続確認を実行し、上限文字数・添付枚数を反映する。 */
   verifyMastodonConnection = async (): Promise<void> => {
     const target = this.mastodonTarget;
     if (!target) {

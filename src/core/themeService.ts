@@ -6,8 +6,8 @@ const DARK_THEME_COLOR = "#14161a";
 const LIGHT_THEME_COLOR = "#f7f2f7";
 
 /**
- * BeerCSS のライト／ダーク切替、Material Dynamic Colors テーマ初期化、
- * および PWA ステータスバー色（`meta[name="theme-color"]`）の同期を担うサービスクラス。
+ * BeerCSS のライト／ダーク切替、Material Dynamic Colors テーマ初期化、 および PWA
+ * ステータスバー色（`meta[name="theme-color"]`）の同期を担うサービスクラス。
  */
 class ThemeService {
   private currentPreference: ThemePreference = "auto";
@@ -21,6 +21,7 @@ class ThemeService {
 
   /**
    * テーマ機能を初期化する。OSカラースキーム変更の監視も登録する。
+   *
    * @param initialPreference 保存済みの初期テーマ設定
    */
   initialize(initialPreference: ThemePreference): void {
@@ -47,6 +48,7 @@ class ThemeService {
 
   /**
    * ユーザーのテーマ設定（`auto` / `light` / `dark`）を即時反映する。
+   *
    * @param preference 適用するテーマ設定
    */
   applyPreference(preference: ThemePreference): void {

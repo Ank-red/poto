@@ -384,13 +384,13 @@
 
   .step-badge {
     align-self: flex-start;
+    padding: 0.16rem 0.55rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 700;
-    padding: 0.16rem 0.55rem;
-    border-radius: 999px;
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
+    border-radius: 999px;
   }
 
   .step-title-block h6 {
@@ -406,12 +406,12 @@
 
   .guide-box {
     padding: 0.75rem 0.9rem;
-    border-radius: 0.75rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
     font-size: 0.83rem;
     line-height: 1.55;
     color: var(--on-surface-variant);
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.75rem;
   }
 
   .visibility-block {
@@ -438,24 +438,24 @@
 
   .input-grow {
     flex: 1 1 240px;
-    min-width: 0;
     inline-size: 100%;
+    min-width: 0;
   }
 
   .linked-banner {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    flex-wrap: wrap;
     padding: 0.65rem 0.85rem;
-    border-radius: 0.75rem;
+    font-size: 0.85rem;
     background: color-mix(
       in srgb,
       var(--primary-container) 40%,
       var(--surface-container)
     );
     border: 1px solid var(--primary);
-    font-size: 0.85rem;
+    border-radius: 0.75rem;
   }
 
   .status-msg {
@@ -477,10 +477,10 @@
 
   .step-footer {
     justify-content: space-between;
-    padding-top: 0.75rem;
-    border-radius: 0;
-    border-top: 1px solid var(--outline-variant);
     gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   @media (max-width: 600px) {

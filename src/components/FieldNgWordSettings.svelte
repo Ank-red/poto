@@ -338,9 +338,9 @@
     flex-direction: column;
     gap: 0.3rem;
     padding: 0.65rem 0.8rem;
-    border-radius: 0.8rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.8rem;
   }
 
   .sub-row {
@@ -354,18 +354,18 @@
   }
 
   .license-pill {
+    padding: 0.1rem 0.45rem;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 600;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface-variant);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .delete-btn {
-    color: var(--error);
     padding-inline: 0.4rem;
+    color: var(--error);
   }
 
   .sub-meta {
@@ -382,11 +382,11 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    min-width: 0;
     padding: 0.75rem 0.85rem;
-    border-radius: 0.8rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
-    min-width: 0;
+    border-radius: 0.8rem;
   }
 
   .url-grid {
@@ -414,13 +414,13 @@
     align-items: center;
     gap: 0.25rem;
     block-size: 1.7rem;
-    padding: 0 0.5rem;
     margin: 0;
+    padding: 0 0.5rem;
     font-size: 0.74rem;
-    border-radius: 999px;
+    color: var(--error);
     background: color-mix(in srgb, var(--error) 14%, transparent);
     border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
-    color: var(--error);
+    border-radius: 999px;
   }
 
   .word-chip:active {
@@ -428,9 +428,9 @@
   }
 
   .word-chip.is-excluded {
+    color: var(--on-primary-container);
     background: var(--primary-container);
     border-color: var(--primary);
-    color: var(--on-primary-container);
   }
 
   .word-chip i {
@@ -440,8 +440,8 @@
   .field-hint {
     font-size: 0.76rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
     white-space: normal;
+    color: var(--on-surface-variant);
   }
 
   .field-hint.is-ok {

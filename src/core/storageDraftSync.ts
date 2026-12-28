@@ -11,13 +11,11 @@ export interface DraftSnapshot {
 }
 
 /**
- * 投稿下書きのメモリ状態同期・デバウンス保存・送信完了/明示クリア時のキャンセルと
- * 永続化トランザクションの直列化を担うコントローラ。
+ * 投稿下書きのメモリ状態同期・デバウンス保存・送信完了/明示クリア時のキャンセルと 永続化トランザクションの直列化を担うコントローラ。
  *
- * - タブ切替（`ComposeView` ⇄ `PrivateLogsView`）でコンポーザが再マウントされても、
- *   最新の `text` / `files` スナップショットを失わずに復元できる。
- * - 投稿完了やクリア時に保留中のデバウンス保存タイマーを確実にキャンセルし、
- *   世代管理＋直列化キューで古い下書きが後から上書き復活するレースを防止する。
+ * - タブ切替（`ComposeView` ⇄ `PrivateLogsView`）でコンポーザが再マウントされても、 最新の `text` / `files`
+ *   スナップショットを失わずに復元できる。
+ * - 投稿完了やクリア時に保留中のデバウンス保存タイマーを確実にキャンセルし、 世代管理＋直列化キューで古い下書きが後から上書き復活するレースを防止する。
  */
 export class DraftSyncController {
   private text = "";
@@ -55,9 +53,7 @@ export class DraftSyncController {
     return this.getSnapshot();
   }
 
-  /**
-   * 入力変更を受けて最新下書き状態を即時更新し、デバウンス保存を予約する。
-   */
+  /** 入力変更を受けて最新下書き状態を即時更新し、デバウンス保存を予約する。 */
   scheduleSave(text: string, files: readonly File[]): DraftSnapshot {
     const nextFiles = [...files];
     this.text = text;
@@ -85,9 +81,7 @@ export class DraftSyncController {
     return this.getSnapshot();
   }
 
-  /**
-   * 保留中のデバウンス保存タイマーを確実にキャンセルし、予約済みペイロードを破棄する。
-   */
+  /** 保留中のデバウンス保存タイマーを確実にキャンセルし、予約済みペイロードを破棄する。 */
   cancelPendingSave(): void {
     if (this.saveTimer !== null) {
       clearTimeout(this.saveTimer);
@@ -97,9 +91,7 @@ export class DraftSyncController {
     this.revision += 1;
   }
 
-  /**
-   * 保留中のデバウンス保存があれば即座に永続化キューへ流す（タブ切替・`pagehide`・破棄時用）。
-   */
+  /** 保留中のデバウンス保存があれば即座に永続化キューへ流す（タブ切替・`pagehide`・破棄時用）。 */
   flush(): Promise<void> {
     if (this.saveTimer !== null) {
       clearTimeout(this.saveTimer);
@@ -116,9 +108,7 @@ export class DraftSyncController {
     );
   }
 
-  /**
-   * 保留中のデバウンス保存をキャンセルし、指定テキスト・添付で下書きを即時置き換えて永続化する。
-   */
+  /** 保留中のデバウンス保存をキャンセルし、指定テキスト・添付で下書きを即時置き換えて永続化する。 */
   replace(text: string, files: readonly File[]): Promise<void> {
     this.cancelPendingSave();
     const nextFiles = [...files];
@@ -130,9 +120,7 @@ export class DraftSyncController {
     );
   }
 
-  /**
-   * 保留中のデバウンス保存を確実にキャンセルした上で、メモリ状態と IndexedDB 下書きをクリアする。
-   */
+  /** 保留中のデバウンス保存を確実にキャンセルした上で、メモリ状態と IndexedDB 下書きをクリアする。 */
   clear(): Promise<void> {
     this.cancelPendingSave();
     this.text = "";

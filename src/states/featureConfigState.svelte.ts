@@ -63,10 +63,7 @@ function resolvePrepareErrorMessage(
     : "モデルの準備に失敗しました。";
 }
 
-/**
- * 設定画面およびセットアップウィザードで共通利用する
- * AI プロバイダ可用性診断・モデルダウンロード制御コントローラ。
- */
+/** 設定画面およびセットアップウィザードで共通利用する AI プロバイダ可用性診断・モデルダウンロード制御コントローラ。 */
 export class AiConfigController {
   /** 各プロバイダの利用可否マップ */
   availabilities = $state<Record<AiProviderId, AiProviderAvailability>>(
@@ -109,6 +106,7 @@ export class AiConfigController {
 
   /**
    * ユーザー操作（User Gesture）からモデルのダウンロード・初期化を開始する。
+   *
    * @param providerId ダウンロード対象プロバイダ
    */
   startPrepare = async (
@@ -189,10 +187,7 @@ export class AiConfigController {
   };
 }
 
-/**
- * 設定画面およびセットアップウィザードで共通利用する
- * 共有 NG ワード辞書のキャッシュ表示・最新化・カスタム購読・貼り付けインポート管理コントローラ。
- */
+/** 設定画面およびセットアップウィザードで共通利用する 共有 NG ワード辞書のキャッシュ表示・最新化・カスタム購読・貼り付けインポート管理コントローラ。 */
 export class NgWordConfigController {
   /** IndexedDB から読み込んだ辞書キャッシュマップ（`id -> CachedNgWordList`） */
   caches = $state<Record<string, CachedNgWordList>>({});

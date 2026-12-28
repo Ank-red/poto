@@ -1,9 +1,7 @@
 import type { SendPayload } from "../core/appVmTypes";
 export type { SendPayload };
 
-/**
- * 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。
- */
+/** 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。 */
 export interface SendProps {
   /** 最大添付可能件数（デフォルト: 20） */
   maxFiles?: number;
@@ -114,8 +112,8 @@ function formatBytes(bytes: number): string {
 }
 
 /**
- * `Send.svelte` 専用のリアクティブ状態・イベントハンドラを管理するクラス。
- * `src/core/`（SNS API / Gemini API / IndexedDB）へ一切依存せず、純粋な入力UIロジックのみを担う。
+ * `Send.svelte` 専用のリアクティブ状態・イベントハンドラを管理するクラス。 `src/core/`（SNS API / Gemini API
+ * / IndexedDB）へ一切依存せず、純粋な入力UIロジックのみを担う。
  */
 export class SendState {
   /** 入力中の本文テキスト */
@@ -197,6 +195,7 @@ export class SendState {
 
   /**
    * 親コンポーネントから渡されるリアクティブな Props（`maxFiles`, `disabled`, コールバック）を同期する。
+   *
    * @param options 最新の Props 値
    */
   syncProps(options: {
@@ -213,6 +212,7 @@ export class SendState {
 
   /**
    * テキストエリアの高さを内容量に応じて自動調整する。
+   *
    * @param element 対象の `<textarea>` 要素
    */
   resizeTextarea(element: HTMLTextAreaElement | null): void {
@@ -227,9 +227,7 @@ export class SendState {
     element.style.height = `${nextHeight}px`;
   }
 
-  /**
-   * `<textarea>` 入力時のハンドラ。本文を更新し下書きコールバックへ通知する。
-   */
+  /** `<textarea>` 入力時のハンドラ。本文を更新し下書きコールバックへ通知する。 */
   handleTextInput = (event: Event): void => {
     const target = event.currentTarget as HTMLTextAreaElement;
     this.text = target.value;
@@ -237,9 +235,7 @@ export class SendState {
     this.emitDraftChange();
   };
 
-  /**
-   * ファイル選択ダイアログ確定時のハンドラ。選択ファイルを添付リストへ追加する。
-   */
+  /** ファイル選択ダイアログ確定時のハンドラ。選択ファイルを添付リストへ追加する。 */
   handleFileInputChange = (event: Event): void => {
     const input = event.currentTarget as HTMLInputElement;
     const selected = input.files ? Array.from(input.files) : [];
@@ -247,9 +243,7 @@ export class SendState {
     input.value = "";
   };
 
-  /**
-   * クリップボード貼り付け時のハンドラ。画像・動画が含まれていれば添付する。
-   */
+  /** クリップボード貼り付け時のハンドラ。画像・動画が含まれていれば添付する。 */
   handlePaste = (event: ClipboardEvent): void => {
     if (this.disabled || !event.clipboardData) {
       return;
@@ -271,9 +265,7 @@ export class SendState {
     }
   };
 
-  /**
-   * ファイルドラッグ開始時のハンドラ。入れ子要素のちらつきを防ぐため深度カウンタで管理する。
-   */
+  /** ファイルドラッグ開始時のハンドラ。入れ子要素のちらつきを防ぐため深度カウンタで管理する。 */
   handleDragEnter = (event: DragEvent): void => {
     if (this.disabled) {
       return;
@@ -285,9 +277,7 @@ export class SendState {
     }
   };
 
-  /**
-   * ファイルドラッグ継続時のハンドラ。ドロップ受け入れを許可する。
-   */
+  /** ファイルドラッグ継続時のハンドラ。ドロップ受け入れを許可する。 */
   handleDragOver = (event: DragEvent): void => {
     if (this.disabled) {
       return;
@@ -298,9 +288,7 @@ export class SendState {
     }
   };
 
-  /**
-   * ファイルドラッグ離脱時のハンドラ。
-   */
+  /** ファイルドラッグ離脱時のハンドラ。 */
   handleDragLeave = (event: DragEvent): void => {
     if (this.disabled) {
       return;
@@ -313,9 +301,7 @@ export class SendState {
     }
   };
 
-  /**
-   * ファイルドロップ時のハンドラ。ドロップされたメディアを添付する。
-   */
+  /** ファイルドロップ時のハンドラ。ドロップされたメディアを添付する。 */
   handleDrop = (event: DragEvent): void => {
     event.preventDefault();
     this.dragDepth = 0;
@@ -328,9 +314,7 @@ export class SendState {
     this.addFiles(Array.from(event.dataTransfer.files));
   };
 
-  /**
-   * キーボード操作ハンドラ。IME変換中でない `Ctrl+Enter` / `Cmd+Enter` で送信を実行する。
-   */
+  /** キーボード操作ハンドラ。IME変換中でない `Ctrl+Enter` / `Cmd+Enter` で送信を実行する。 */
   handleKeyDown = (event: KeyboardEvent): void => {
     if (event.isComposing) {
       return;
@@ -341,9 +325,7 @@ export class SendState {
     }
   };
 
-  /**
-   * 現在の本文と添付ファイル一覧を `onSubmit` コールバックへ引き渡す。
-   */
+  /** 現在の本文と添付ファイル一覧を `onSubmit` コールバックへ引き渡す。 */
   triggerSubmit = (): void => {
     if (!this.canSubmit) {
       return;
@@ -356,6 +338,7 @@ export class SendState {
 
   /**
    * 指定IDの添付ファイルを1件削除し、関連する Object URL を即座に解放する。
+   *
    * @param id 削除対象のアイテムID
    */
   removeAttachment = (id: string): void => {
@@ -379,6 +362,7 @@ export class SendState {
 
   /**
    * 指定IDの添付ファイルを前後へ1つ移動し、添付順序を変更する。
+   *
    * @param id 移動対象のアイテムID
    * @param direction `-1` で前へ、`1` で後ろへ移動
    */
@@ -406,6 +390,7 @@ export class SendState {
 
   /**
    * 指定IDの添付ファイルを拡大プレビューモーダルで開く。
+   *
    * @param id 表示対象のアイテムID
    */
   openPreview = (id: string): void => {
@@ -419,6 +404,7 @@ export class SendState {
 
   /**
    * 拡大プレビュー表示中に前後の添付ファイルへ切り替える。
+   *
    * @param delta `-1` で前へ、`1` で次へ移動
    */
   stepPreview = (delta: -1 | 1): void => {
@@ -431,9 +417,7 @@ export class SendState {
     this.previewItemId = this.items[nextIndex].id;
   };
 
-  /**
-   * すべての添付ファイルを解除し、生成済み Object URL を一括解放する。
-   */
+  /** すべての添付ファイルを解除し、生成済み Object URL を一括解放する。 */
   clearAttachments = (): void => {
     if (this.disabled || this.items.length === 0) {
       return;
@@ -449,9 +433,7 @@ export class SendState {
     this.emitDraftChange();
   };
 
-  /**
-   * コンポーネント破棄時に呼び出し、残存するすべての Object URL を確実に解放する。
-   */
+  /** コンポーネント破棄時に呼び出し、残存するすべての Object URL を確実に解放する。 */
   destroy = (): void => {
     for (const item of this.items) {
       URL.revokeObjectURL(item.previewUrl);

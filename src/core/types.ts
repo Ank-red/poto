@@ -188,10 +188,7 @@ export interface TargetPostResult {
   truncatedFromCount?: number;
   /** 補足案内メッセージ（X 共有時の画像添付案内など） */
   note?: string;
-  /**
-   * 利用者の操作で共有する本文と画像（X 向け）。
-   * メモリ上でのみ保持し、投稿履歴には保存しない。
-   */
+  /** 利用者の操作で共有する本文と画像（X 向け）。 メモリ上でのみ保持し、投稿履歴には保存しない。 */
   share?: { text: string; files: File[] };
   /** 失敗時のエラーメッセージ */
   error?: string;
@@ -203,6 +200,7 @@ export interface TargetAdapter {
   readonly type: TargetType;
   /**
    * 指定ターゲットへテキストおよび添付ファイルを投稿する
+   *
    * @param target 投稿先設定
    * @param payload 投稿本文と添付ファイル
    */

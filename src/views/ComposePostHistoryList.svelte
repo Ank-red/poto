@@ -1,6 +1,6 @@
 <script lang="ts">
-  import type { TargetPostResult } from "../core/types";
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
+  import type { TargetPostResult } from "../core/types";
   import type { PostHistoryViewModel } from "../states/appState.svelte.ts";
   import XSharePanel from "./ComposeXSharePanel.svelte";
 
@@ -227,8 +227,8 @@
   }
 
   .retry-button {
-    background: var(--poto-amber);
     color: var(--poto-on-amber);
+    background: var(--poto-amber);
   }
 
   .history-head {
@@ -247,10 +247,10 @@
 
   .result-list,
   .history-list {
-    list-style: none;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    list-style: none;
   }
 
   .result-item {
@@ -258,9 +258,9 @@
     flex-direction: column;
     gap: 0.3rem;
     padding: 0.65rem 0.75rem;
-    border-radius: 0.7rem;
-    border: 1px solid var(--outline-variant);
     background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.7rem;
   }
 
   .result-item.is-ok {
@@ -276,21 +276,21 @@
   }
 
   .result-badge {
+    padding: 0.14rem 0.5rem;
     font-family: var(--font-mono);
     font-size: 0.72rem;
     font-weight: 700;
-    padding: 0.14rem 0.5rem;
     border-radius: 999px;
   }
 
   .result-item.is-ok .result-badge {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .result-item.is-fail .result-badge {
-    background: var(--error-container);
     color: var(--on-error-container);
+    background: var(--error-container);
   }
 
   .result-name {
@@ -303,8 +303,8 @@
   }
 
   .result-link {
-    margin-left: auto;
     gap: 0.25rem;
+    margin-left: auto;
     font-size: 0.8rem;
     color: var(--primary);
   }
@@ -350,36 +350,36 @@
   }
 
   .filter-tag {
+    padding: 0.08rem 0.4rem;
     font-family: var(--font-mono);
     font-size: 0.65rem;
     font-weight: 700;
-    padding: 0.08rem 0.4rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface-variant);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .filter-tag.is-pass {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .filter-tag.is-revise {
-    background: color-mix(in srgb, var(--poto-amber) 22%, transparent);
     color: var(--poto-amber);
+    background: color-mix(in srgb, var(--poto-amber) 22%, transparent);
   }
 
   .filter-tag.is-drop {
-    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
     color: var(--poto-plum);
+    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
   }
 
   .mini-status {
+    gap: 0.2rem;
+    padding: 0.1rem 0.45rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
-    padding: 0.1rem 0.45rem;
     border-radius: 999px;
-    gap: 0.2rem;
   }
 
   .mini-status.is-link:hover {
@@ -391,26 +391,26 @@
   }
 
   .mini-status.is-ok {
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
   }
 
   .mini-status.is-fail {
-    background: var(--error-container);
     color: var(--on-error-container);
+    background: var(--error-container);
   }
 
   .history-text {
+    display: -webkit-box;
+    overflow: hidden;
     font-size: 0.86rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
-    display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
     white-space: pre-wrap;
     word-break: break-word;
+    color: var(--on-surface-variant);
+    -webkit-box-orient: vertical;
   }
 
   .history-text.is-muted {
@@ -421,8 +421,8 @@
   .history-actions {
     justify-content: flex-end;
     padding-top: 0.2rem;
-    border-radius: 0;
     border-top: 1px solid
       color-mix(in srgb, var(--outline-variant) 55%, transparent);
+    border-radius: 0;
   }
 </style>

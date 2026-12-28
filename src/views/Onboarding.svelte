@@ -343,8 +343,8 @@
   }
 
   .step-nav > button {
-    padding-inline: 0.35rem;
     min-width: 0;
+    padding-inline: 0.35rem;
     font-size: 0.8rem;
   }
 
@@ -407,13 +407,13 @@
 
   .step-badge {
     align-self: flex-start;
+    padding: 0.16rem 0.55rem;
     font-family: var(--font-mono);
     font-size: 0.7rem;
     font-weight: 700;
-    padding: 0.16rem 0.55rem;
-    border-radius: 999px;
-    background: var(--primary-container);
     color: var(--on-primary-container);
+    background: var(--primary-container);
+    border-radius: 999px;
   }
 
   .step-title-block h6 {
@@ -428,30 +428,30 @@
   }
 
   .summary-box {
-    padding: 0.85rem 1rem;
-    border-radius: 0.75rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    font-size: 0.85rem;
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+    padding: 0.85rem 1rem;
+    font-size: 0.85rem;
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.75rem;
   }
 
   .summary-box ul {
-    padding-left: 1.2rem;
     display: flex;
     flex-direction: column;
     gap: 0.25rem;
+    padding-left: 1.2rem;
     color: var(--on-surface-variant);
   }
 
   .step-footer {
     justify-content: space-between;
-    padding-top: 0.75rem;
-    border-radius: 0;
-    border-top: 1px solid var(--outline-variant);
     gap: 0.5rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   @media (max-width: 600px) {

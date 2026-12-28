@@ -1,4 +1,3 @@
-import type { FilterDecision } from "./types";
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
@@ -10,6 +9,7 @@ import type {
   AiPrepareProgress,
   AiProviderAvailability,
 } from "./aiTypes";
+import type { FilterDecision } from "./types";
 
 /** サプライチェーン保護のためピン留めする Hugging Face コミットリビジョン */
 export const LOCAL_GEMMA_MODEL_REVISION =
@@ -89,8 +89,8 @@ function readRuntimeCapabilityEnv(): LocalGemmaCapabilityEnv {
 
 /**
  * 現在の端末がローカル LLM (Gemma 4 E2B WebGPU) の実行要件を満たしているか厳格に判定する。
- * 非対応端末（モバイル・WebGPU非対応・アダプタ取得不可・VRAM/バッファ不足・メモリ4GB未満）を
- * 明確に切り捨てて非対応理由を返す。
+ * 非対応端末（モバイル・WebGPU非対応・アダプタ取得不可・VRAM/バッファ不足・メモリ4GB未満）を 明確に切り捨てて非対応理由を返す。
+ *
  * @param env 検査対象環境（省略時はブラウザランタイムから取得）
  */
 export async function checkLocalGemmaCapability(
@@ -288,9 +288,7 @@ export class LocalGemmaFilterProvider implements AiFilterProvider {
     };
   }
 
-  /**
-   * ユーザーの明示操作で Gemma 4 E2B モデルをダウンロード・初期化する（進捗通知・キャンセル対応）。
-   */
+  /** ユーザーの明示操作で Gemma 4 E2B モデルをダウンロード・初期化する（進捗通知・キャンセル対応）。 */
   async prepare(
     onProgress?: (progress: AiPrepareProgress) => void,
     signal?: AbortSignal,

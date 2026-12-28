@@ -1,6 +1,9 @@
 import { imageConverterService } from "./mediaConverter";
 import type { ImageConverterService } from "./mediaConverter";
 import type { ImageConvertSettings, PreparedMediaItem } from "./mediaTypes";
+import { mastodonTargetService } from "./targetMastodon";
+import { misskeyTargetService } from "./targetMisskey";
+import { xTargetService } from "./targetX";
 import type {
   FileLimitConfirmContent,
   PostPayload,
@@ -9,13 +12,10 @@ import type {
   TargetPostResult,
   TargetType,
 } from "./types";
-import { mastodonTargetService } from "./targetMastodon";
-import { misskeyTargetService } from "./targetMisskey";
-import { xTargetService } from "./targetX";
 
 /**
- * 複数SNSターゲットへの枚数上限チェックおよび並列投稿を統括するサービスクラス。
- * `Promise.allSettled` を使用し、片方の失敗が他方の結果表示を潰さないことを保証する。
+ * 複数SNSターゲットへの枚数上限チェックおよび並列投稿を統括するサービスクラス。 `Promise.allSettled`
+ * を使用し、片方の失敗が他方の結果表示を潰さないことを保証する。
  */
 export class PostDispatcherService {
   private readonly adapters: Record<TargetType, TargetAdapter>;
@@ -37,6 +37,7 @@ export class PostDispatcherService {
 
   /**
    * 有効（`enabled: true`）な投稿先ターゲットのみを抽出する。
+   *
    * @param targets 全投稿先リスト
    */
   getEnabledTargets(targets: PostTarget[]): PostTarget[] {
@@ -47,6 +48,7 @@ export class PostDispatcherService {
 
   /**
    * 添付ファイル数が上限（`maxFiles`）を超えている有効ターゲット一覧を返す。
+   *
    * @param targets 全投稿先リスト
    * @param fileCount 現在の添付ファイル件数
    */
@@ -58,6 +60,7 @@ export class PostDispatcherService {
 
   /**
    * 枚数上限超過時の確認ダイアログ向け文言とターゲット別内訳を構築する。
+   *
    * @param overLimitTargets 上限超過しているターゲット一覧
    * @param attachedCount 現在の添付ファイル件数
    */
@@ -89,6 +92,7 @@ export class PostDispatcherService {
 
   /**
    * 有効な全ターゲットへ上限枚数切り詰め（`files.slice(0, target.maxFiles)`）を適用して並列投稿する。
+   *
    * @param targets 全投稿先リスト
    * @param payload 投稿本文および添付ファイル一覧
    * @returns 全有効ターゲット分の成否・URL・エラー詳細配列
@@ -103,6 +107,7 @@ export class PostDispatcherService {
 
   /**
    * 指定されたターゲット配列（失敗ターゲットの再送信等）へ並列投稿する。
+   *
    * @param selectedTargets 送信対象のターゲット一覧
    * @param payload 投稿本文および添付ファイル一覧
    * @returns 指定ターゲット分の成否・URL・エラー詳細配列
@@ -163,6 +168,7 @@ export class PostDispatcherService {
   /**
    * 事前エンコード済みメディア（`PreparedMediaItem[]`）を複数 SNS ターゲット間で再利用し、
    * 送信直前にターゲット別の出力ファイル名 `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて並列投稿する。
+   *
    * @param selectedTargets 送信対象のターゲット一覧
    * @param text 投稿本文
    * @param preparedItems 1回だけ WASM エンコード済みのメディア配列
@@ -239,9 +245,7 @@ export class PostDispatcherService {
     });
   }
 
-  /**
-   * 有効な全ターゲットへ事前エンコード済みメディアを共有して並列投稿する。
-   */
+  /** 有効な全ターゲットへ事前エンコード済みメディアを共有して並列投稿する。 */
   async dispatchPrepared(
     targets: PostTarget[],
     payload: {

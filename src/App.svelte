@@ -120,12 +120,14 @@
 
 <style>
   .app-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
     inline-size: 100%;
     max-inline-size: 780px;
-    margin: 0 auto;
-    min-block-size: 100dvh;
     min-width: 0;
-    overflow-x: clip;
+    min-block-size: 100dvh;
+    margin: 0 auto;
     /* ノッチ・ステータスバーと、ウィンドウ操作部を重ねた PWA 表示（Window Controls Overlay）のタイトルバー領域を避ける */
     padding-block-start: max(
       1rem,
@@ -136,9 +138,7 @@
     padding-block-end: max(2rem, env(safe-area-inset-bottom));
     padding-inline-start: max(1rem, env(safe-area-inset-left));
     padding-inline-end: max(1rem, env(safe-area-inset-right));
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+    overflow-x: clip;
   }
 
   .main-content {
@@ -152,9 +152,9 @@
 
   .notice-banner {
     padding: 0.55rem 0.75rem 0.55rem 0.95rem;
-    border-radius: 0.85rem;
     font-size: 0.86rem;
     color: var(--on-surface-variant);
+    border-radius: 0.85rem;
   }
 
   .notice-text {
@@ -166,22 +166,22 @@
   }
 
   .notice-banner.is-success {
-    border-color: var(--primary);
+    color: var(--on-surface);
     background: color-mix(
       in srgb,
       var(--primary-container) 32%,
       var(--surface-container-low)
     );
-    color: var(--on-surface);
+    border-color: var(--primary);
   }
 
   .notice-banner.is-warning {
-    border-color: var(--poto-amber);
+    color: var(--poto-amber);
     background: color-mix(
       in srgb,
       var(--poto-amber) 12%,
       var(--surface-container-low)
     );
-    color: var(--poto-amber);
+    border-color: var(--poto-amber);
   }
 </style>

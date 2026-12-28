@@ -1,4 +1,3 @@
-import type { FilterDecision } from "./types";
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
@@ -11,6 +10,7 @@ import type {
   AiPrepareProgress,
   AiProviderAvailability,
 } from "./aiTypes";
+import type { FilterDecision } from "./types";
 
 /** ブラウザ組み込み AI のダウンロード進捗イベント（Chrome Prompt API 準拠） */
 export interface BrowserAiDownloadProgressEvent {
@@ -110,16 +110,14 @@ const chromePromptApiDetector: BrowserLanguageModelDetector = (
   };
 };
 
-/**
- * ブラウザ組み込み AI ディテクタ一覧。
- * 将来 Firefox 等の互換 API が標準化・実装された際はここへディテクタを1件追加するだけで対応できる。
- */
+/** ブラウザ組み込み AI ディテクタ一覧。 将来 Firefox 等の互換 API が標準化・実装された際はここへディテクタを1件追加するだけで対応できる。 */
 const BROWSER_AI_DETECTORS: readonly BrowserLanguageModelDetector[] = [
   chromePromptApiDetector,
 ];
 
 /**
  * 実行環境のグローバルオブジェクトから利用可能なブラウザ組み込み LanguageModel API を機能検出する。
+ *
  * @param targetGlobal 検出対象のグローバルオブジェクト（テスト時モック差し替え用）
  * @param detectors 使用するディテクタ一覧（省略時は標準ディテクタ）
  */
@@ -190,8 +188,8 @@ const EXPECTED_LANGUAGE_OPTIONS = {
 };
 
 /**
- * ブラウザ組み込み AI（Chrome Prompt API / 将来の互換 API）を用いて
- * API キー不要・端末内完結で投稿文面をフィルタリングするプロバイダ。
+ * ブラウザ組み込み AI（Chrome Prompt API / 将来の互換 API）を用いて API
+ * キー不要・端末内完結で投稿文面をフィルタリングするプロバイダ。
  */
 export class BrowserAiFilterProvider implements AiFilterProvider {
   readonly id = "browser-builtin" as const;
@@ -272,9 +270,7 @@ export class BrowserAiFilterProvider implements AiFilterProvider {
     }
   }
 
-  /**
-   * ユーザー操作（User Gesture）から呼び出し、ブラウザ内蔵モデルのダウンロードと初期化を実行する。
-   */
+  /** ユーザー操作（User Gesture）から呼び出し、ブラウザ内蔵モデルのダウンロードと初期化を実行する。 */
   async prepare(
     onProgress?: (progress: AiPrepareProgress) => void,
     signal?: AbortSignal,

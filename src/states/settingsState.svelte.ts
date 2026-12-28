@@ -11,8 +11,8 @@ import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
 } from "../core/pendingAuthSession";
-import { settingsService } from "../core/storageSettings";
 import { formatStorageBytes, storageService } from "../core/storageService";
+import { settingsService } from "../core/storageSettings";
 import { mastodonTargetService } from "../core/targetMastodon";
 import { misskeyTargetService } from "../core/targetMisskey";
 import type {
@@ -36,8 +36,9 @@ import {
 import type { CheckStatus } from "./onboardingState.svelte.ts";
 
 /**
- * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・
- * Gemini / Misskey / Mastodon の接続確認・MiAuth / Mastodon OAuth / X OAuth 連携を管理する Svelte 5 Runes 状態クラス。
+ * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・ Gemini / Misskey /
+ * Mastodon の接続確認・MiAuth / Mastodon OAuth / X OAuth 連携を管理する Svelte 5 Runes
+ * 状態クラス。
  */
 export class SettingsState {
   /** 編集中の設定ドラフト */
@@ -171,6 +172,7 @@ export class SettingsState {
   /**
    * モーダルを開いた際、現在の設定を `$state.snapshot()` と `structuredClone()` で
    * 安全にディープコピーして編集ドラフトへ読み込む。
+   *
    * @param source 現在のアプリ設定
    */
   openFrom(source: AppSettings): void {
@@ -331,6 +333,7 @@ export class SettingsState {
 
   /**
    * 指定ターゲットのトークン表示/非表示を切り替える。
+   *
    * @param targetId 対象ターゲットID
    */
   toggleTokenVisibility = (targetId: string): void => {
@@ -377,6 +380,7 @@ export class SettingsState {
 
   /**
    * 指定IDのターゲットをドラフト内で上下へ並べ替える。
+   *
    * @param targetId 並べ替え対象のターゲットID
    * @param direction `-1` で上へ、`1` で下へ移動
    */
@@ -390,6 +394,7 @@ export class SettingsState {
 
   /**
    * 指定IDのターゲットへグループ名を設定（空文字で解除）する。
+   *
    * @param targetId 対象ターゲットID
    * @param groupName 設定するグループ名
    */
@@ -401,6 +406,7 @@ export class SettingsState {
 
   /**
    * 指定IDのターゲットをドラフトから削除する。
+   *
    * @param targetId 削除対象のターゲットID
    */
   removeTarget = (targetId: string): void => {
@@ -411,6 +417,7 @@ export class SettingsState {
 
   /**
    * Misskey ターゲットの公開範囲を切り替える。
+   *
    * @param targetId 対象ターゲットID
    * @param visibility 公開範囲
    */
@@ -427,6 +434,7 @@ export class SettingsState {
 
   /**
    * Mastodon ターゲットの公開範囲を切り替える。
+   *
    * @param targetId 対象ターゲットID
    * @param visibility 公開範囲
    */
@@ -443,6 +451,7 @@ export class SettingsState {
 
   /**
    * 指定した Misskey ターゲットの `/api/meta` と任意トークンの接続確認を行う。
+   *
    * @param target 確認対象のターゲット
    */
   verifyMisskeyTarget = async (target: PostTarget): Promise<void> => {
@@ -509,6 +518,7 @@ export class SettingsState {
 
   /**
    * 編集中の設定を退避保存した上で、指定 Misskey ターゲットの MiAuth ワンクリック認可を開始する。
+   *
    * @param target 連携対象の Misskey ターゲット
    */
   startMisskeyMiAuth = (target: PostTarget): void => {
@@ -553,6 +563,7 @@ export class SettingsState {
 
   /**
    * 指定した Mastodon ターゲットのインスタンス情報取得と任意トークンの接続確認を行う。
+   *
    * @param target 確認対象のターゲット
    */
   verifyMastodonTarget = async (target: PostTarget): Promise<void> => {
@@ -621,6 +632,7 @@ export class SettingsState {
 
   /**
    * 編集中の設定を退避保存した上で、動的アプリ登録による Mastodon OAuth 2.0 PKCE 認可を開始する。
+   *
    * @param target 連携対象の Mastodon ターゲット
    */
   startMastodonOAuth = async (target: PostTarget): Promise<void> => {

@@ -1,15 +1,15 @@
+import { handleOAuthRedirectFlow } from "./appAuthFlow";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 /** 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー */
 import { ngWordService } from "./filterNgWordService";
-import { settingsService } from "./storageSettings";
 import { storageService } from "./storageService";
+import { settingsService } from "./storageSettings";
 import type {
   AppSettings,
   CachedNgWordList,
   PostHistoryRecord,
   PrivateLogRecord,
 } from "./types";
-import { handleOAuthRedirectFlow } from "./appAuthFlow";
-import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
 
 /** 起動初期化に必要な `AppState` 側の操作インタフェース */
 export interface BootstrapHost {
@@ -27,9 +27,7 @@ export interface BootstrapHost {
   setDraftReady: (ready: boolean) => void;
 }
 
-/**
- * 未取得かつ有効な共有 NG ワード辞書プリセットをバックグラウンドで同期する。
- */
+/** 未取得かつ有効な共有 NG ワード辞書プリセットをバックグラウンドで同期する。 */
 function syncMissingNgWordPresets(
   settings: AppSettings,
   caches: Record<string, CachedNgWordList>,
@@ -51,9 +49,7 @@ function syncMissingNgWordPresets(
     });
 }
 
-/**
- * アプリ起動時の永続ストレージ要求・IndexedDB 読み込み・OAuth/MiAuth 復帰を実行する。
- */
+/** アプリ起動時の永続ストレージ要求・IndexedDB 読み込み・OAuth/MiAuth 復帰を実行する。 */
 export async function initializeAppState(host: BootstrapHost): Promise<void> {
   host.setStoragePersisted(await storageService.requestPersistentStorage());
 

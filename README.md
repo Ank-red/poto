@@ -52,10 +52,8 @@
 ## 関連ドキュメント・開発者向け情報
 
 - [利用マニュアル（詳細セットアップ・トラブルシューティング）](./README/USAGE.md)
-- [開発ガイド（ビルド・Worker 開発・テスト・リリース運用）](./README/DEVELOPMENT.md)
 - [設計書](./README/DESIGN.md)
-- [固有コーディング規約](./README/CODING_STANDARDS.md)
-- [エージェント運用ルール](./AGENTS.md)
+- [開発規約・検証ゲート](./AGENTS.md)
 - [更新履歴](./README/CHANGELOG.md)
 
 ---

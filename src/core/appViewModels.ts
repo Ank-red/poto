@@ -1,3 +1,11 @@
+import type {
+  FilterViewModel,
+  PostHistoryViewModel,
+  PrivateLogFilterMode,
+  PrivateLogViewModel,
+  TargetChipViewModel,
+  TargetMeterViewModel,
+} from "./appVmTypes";
 /** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
 import { settingsService } from "./storageSettings";
 import { countXWeightedLength } from "./targetX";
@@ -9,14 +17,6 @@ import type {
   PrivateLogRecord,
   StoredFilterStatus,
 } from "./types";
-import type {
-  FilterViewModel,
-  PostHistoryViewModel,
-  PrivateLogFilterMode,
-  PrivateLogViewModel,
-  TargetChipViewModel,
-  TargetMeterViewModel,
-} from "./appVmTypes";
 
 /** ターゲット種別に応じた文字数カウント（X のみウェイト換算） */
 function countTargetTextLength(target: PostTarget, text: string): number {

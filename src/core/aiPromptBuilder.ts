@@ -102,6 +102,7 @@ const DEFAULT_FILTER_SYSTEM_PROMPT = [
 
 /**
  * 厳格度プリセットおよびカスタム方針を統合したシステムプロンプトを生成する。
+ *
  * @param options 厳格度および任意のユーザー追加方針
  */
 export function buildFilterSystemPrompt(options?: {
@@ -124,8 +125,8 @@ export function buildFilterSystemPrompt(options?: {
 }
 
 /**
- * ユーザー入力テキスト内の区切り線（`---`）およびプロンプト境界タグをエスケープ・無害化し、
- * プロンプトインジェクションによる区切り脱出を緩和する。
+ * ユーザー入力テキスト内の区切り線（`---`）およびプロンプト境界タグをエスケープ・無害化し、 プロンプトインジェクションによる区切り脱出を緩和する。
+ *
  * @param text ユーザー入力の投稿予定テキスト
  */
 export function escapePromptDelimiterText(text: string): string {
@@ -136,8 +137,9 @@ export function escapePromptDelimiterText(text: string): string {
 }
 
 /**
- * 判定対象本文と添付件数からユーザープロンプト文字列を構築する。
- * ユーザー入力中の `---` 区切り線や境界タグをエスケープして評価対象データとして隔離する。
+ * 判定対象本文と添付件数からユーザープロンプト文字列を構築する。 ユーザー入力中の `---`
+ * 区切り線や境界タグをエスケープして評価対象データとして隔離する。
+ *
  * @param text 投稿予定テキスト
  * @param fileCount 添付メディア件数
  */
@@ -165,9 +167,8 @@ function isFilterStatus(value: unknown): value is FilterStatus {
 }
 
 /**
- * モデル出力文字列から JSON オブジェクト断片を安全に抽出する。
- * ローカル LLM やブラウザ組み込み AI が Markdown コードフェンス（```json ... ```）や
- * 前後の余計な文章を付与した場合にも対応する。
+ * モデル出力文字列から JSON オブジェクト断片を安全に抽出する。 ローカル LLM やブラウザ組み込み AI が Markdown
+ * コードフェンス（`json ... `）や 前後の余計な文章を付与した場合にも対応する。
  */
 export function extractJsonObjectString(rawText: string): string {
   const trimmed = rawText.trim();
@@ -232,6 +233,7 @@ function readRawRevisedText(parsed: Record<string, unknown>): string {
 
 /**
  * モデルの構造化 JSON 文字列を検証・正規化して `FilterDecision` を返す。
+ *
  * @param rawJson モデル出力の文字列
  * @param originalText `revise` 時に修正案が空だった場合のフォールバック原文
  */

@@ -1,7 +1,7 @@
+import type { ConfirmDialogState, NoticeBanner } from "./appVmTypes";
 /** 非公開ログ・投稿履歴のコピー・JSONL インポート/エクスポート・削除・Undo アクションヘルパー */
 import { storageService } from "./storageService";
 import type { PostHistoryRecord, PrivateLogRecord } from "./types";
-import type { ConfirmDialogState, NoticeBanner } from "./appVmTypes";
 
 /** ログ・履歴操作に必要な `AppState` 側の操作インタフェース */
 export interface ArchiveActionsHost {
@@ -23,9 +23,7 @@ export interface CopyFeedbackHandle {
   getCurrentId: () => string | null;
 }
 
-/**
- * 指定テキストをクリップボードへコピーし、一定時間フィードバック状態を維持する。
- */
+/** 指定テキストをクリップボードへコピーし、一定時間フィードバック状態を維持する。 */
 export async function copyTextWithFeedback(
   text: string,
   id: string,

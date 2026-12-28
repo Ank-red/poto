@@ -81,8 +81,9 @@ function computeSsimFromSums(sums: SsimSums): number {
 }
 
 /**
- * 2枚の同解像度 RGBA 画像について、BT.601 YCbCr 空間上の 8×8 ブロック単位 MSSIM と
- * 重み付き総合 SSIM（`score`）を算出する。
+ * 2枚の同解像度 RGBA 画像について、BT.601 YCbCr 空間上の 8×8 ブロック単位 MSSIM と 重み付き総合
+ * SSIM（`score`）を算出する。
+ *
  * @param reference 基準画像（無劣化・元画像）
  * @param distorted 比較画像（エンコード→デコード後）
  * @param weights Y / Cb / Cr の重み（省略時は `0.8 / 0.1 / 0.1`）
@@ -238,8 +239,9 @@ export function computeWeightedSsim(
 }
 
 /**
- * 品質探索用に、長辺が `maxEdge`（既定 1024px）を超える RGBA 画像をアスペクト比維持で縮小する。
- * 長辺が `maxEdge` 以下の場合はリサイズせず元画像をそのまま返す。
+ * 品質探索用に、長辺が `maxEdge`（既定 1024px）を超える RGBA 画像をアスペクト比維持で縮小する。 長辺が `maxEdge`
+ * 以下の場合はリサイズせず元画像をそのまま返す。
+ *
  * @param source 元 RGBA 画像
  * @param maxEdge 縮小後の長辺上限（px）
  */

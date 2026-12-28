@@ -404,6 +404,8 @@
 <style>
   .settings-dialog {
     inset: 50% auto auto 50%;
+    display: flex;
+    flex-direction: column;
     inline-size: min(720px, calc(100vw - 1.25rem));
     max-block-size: min(
       calc(
@@ -411,11 +413,9 @@
       ),
       860px
     );
-    transform: translate(-50%, calc(-50% - 1.5rem));
     padding: 0;
-    display: flex;
-    flex-direction: column;
     overflow: hidden;
+    transform: translate(-50%, calc(-50% - 1.5rem));
   }
 
   .settings-dialog.active {
@@ -423,14 +423,14 @@
   }
 
   .modal-header {
-    flex-shrink: 0;
     display: flex;
+    flex-shrink: 0;
     flex-direction: column;
     gap: 0.3rem;
     padding: 0.95rem 1.15rem;
-    border-radius: 0;
-    border-bottom: 1px solid var(--outline-variant);
     background: var(--surface-container-high);
+    border-bottom: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .modal-header-top {
@@ -439,9 +439,9 @@
   }
 
   .modal-header-top h5 {
+    min-width: 0;
     font-size: 1.12rem;
     font-weight: 700;
-    min-width: 0;
   }
 
   .modal-tab-nav {
@@ -458,14 +458,14 @@
 
   .modal-guide-body,
   .modal-form {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
-    padding: 1.1rem 1.15rem;
     display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 1.15rem;
+    min-height: 0;
+    padding: 1.1rem 1.15rem;
+    overflow-x: hidden;
+    overflow-y: auto;
   }
 
   .modal-form[hidden] {
@@ -515,13 +515,13 @@
   }
 
   .field-hint {
+    max-inline-size: 100%;
+    min-width: 0;
     font-size: 0.76rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
     white-space: normal;
-    min-width: 0;
-    max-inline-size: 100%;
     word-break: break-word;
+    color: var(--on-surface-variant);
   }
 
   .field-hint.is-ok {
@@ -533,9 +533,9 @@
     flex-direction: column;
     gap: 0.7rem;
     padding: 0.8rem 0.9rem;
-    border-radius: 0.75rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.75rem;
   }
 
   .storage-banner {
@@ -552,8 +552,8 @@
     flex-direction: column;
     gap: 0.5rem;
     padding-top: 0.65rem;
-    border-radius: 0;
     border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .storage-usage-head,
@@ -579,17 +579,17 @@
   }
 
   .danger-btn {
-    background: var(--error);
     color: var(--on-error);
+    background: var(--error);
   }
 
   .modal-footer {
     flex-shrink: 0;
-    padding: 0.75rem 1.15rem;
-    border-radius: 0;
-    border-top: 1px solid var(--outline-variant);
-    background: var(--surface-container-high);
     align-items: center;
+    padding: 0.75rem 1.15rem;
+    background: var(--surface-container-high);
+    border-top: 1px solid var(--outline-variant);
+    border-radius: 0;
   }
 
   .dirty-indicator {

@@ -1,3 +1,7 @@
+import {
+  normalizeSecureRemoteOrigin,
+  sanitizeExternalHttpUrl,
+} from "@ankred/toolkit-dev/security";
 /** Misskey API 通信・MiAuth 認可・AVIF 無変換アップロードを提供する投稿アダプタ */
 import {
   createTargetFailureResult,
@@ -15,10 +19,6 @@ import type {
   TargetAdapter,
   TargetPostResult,
 } from "./types";
-import {
-  normalizeSecureRemoteOrigin,
-  sanitizeExternalHttpUrl,
-} from "@ankred/toolkit-dev/security";
 
 /** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
 const MISSKEY_MIAUTH_PERMISSIONS = [
@@ -28,9 +28,10 @@ const MISSKEY_MIAUTH_PERMISSIONS = [
 ] as const;
 
 /**
- * Misskey MiAuth コールバックの `session` クエリと `sessionStorage` に保存した `pending.sessionId` を照合する。
- * Session Fixation / Login CSRF を防ぐため、クエリの `session` が存在しかつ `pending.sessionId` と一致しない場合は拒否し、
- * 認証完了リクエストには常に `pending.sessionId` のみを返す。
+ * Misskey MiAuth コールバックの `session` クエリと `sessionStorage` に保存した
+ * `pending.sessionId` を照合する。 Session Fixation / Login CSRF を防ぐため、クエリの `session`
+ * が存在しかつ `pending.sessionId` と一致しない場合は拒否し、 認証完了リクエストには常に `pending.sessionId`
+ * のみを返す。
  */
 export function resolveValidatedMiAuthSessionId(
   params: URLSearchParams,
@@ -111,15 +112,17 @@ function extractMisskeyErrorMessage(
 }
 
 /**
- * Misskey API（`/api/meta`, `/api/drive/files/create`, `/api/notes/create`）を扱うサービスクラス。
- * ドライブ容量節約のため、AVIF画像を再エンコードせず原本 `File` / `Blob` のまま送信する。
+ * Misskey API（`/api/meta`, `/api/drive/files/create`,
+ * `/api/notes/create`）を扱うサービスクラス。 ドライブ容量節約のため、AVIF画像を再エンコードせず原本 `File` / `Blob`
+ * のまま送信する。
  */
 export class MisskeyTargetService implements TargetAdapter {
   readonly type = "misskey" as const;
 
   /**
-   * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。
-   * 平文 `http:`・認証情報付き URL・ローカル/プライベート宛先は拒否する。
+   * 入力されたインスタンスURLを検証し、`https://host` 形式のオリジン文字列へ正規化する。 平文 `http:`・認証情報付き
+   * URL・ローカル/プライベート宛先は拒否する。
+   *
    * @param endpoint ユーザー入力のインスタンスURL
    */
   normalizeOrigin(endpoint: string): string {
@@ -128,6 +131,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * `/api/meta` からインスタンス名および `maxNoteTextLength` を取得する。
+   *
    * @param endpoint MisskeyインスタンスURL
    */
   async fetchMeta(endpoint: string): Promise<MisskeyMeta> {
@@ -170,6 +174,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * MiAuth（ワンクリック認可）の遷移先URLを生成する。
+   *
    * @param endpoint MisskeyインスタンスURL
    * @param sessionId 一意なセッションUUID
    * @param callbackUrl 認可後に戻ってくるコールバックURL
@@ -189,6 +194,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * MiAuth 認可完了後に `/api/miauth/{session}/check` を呼び出してアクセストークンを取得する。
+   *
    * @param endpoint MisskeyインスタンスURL
    * @param sessionId MiAuth開始時に発行したセッションUUID
    */
@@ -235,9 +241,10 @@ export class MisskeyTargetService implements TargetAdapter {
   }
 
   /**
-   * `/api/meta` の取得に加えて、トークン入力済み時は `/api/i` で認証状態も簡易確認する。
-   * `write:drive` / `write:notes` のみ付与されたトークンでは `/api/i` が権限不足になるため、
+   * `/api/meta` の取得に加えて、トークン入力済み時は `/api/i` で認証状態も簡易確認する。 `write:drive` /
+   * `write:notes` のみ付与されたトークンでは `/api/i` が権限不足になるため、
    * 無効トークン（401）と権限未付与（403）を区別して案内する。
+   *
    * @param endpoint MisskeyインスタンスURL
    * @param token 任意のMisskey APIトークン
    */
@@ -301,6 +308,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * 添付ファイルを再エンコードせず原本 `File` / `Blob` のまま `/api/drive/files/create` へアップロードする。
+   *
    * @param origin 正規化済みオリジンURL
    * @param token Misskey APIトークン
    * @param file アップロード対象ファイル
@@ -333,6 +341,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * `/api/notes/create` へ本文および添付ファイルID群を送信してノートを作成する。
+   *
    * @param origin 正規化済みオリジンURL
    * @param token Misskey APIトークン
    * @param text ノート本文
@@ -408,6 +417,7 @@ export class MisskeyTargetService implements TargetAdapter {
 
   /**
    * 指定された Misskey ターゲットへファイルを順次アップロードした上でノートを投稿する。
+   *
    * @param target 投稿先の Misskey 設定
    * @param payload 投稿本文と添付ファイル一覧
    */

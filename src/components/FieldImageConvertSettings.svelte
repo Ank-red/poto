@@ -266,17 +266,17 @@
     flex-direction: column;
     align-items: stretch;
     gap: 0.32rem;
-    padding: 0.75rem 0.9rem;
-    margin: 0;
     inline-size: 100%;
     block-size: auto;
     min-block-size: 0;
-    border-radius: 0.85rem;
-    border: 1px solid var(--outline-variant);
-    background: var(--surface-container);
-    color: var(--on-surface);
+    margin: 0;
+    padding: 0.75rem 0.9rem;
     text-align: left;
     white-space: normal;
+    color: var(--on-surface);
+    background: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
   }
 
   .format-card:active {
@@ -284,12 +284,12 @@
   }
 
   .format-card.is-selected {
-    border-color: var(--primary);
     background: color-mix(
       in srgb,
       var(--primary-container) 32%,
       var(--surface-container)
     );
+    border-color: var(--primary);
   }
 
   .card-top {
@@ -303,13 +303,13 @@
   }
 
   .badge-tag {
+    padding: 0.1rem 0.45rem;
     font-family: var(--font-mono);
     font-size: 0.68rem;
     font-weight: 600;
-    padding: 0.1rem 0.45rem;
-    border-radius: 999px;
-    background: var(--surface-container-highest);
     color: var(--on-surface-variant);
+    background: var(--surface-container-highest);
+    border-radius: 999px;
   }
 
   .card-desc {
@@ -329,9 +329,9 @@
     flex-direction: column;
     gap: 0.75rem;
     padding: 0.8rem 0.95rem;
-    border-radius: 0.85rem;
     background: var(--surface-container);
     border: 1px solid var(--outline-variant);
+    border-radius: 0.85rem;
   }
 
   .slider-block {
@@ -370,7 +370,7 @@
   .field-hint {
     font-size: 0.76rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
     white-space: normal;
+    color: var(--on-surface-variant);
   }
 </style>

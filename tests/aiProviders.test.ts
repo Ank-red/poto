@@ -1,14 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HarmBlockThreshold, HarmCategory } from "@google/genai";
 import {
-  buildFilterSystemPrompt,
-  buildFilterUserPrompt,
-  escapePromptDelimiterText,
-  extractJsonObjectString,
-  parseFilterDecisionJson,
-} from "../src/core/aiPromptBuilder";
-import { AiProviderRegistry } from "../src/core/aiProviderRegistry";
-import {
   BrowserAiFilterProvider,
   detectBrowserLanguageModel,
   normalizeBrowserAvailability,
@@ -29,6 +21,14 @@ import {
   LocalGemmaFilterProvider,
   MIN_LOCAL_GEMMA_BUFFER_BYTES,
 } from "../src/core/aiLocalGemmaProvider";
+import {
+  buildFilterSystemPrompt,
+  buildFilterUserPrompt,
+  escapePromptDelimiterText,
+  extractJsonObjectString,
+  parseFilterDecisionJson,
+} from "../src/core/aiPromptBuilder";
+import { AiProviderRegistry } from "../src/core/aiProviderRegistry";
 
 describe("AI プロンプト構築と JSON パーサ", () => {
   test("原則 pass・日本語 few-shot 例・厳格度プリセット・カスタム方針が反映される", () => {

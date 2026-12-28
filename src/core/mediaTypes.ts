@@ -106,8 +106,8 @@ export interface ImageConvertProgress {
 }
 
 /**
- * 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。
- * 送信直前にターゲット別のファイル名 `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて `File` 化する。
+ * 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。 送信直前にターゲット別のファイル名
+ * `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて `File` 化する。
  */
 export interface PreparedMediaItem {
   /** 元の File オブジェクト（再送信・フォールバック・メタ情報維持用） */

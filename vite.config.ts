@@ -4,12 +4,13 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import packageJson from "./package.json";
+import packageJson from "./package.json" with { type: "json" };
 
 /**
  * ローカル LLM 用 ONNX Runtime の WASM（約 26 MB）を配信物から除外する。
- * `@huggingface/transformers` はブラウザ実行時に jsDelivr の同一バージョンを読み込む設定（`wasmPaths`）を既定で使うため、
- * バンドルへ同梱されるコピーは使われず、Cloudflare Workers の 1 ファイル 25 MiB 上限で配備が失敗する原因になる。
+ * `@huggingface/transformers` はブラウザ実行時に jsDelivr
+ * の同一バージョンを読み込む設定（`wasmPaths`）を既定で使うため、 バンドルへ同梱されるコピーは使われず、Cloudflare Workers の
+ * 1 ファイル 25 MiB 上限で配備が失敗する原因になる。
  */
 function excludeOnnxRuntimeWasm(): Plugin {
   return {
@@ -32,6 +33,9 @@ export default defineConfig({
     changelogFormat: "releases",
     includeReadme: true,
   }),
+  css: {
+    transformer: "lightningcss",
+  },
   worker: {
     format: "es",
   },
@@ -41,16 +45,30 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          genai: ["@google/genai"],
-          ui: ["beercss", "material-dynamic-colors"],
+        manualChunks(id) {
+          if (id.includes("node_modules/@google/genai")) {
+            return "genai";
+          }
+          if (
+            id.includes("node_modules/beercss") ||
+            id.includes("node_modules/material-dynamic-colors")
+          ) {
+            return "ui";
+          }
+          return undefined;
         },
       },
     },
   },
   plugins: [
     beerCssFontSanitizerPlugin(),
-    svelte(),
+    svelte({
+      compilerOptions: {
+        warningFilter: (w) =>
+          w.code !== "class_directive_deprecated" &&
+          w.code !== "const_tag_deprecated",
+      },
+    }),
     excludeOnnxRuntimeWasm(),
     VitePWA({
       registerType: "autoUpdate",

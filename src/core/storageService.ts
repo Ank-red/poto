@@ -1,3 +1,4 @@
+import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 import type {
   CachedNgWordList,
   ImportPrivateLogsResult,
@@ -8,7 +9,6 @@ import type {
   StoredDraftAttachment,
   TargetPostResult,
 } from "./types";
-import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
 
 function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
   // 共有用の本文・画像はその場限りの操作に使うだけなので、履歴には残さない
@@ -66,6 +66,7 @@ export function formatStorageBytes(bytes: number): string {
 
 /**
  * オフライン起動に必要な Workbox プリキャッシュなど、削除から保護すべきキャッシュキーかどうかを判定する。
+ *
  * @param key Cache Storage のキー名
  */
 export function isProtectedBrowserCacheKey(key: string): boolean {
@@ -119,9 +120,7 @@ function waitForTransaction(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-/**
- * IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。
- */
+/** IndexedDB (`poto-db`) への永続化と非公開ログのJSONLエクスポートを担うサービスクラス。 */
 export class StorageService {
   private dbPromise: Promise<IDBDatabase> | null = null;
   private readonly defaultStorageManager?: StorageManagerLike;
@@ -131,6 +130,7 @@ export class StorageService {
 
   /**
    * ブラウザへ永続ストレージ保護を要求し、スマホPWAでのデータ自動削除を抑制する。
+   *
    * @returns 永続化が許可または既に有効であれば `true`
    */
   async requestPersistentStorage(): Promise<boolean> {
@@ -153,8 +153,9 @@ export class StorageService {
   }
 
   /**
-   * `navigator.storage.estimate()` を用いて現在のストレージ使用量・割り当て容量を取得する。
-   * 非対応環境またはエラー時は `{ supported: false }` を返す。
+   * `navigator.storage.estimate()` を用いて現在のストレージ使用量・割り当て容量を取得する。 非対応環境またはエラー時は
+   * `{ supported: false }` を返す。
+   *
    * @param storageApi テスト用ストレージマネージャ差し替え
    */
   async estimateStorageUsage(
@@ -215,9 +216,7 @@ export class StorageService {
     }
   }
 
-  /**
-   * `ng_word_lists` ストアにキャッシュされている共有 NG ワード辞書を全削除する。
-   */
+  /** `ng_word_lists` ストアにキャッシュされている共有 NG ワード辞書を全削除する。 */
   async clearNgWordLists(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readwrite");
@@ -227,8 +226,9 @@ export class StorageService {
   }
 
   /**
-   * ブラウザの Cache Storage から再取得可能なキャッシュ（ローカルモデル等）を削除し、削除件数を返す。
-   * PWA のオフライン起動を破壊しないよう `workbox-precache*` は保護して残す。
+   * ブラウザの Cache Storage から再取得可能なキャッシュ（ローカルモデル等）を削除し、削除件数を返す。 PWA
+   * のオフライン起動を破壊しないよう `workbox-precache*` は保護して残す。
+   *
    * @param cacheApi テスト用 CacheStorage 差し替え
    */
   async clearBrowserCaches(
@@ -265,8 +265,8 @@ export class StorageService {
   }
 
   /**
-   * 入力中の下書き（本文および無変換の添付ファイル）を `drafts` ストアへ保存する。
-   * 本文・添付がともに空の場合は既存の下書きを削除する。
+   * 入力中の下書き（本文および無変換の添付ファイル）を `drafts` ストアへ保存する。 本文・添付がともに空の場合は既存の下書きを削除する。
+   *
    * @param text 入力中の本文
    * @param files 添付中のファイル一覧
    */
@@ -301,6 +301,7 @@ export class StorageService {
 
   /**
    * `drafts` ストアに保存されている下書きを読み込み、`File` 配列へ復元する。
+   *
    * @returns 下書きが存在すれば復元結果、存在しなければ `null`
    */
   async loadDraft(): Promise<RestoredDraft | null> {
@@ -331,9 +332,7 @@ export class StorageService {
     };
   }
 
-  /**
-   * 保存中の下書きを `drafts` ストアから削除する。
-   */
+  /** 保存中の下書きを `drafts` ストアから削除する。 */
   async clearDraft(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_DRAFTS, "readwrite");
@@ -344,6 +343,7 @@ export class StorageService {
 
   /**
    * `drop` 判定または手動退避された文面を `private_logs` ストアへ保存する。
+   *
    * @param input 保存する非公開ログ本体
    * @returns ID・タイムスタンプを付与して保存したレコード
    */
@@ -370,6 +370,7 @@ export class StorageService {
 
   /**
    * `private_logs` ストアから非公開ログ全件を新しい順で読み込む。
+   *
    * @returns 新しい順に並んだ非公開ログ配列
    */
   async loadPrivateLogs(): Promise<PrivateLogRecord[]> {
@@ -386,6 +387,7 @@ export class StorageService {
 
   /**
    * 削除直後の Undo 用に、既存ID・日時を保ったまま非公開ログを再保存する。
+   *
    * @param record 復元する非公開ログレコード
    */
   async restorePrivateLog(record: PrivateLogRecord): Promise<void> {
@@ -401,6 +403,7 @@ export class StorageService {
 
   /**
    * 指定IDの非公開ログを1件削除する。
+   *
    * @param id 削除対象のログID
    */
   async removePrivateLog(id: string): Promise<void> {
@@ -411,9 +414,7 @@ export class StorageService {
     await waitForTransaction(transaction);
   }
 
-  /**
-   * `private_logs` ストア内の非公開ログを全件削除する。
-   */
+  /** `private_logs` ストア内の非公開ログを全件削除する。 */
   async clearPrivateLogs(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_PRIVATE_LOGS, "readwrite");
@@ -424,6 +425,7 @@ export class StorageService {
 
   /**
    * 非公開ログ配列を1行1JSONの JSONL 文字列へ変換する。
+   *
    * @param logs 変換対象の非公開ログ配列
    * @returns 改行区切りの JSONL 文字列
    */
@@ -434,8 +436,8 @@ export class StorageService {
   }
 
   /**
-   * JSONL 文字列から有効な非公開ログレコード一覧を解析する。
-   * 不正な行は無視して件数をカウントする。
+   * JSONL 文字列から有効な非公開ログレコード一覧を解析する。 不正な行は無視して件数をカウントする。
+   *
    * @param jsonlText 読み込んだ JSONL テキスト
    */
   parsePrivateLogsFromJsonl(jsonlText: string): {
@@ -501,6 +503,7 @@ export class StorageService {
 
   /**
    * JSONL 文字列を解析し、重複IDを除外して `private_logs` ストアへ取り込む。
+   *
    * @param jsonlText 読み込んだ JSONL テキスト
    */
   async importPrivateLogsFromJsonl(
@@ -549,6 +552,7 @@ export class StorageService {
 
   /**
    * 非公開ログ一覧を JSONL ファイルとしてブラウザからダウンロードする。
+   *
    * @param logs エクスポート対象の非公開ログ配列
    */
   exportPrivateLogsAsJsonl(logs: PrivateLogRecord[]): void {
@@ -583,6 +587,7 @@ export class StorageService {
 
   /**
    * SNS送信結果の履歴を `post_history` ストアへ保存する。
+   *
    * @param input 保存する投稿履歴データ
    * @returns ID・タイムスタンプを付与して保存した履歴レコード
    */
@@ -610,6 +615,7 @@ export class StorageService {
 
   /**
    * `post_history` ストアから投稿履歴を新しい順で読み込む。
+   *
    * @param limit 最大取得件数（デフォルト: 50）
    * @returns 投稿履歴レコード配列
    */
@@ -633,9 +639,7 @@ export class StorageService {
       }));
   }
 
-  /**
-   * `post_history` ストア内の投稿履歴を全件削除する。
-   */
+  /** `post_history` ストア内の投稿履歴を全件削除する。 */
   async clearPostHistory(): Promise<void> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_POST_HISTORY, "readwrite");
@@ -646,6 +650,7 @@ export class StorageService {
 
   /**
    * 取得した公開NGワード辞書キャッシュを `ng_word_lists` ストアへ保存する。
+   *
    * @param record 保存する辞書キャッシュレコード
    */
   async saveNgWordList(record: CachedNgWordList): Promise<void> {
@@ -662,9 +667,7 @@ export class StorageService {
     await waitForTransaction(transaction);
   }
 
-  /**
-   * `ng_word_lists` ストアからキャッシュ済みNGワード辞書を全件読み込む。
-   */
+  /** `ng_word_lists` ストアからキャッシュ済みNGワード辞書を全件読み込む。 */
   async loadNgWordLists(): Promise<CachedNgWordList[]> {
     const db = await this.openDatabase();
     const transaction = db.transaction(STORE_NG_WORD_LISTS, "readonly");
@@ -676,6 +679,7 @@ export class StorageService {
 
   /**
    * 指定IDのNGワード辞書キャッシュを1件読み込む。
+   *
    * @param id 購読エントリID
    */
   async loadNgWordList(id: string): Promise<CachedNgWordList | null> {
@@ -690,6 +694,7 @@ export class StorageService {
 
   /**
    * 指定IDのNGワード辞書キャッシュを `ng_word_lists` ストアから削除する。
+   *
    * @param id 削除対象の購読エントリID
    */
   async removeNgWordList(id: string): Promise<void> {

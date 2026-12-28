@@ -115,10 +115,7 @@ function resolveOptionalMastodonVisibility(
   return isMastodonVisibility(value) ? value : fallback;
 }
 
-/**
- * LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。
- * 個人利用前提の軽量設定永続化を担当する。
- */
+/** LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービスクラス。 個人利用前提の軽量設定永続化を担当する。 */
 export class SettingsService {
   private readonly storageKey: string;
   private readonly maxTargetFilesLimit = MAX_TARGET_FILES_LIMIT;
@@ -139,6 +136,7 @@ export class SettingsService {
 
   /**
    * Misskey 用の初期ターゲット設定を生成する（デフォルト最大16枚・3000文字）。
+   *
    * @param overrides 上書きする初期プロパティ
    */
   createMisskeyTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -161,6 +159,7 @@ export class SettingsService {
 
   /**
    * Mastodon 用の初期ターゲット設定を生成する（デフォルト最大4枚・500文字）。
+   *
    * @param overrides 上書きする初期プロパティ
    */
   createMastodonTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -182,6 +181,7 @@ export class SettingsService {
 
   /**
    * X 用の初期ターゲット設定を生成する（設定不要の共有方式、最大4枚・280文字）。
+   *
    * @param overrides 上書きする初期プロパティ
    */
   createXTarget(overrides?: Partial<PostTarget>): PostTarget {
@@ -200,9 +200,7 @@ export class SettingsService {
     };
   }
 
-  /**
-   * 初回起動時および破損フォールバック用のデフォルト設定を生成する。
-   */
+  /** 初回起動時および破損フォールバック用のデフォルト設定を生成する。 */
   createDefaultSettings(): AppSettings {
     return {
       aiProvider: "gemini",
@@ -226,6 +224,7 @@ export class SettingsService {
 
   /**
    * Mastodon ターゲットの公開範囲を安全に解決する（未指定時は `"public"`）。
+   *
    * @param target 対象のターゲット設定
    */
   resolveMastodonVisibility(target: PostTarget): MastodonVisibility {
@@ -236,6 +235,7 @@ export class SettingsService {
 
   /**
    * Misskey ターゲットの公開範囲を安全に解決する（未指定時は `"public"`）。
+   *
    * @param target 対象のターゲット設定
    */
   resolveMisskeyVisibility(target: PostTarget): MisskeyVisibility {
@@ -246,6 +246,7 @@ export class SettingsService {
 
   /**
    * ターゲットのグループ名を正規化して返す（未設定・空白のみなら空文字）。
+   *
    * @param target 対象のターゲット設定
    */
   resolveGroupName(target: PostTarget): string {
@@ -254,6 +255,7 @@ export class SettingsService {
 
   /**
    * 登録済みターゲットから重複のないグループ名一覧を出現順で抽出する。
+   *
    * @param targets ターゲット配列
    */
   collectGroupNames(targets: PostTarget[]): string[] {
@@ -271,6 +273,7 @@ export class SettingsService {
 
   /**
    * 指定IDのターゲットを一覧内で上下へ1つ移動した新しい配列を返す。
+   *
    * @param targets 元のターゲット配列
    * @param targetId 移動対象のターゲットID
    * @param direction `-1` で上へ、`1` で下へ移動
@@ -298,6 +301,7 @@ export class SettingsService {
   /**
    * 指定グループに属する全ターゲットの ON/OFF を一括トグルした新しい配列を返す。
    * 全員ONなら全員OFF、一部ONまたは全員OFFなら全員ONにする。
+   *
    * @param targets 元のターゲット配列
    * @param groupName 対象グループ名
    */
@@ -323,8 +327,8 @@ export class SettingsService {
   }
 
   /**
-   * 指定ターゲットが投稿可能な設定状態を満たしているかを判定する。
-   * X は共有シートや投稿画面を使うため、追加の設定なしで常に投稿可能とする。
+   * 指定ターゲットが投稿可能な設定状態を満たしているかを判定する。 X は共有シートや投稿画面を使うため、追加の設定なしで常に投稿可能とする。
+   *
    * @param target 判定対象のターゲット
    */
   isTargetReady(target: PostTarget): boolean {
@@ -336,6 +340,7 @@ export class SettingsService {
 
   /**
    * 現在の設定内容から未設定項目や不足している必須設定を洗い出して返す。
+   *
    * @param settings 現在のアプリ設定
    */
   getSetupIssues(settings: AppSettings): SetupIssue[] {
@@ -379,8 +384,8 @@ export class SettingsService {
   }
 
   /**
-   * LocalStorage から設定を読み込み、欠損や型不正を安全な値へ正規化して返す。
-   * 既存のバージョンで既にAPIキー・トークン等を設定済みの端末は `setupCompleted: true` とみなす。
+   * LocalStorage から設定を読み込み、欠損や型不正を安全な値へ正規化して返す。 既存のバージョンで既にAPIキー・トークン等を設定済みの端末は
+   * `setupCompleted: true` とみなす。
    */
   loadSettings(): AppSettings {
     const defaults = this.createDefaultSettings();
@@ -465,6 +470,7 @@ export class SettingsService {
 
   /**
    * 編集済み設定の各項目をトリム・数値正規化し、安全な `AppSettings` へ整える。
+   *
    * @param settings 入力フォームから受け取った設定
    */
   sanitizeSettings(settings: AppSettings): AppSettings {
@@ -530,8 +536,9 @@ export class SettingsService {
   }
 
   /**
-   * 設定を LocalStorage へ保存する。
-   * プライベートブラウジングや `QuotaExceededError` 時も例外を送出せず安全に継続し、成否を返す。
+   * 設定を LocalStorage へ保存する。 プライベートブラウジングや `QuotaExceededError`
+   * 時も例外を送出せず安全に継続し、成否を返す。
+   *
    * @param settings 保存する設定オブジェクト
    */
   saveSettings(settings: AppSettings): boolean {
