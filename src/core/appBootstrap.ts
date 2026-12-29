@@ -1,15 +1,15 @@
-import { handleOAuthRedirectFlow } from "./appAuthFlow";
-import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
+import { handleOAuthRedirectFlow } from "./appAuthFlow.ts";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes.ts";
 /** 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー */
-import { ngWordService } from "./filterNgWordService";
-import { storageService } from "./storageService";
-import { settingsService } from "./storageSettings";
+import { ngWordService } from "./filterNgWordService.ts";
+import { storageService } from "./storageService.ts";
+import { settingsService } from "./storageSettings.ts";
 import type {
   AppSettings,
   CachedNgWordList,
   PostHistoryRecord,
   PrivateLogRecord,
-} from "./types";
+} from "./types.ts";
 
 /** 起動初期化に必要な `AppState` 側の操作インタフェース */
 export interface BootstrapHost {

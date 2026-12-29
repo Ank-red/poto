@@ -8,7 +8,7 @@ import {
   extractTargetErrorMessage,
   readJsonSafe,
   validateTargetPostPayload,
-} from "./targetHttp";
+} from "./targetHttp.ts";
 import type {
   MisskeyMeta,
   MisskeyMiAuthResult,
@@ -18,7 +18,7 @@ import type {
   PostTarget,
   TargetAdapter,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 /** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
 const MISSKEY_MIAUTH_PERMISSIONS = [

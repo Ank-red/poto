@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { activateModalFocus } from "../core/uiDialogFocus";
+  import { activateModalFocus } from "../core/uiDialogFocus.ts";
 
   interface ConfirmDialogProps {
     open: boolean;

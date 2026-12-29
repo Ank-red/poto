@@ -5,14 +5,14 @@ import {
   MAX_AUTOMATON_PATTERNS,
   MAX_PATTERN_LENGTH,
   normalizeNgWordText,
-} from "./filterAhoCorasick";
+} from "./filterAhoCorasick.ts";
 import {
   ASCII_WORD_PATTERN,
   computeDictionaryFingerprint,
   createFetchTimeoutSignal,
   isAsciiBoundaryValid,
   readResponseTextWithLimit,
-} from "./filterNgWordStream";
+} from "./filterNgWordStream.ts";
 /** 前段ローカル NG ワード辞書フィルタの照合・公開リスト同期・カスタム購読管理サービス */
 import type {
   CachedNgWordList,
@@ -21,7 +21,7 @@ import type {
   NgWordMatch,
   NgWordSettings,
   NgWordSubscription,
-} from "./types";
+} from "./types.ts";
 
 export { normalizeNgWordText };
 
@@ -481,8 +481,8 @@ export class NgWordService {
         !requireAsciiBoundary ||
         isAsciiBoundaryValid(normalized, hit.start, hit.end)
       ) {
-        const startPos = origStart[hit.start];
-        const endPos = origEnd[hit.end - 1];
+        const startPos = origStart[hit.start] ?? 0;
+        const endPos = origEnd[hit.end - 1] ?? startPos;
         rawMatches.push({
           word: hit.pattern,
           matchedText: text.slice(startPos, endPos),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SetupIssue } from "../core/types";
+  import type { SetupIssue } from "../core/types.ts";
 
   interface SetupGuideBannerProps {
     issues: SetupIssue[];

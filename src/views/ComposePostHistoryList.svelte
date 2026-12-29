@@ -1,6 +1,6 @@
 <script lang="ts">
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
-  import type { TargetPostResult } from "../core/types";
+  import type { TargetPostResult } from "../core/types.ts";
   import type { PostHistoryViewModel } from "../states/appState.svelte.ts";
   import XSharePanel from "./ComposeXSharePanel.svelte";
 

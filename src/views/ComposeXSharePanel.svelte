@@ -1,7 +1,7 @@
 <script lang="ts">
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
   import { onDestroy } from "svelte";
-  import { shareToX } from "../core/targetX";
+  import { shareToX } from "../core/targetX.ts";
 
   interface XSharePanelProps {
     /** 共有する本文 */

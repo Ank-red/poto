@@ -2,14 +2,14 @@ import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
   parseFilterDecisionJson,
-} from "./aiPromptBuilder";
+} from "./aiPromptBuilder.ts";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiPrepareProgress,
   AiProviderAvailability,
-} from "./aiTypes";
-import type { FilterDecision } from "./types";
+} from "./aiTypes.ts";
+import type { FilterDecision } from "./types.ts";
 
 /** サプライチェーン保護のためピン留めする Hugging Face コミットリビジョン */
 export const LOCAL_GEMMA_MODEL_REVISION =

@@ -5,10 +5,10 @@ import type {
   PrivateLogViewModel,
   TargetChipViewModel,
   TargetMeterViewModel,
-} from "./appVmTypes";
+} from "./appVmTypes.ts";
 /** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
-import { settingsService } from "./storageSettings";
-import { countXWeightedLength } from "./targetX";
+import { settingsService } from "./storageSettings.ts";
+import { countXWeightedLength } from "./targetX.ts";
 import type {
   AiProviderId,
   FilterDecision,
@@ -16,7 +16,7 @@ import type {
   PostTarget,
   PrivateLogRecord,
   StoredFilterStatus,
-} from "./types";
+} from "./types.ts";
 
 /** ターゲット種別に応じた文字数カウント（X のみウェイト換算） */
 function countTargetTextLength(target: PostTarget, text: string): number {

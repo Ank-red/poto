@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { NgWordSettings } from "../core/types";
+  import type { NgWordSettings } from "../core/types.ts";
   import type { NgWordConfigController } from "../states/featureConfigState.svelte.ts";
 
   interface NgWordSettingsSectionProps {

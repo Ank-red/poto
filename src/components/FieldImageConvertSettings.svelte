@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+  import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes.ts";
   import type {
     ImageConvertFormat,
     ImageConvertQualityMode,
     ImageConvertSettings,
-  } from "../core/types";
+  } from "../core/types.ts";
 
   interface ImageConvertSettingsSectionProps {
     imageConvert: ImageConvertSettings;

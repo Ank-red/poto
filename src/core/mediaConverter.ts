@@ -3,15 +3,15 @@ import {
   MAX_IMAGE_DIMENSION,
   MAX_IMAGE_PIXELS,
   validateImageDimensions,
-} from "./mediaTypes";
+} from "./mediaTypes.ts";
 import type {
   ImageConvertFormat,
   ImageConvertProgress,
   ImageConvertSettings,
   ImageConvertSkipReason,
   PreparedMediaItem,
-} from "./mediaTypes";
-import type { PostTarget, TargetType } from "./types";
+} from "./mediaTypes.ts";
+import type { PostTarget, TargetType } from "./types.ts";
 
 export {
   isSvgFile,
@@ -23,6 +23,18 @@ export {
 const VIDEO_EXT_PATTERN = /\.(mp4|webm|mov|mkv|m4v|avi)$/i;
 const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
 
+function hasGifHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 14 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  );
+}
+
 /**
  * バイナリデータがアニメーション GIF（2フレーム以上）かどうかを GIF87a/89a 仕様に従って判定する。 静止画 GIF は
  * `false`、2フレーム以上あるアニメーション GIF は `true` を返す。
@@ -30,24 +42,12 @@ const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
  * @param bytes GIF ファイルのバイト配列
  */
 export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
-  if (bytes.length < 14) {
-    return false;
-  }
-
-  // ヘッダ "GIF87a" または "GIF89a"
-  if (
-    bytes[0] !== 0x47 ||
-    bytes[1] !== 0x49 ||
-    bytes[2] !== 0x46 ||
-    bytes[3] !== 0x38 ||
-    (bytes[4] !== 0x37 && bytes[4] !== 0x39) ||
-    bytes[5] !== 0x61
-  ) {
+  if (!hasGifHeader(bytes)) {
     return false;
   }
 
   // Logical Screen Descriptor (bytes 6..12)
-  const packed = bytes[10];
+  const packed = bytes[10]!;
   let offset = 13;
   if ((packed & 0x80) !== 0) {
     const colorTableSize = 3 * 2 ** ((packed & 0x07) + 1);
@@ -74,7 +74,7 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
       if (offset + 9 > bytes.length) {
         break;
       }
-      const imgPacked = bytes[offset + 8];
+      const imgPacked = bytes[offset + 8]!;
       offset += 9;
       if ((imgPacked & 0x80) !== 0) {
         const localColorTableSize = 3 * 2 ** ((imgPacked & 0x07) + 1);
@@ -109,7 +109,7 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
 function skipGifSubBlocks(bytes: Uint8Array, startOffset: number): number {
   let offset = startOffset;
   while (offset < bytes.length) {
-    const blockSize = bytes[offset];
+    const blockSize = bytes[offset] ?? 0;
     offset += 1;
     if (blockSize === 0) {
       return offset;
@@ -431,7 +431,7 @@ export class ImageConverterService {
         throw new DOMException("画像変換をキャンセルしました。", "AbortError");
       }
 
-      const file = files[i];
+      const file = files[i]!;
       options?.onProgress?.({
         currentIndex: i + 1,
         totalCount,
@@ -515,7 +515,7 @@ export class ImageConverterService {
     const result: File[] = [];
 
     for (let i = 0; i < sliced.length; i += 1) {
-      const item = sliced[i];
+      const item = sliced[i]!;
 
       // AVIF 非対応ターゲット向け自動互換フォールバック（WebP → 失敗時 JPEG）
       if (

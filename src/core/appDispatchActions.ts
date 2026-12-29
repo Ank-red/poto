@@ -1,20 +1,20 @@
-import { prepareMediaBatchForDispatch } from "./appMediaDispatch";
-import type { MediaPrepareHost } from "./appMediaDispatch";
+import { prepareMediaBatchForDispatch } from "./appMediaDispatch.ts";
+import type { MediaPrepareHost } from "./appMediaDispatch.ts";
 import type {
   ConfirmDialogState,
   NoticeBanner,
   RetryDispatchContext,
-} from "./appVmTypes";
+} from "./appVmTypes.ts";
 /** 送信・再送信・画像変換・NGワード／AI判定からの非公開ログ退避フローヘルパー */
-import { storageService } from "./storageService";
-import { postDispatcherService } from "./targetDispatcher";
+import { storageService } from "./storageService.ts";
+import { postDispatcherService } from "./targetDispatcher.ts";
 import type {
   AppSettings,
   FilterDecision,
   PostTarget,
   StoredFilterStatus,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 /** 送信パイプライン実行に必要な `AppState` 側の操作インタフェース */
 export interface DispatchActionsHost {

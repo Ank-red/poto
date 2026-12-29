@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   GeminiFilterService,
   isFilterAbortError,
-} from "../src/core/aiGeminiFilter";
+} from "../src/core/aiGeminiFilter.ts";
 import {
   formatStorageBytes,
   isProtectedBrowserCacheKey,
   StorageService,
-} from "../src/core/storageService";
-import type { PrivateLogRecord } from "../src/core/types";
+} from "../src/core/storageService.ts";
+import type { PrivateLogRecord } from "../src/core/types.ts";
 
 describe("GeminiFilterService.parseDecision", () => {
   const service = new GeminiFilterService();

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   AUTO_SEARCH_AVIF_SPEED,
   searchAutoQualityEncode,
-} from "../src/core/mediaAutoQualitySearch";
+} from "../src/core/mediaAutoQualitySearch.ts";
 import {
   buildTargetMediaFileName,
   detectImageSkipReason,
@@ -15,15 +15,15 @@ import {
   MAX_IMAGE_PIXELS,
   targetRequiresAvifFallback,
   validateImageDimensions,
-} from "../src/core/mediaConverter";
+} from "../src/core/mediaConverter.ts";
 import {
   computeWeightedSsim,
   downscaleRgbaImage,
-} from "../src/core/mediaQualityMetrics";
-import type { RgbaImageBuffer } from "../src/core/mediaQualityMetrics";
-import type { ImageConvertSettings } from "../src/core/mediaTypes";
-import { PostDispatcherService } from "../src/core/targetDispatcher";
-import type { PostTarget, TargetAdapter } from "../src/core/types";
+} from "../src/core/mediaQualityMetrics.ts";
+import type { RgbaImageBuffer } from "../src/core/mediaQualityMetrics.ts";
+import type { ImageConvertSettings } from "../src/core/mediaTypes.ts";
+import { PostDispatcherService } from "../src/core/targetDispatcher.ts";
+import type { PostTarget, TargetAdapter } from "../src/core/types.ts";
 
 /** テスト用の最小 GIF89a バイナリ（指定フレーム数）を構築する */
 function buildMinimalGifBytes(frameCount: number): Uint8Array {

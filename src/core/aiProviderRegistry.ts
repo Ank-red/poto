@@ -1,13 +1,13 @@
-import { browserAiFilterProvider } from "./aiBrowserProvider";
-import { geminiFilterProvider } from "./aiGeminiProvider";
-import { localGemmaFilterProvider } from "./aiLocalGemmaProvider";
+import { browserAiFilterProvider } from "./aiBrowserProvider.ts";
+import { geminiFilterProvider } from "./aiGeminiProvider.ts";
+import { localGemmaFilterProvider } from "./aiLocalGemmaProvider.ts";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiProviderAvailability,
   AiProviderId,
-} from "./aiTypes";
-import type { FilterDecision } from "./types";
+} from "./aiTypes.ts";
+import type { FilterDecision } from "./types.ts";
 
 /** AI フィルタを無効化するダミープロバイダ */
 const noneFilterProvider: AiFilterProvider = {

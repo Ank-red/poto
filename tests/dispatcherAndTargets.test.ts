@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { PostDispatcherService } from "../src/core/targetDispatcher";
-import { MisskeyTargetService } from "../src/core/targetMisskey";
+import { PostDispatcherService } from "../src/core/targetDispatcher.ts";
+import { MisskeyTargetService } from "../src/core/targetMisskey.ts";
 import {
   buildXIntentUrl,
   countXWeightedLength,
@@ -8,8 +8,8 @@ import {
   X_INTENT_POST_URL,
   X_URL_WEIGHTED_LENGTH,
   XTargetService,
-} from "../src/core/targetX";
-import type { PostTarget, TargetAdapter } from "../src/core/types";
+} from "../src/core/targetX.ts";
+import type { PostTarget, TargetAdapter } from "../src/core/types.ts";
 
 const originalFetch = globalThis.fetch;
 

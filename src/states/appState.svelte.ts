@@ -1,36 +1,36 @@
 import { runViewTransition } from "@ankred/toolkit-ui/svelte";
 /** Poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス */
-import { aiProviderRegistry } from "../core/aiProviderRegistry";
+import { aiProviderRegistry } from "../core/aiProviderRegistry.ts";
 import {
   copyTextWithFeedback,
   importPrivateLogsAction,
   removePrivateLogAction,
   requestClearPostHistoryAction,
   requestClearPrivateLogsAction,
-} from "../core/appArchiveActions";
-import type { ArchiveActionsHost } from "../core/appArchiveActions";
-import { initializeAppState } from "../core/appBootstrap";
+} from "../core/appArchiveActions.ts";
+import type { ArchiveActionsHost } from "../core/appArchiveActions.ts";
+import { initializeAppState } from "../core/appBootstrap.ts";
 import {
   retryFailedTargetsAction,
   savePrivateLogAndResetAction,
   startDispatchWithLimitCheckAction,
-} from "../core/appDispatchActions";
-import type { DispatchActionsHost } from "../core/appDispatchActions";
-import { runAiFilterOrDispatchFlow } from "../core/appFilterFlow";
+} from "../core/appDispatchActions.ts";
+import type { DispatchActionsHost } from "../core/appDispatchActions.ts";
+import { runAiFilterOrDispatchFlow } from "../core/appFilterFlow.ts";
 import {
   cycleThemeAction,
   requestCloseSettingsAction,
   toggleAiFilterAction,
   toggleTargetChipAction,
-} from "../core/appSettingsActions";
-import type { SettingsActionsHost } from "../core/appSettingsActions";
+} from "../core/appSettingsActions.ts";
+import type { SettingsActionsHost } from "../core/appSettingsActions.ts";
 import {
   buildFilterViewModel,
   buildPrivateLogItems,
   buildTargetChips,
   buildTargetMeters,
   buildVisibleHistory,
-} from "../core/appViewModels";
+} from "../core/appViewModels.ts";
 import type {
   ConfirmDialogState,
   FilterViewModel,
@@ -41,15 +41,15 @@ import type {
   RetryDispatchContext,
   TargetChipViewModel,
   TargetMeterViewModel,
-} from "../core/appVmTypes";
-import { ngWordService } from "../core/filterNgWordService";
-import { imageConverterService } from "../core/mediaConverter";
-import type { ImageConvertProgress } from "../core/mediaTypes";
-import { DraftSyncController } from "../core/storageDraftSync";
-import { storageService } from "../core/storageService";
-import { settingsService } from "../core/storageSettings";
-import { postDispatcherService } from "../core/targetDispatcher";
-import { themeService } from "../core/themeService";
+} from "../core/appVmTypes.ts";
+import { ngWordService } from "../core/filterNgWordService.ts";
+import { imageConverterService } from "../core/mediaConverter.ts";
+import type { ImageConvertProgress } from "../core/mediaTypes.ts";
+import { DraftSyncController } from "../core/storageDraftSync.ts";
+import { storageService } from "../core/storageService.ts";
+import { settingsService } from "../core/storageSettings.ts";
+import { postDispatcherService } from "../core/targetDispatcher.ts";
+import { themeService } from "../core/themeService.ts";
 import type {
   ActiveView,
   AppSettings,
@@ -60,7 +60,7 @@ import type {
   PrivateLogRecord,
   SetupIssue,
   TargetPostResult,
-} from "../core/types";
+} from "../core/types.ts";
 import type { OnboardingStepId } from "./onboardingState.svelte.ts";
 import type { SendPayload } from "./sendState.svelte.ts";
 

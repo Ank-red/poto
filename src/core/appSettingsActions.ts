@@ -2,11 +2,11 @@ import type {
   ConfirmDialogState,
   NoticeBanner,
   TargetChipViewModel,
-} from "./appVmTypes";
+} from "./appVmTypes.ts";
 /** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
-import { settingsService } from "./storageSettings";
-import { themeService } from "./themeService";
-import type { AiProviderId, AppSettings } from "./types";
+import { settingsService } from "./storageSettings.ts";
+import { themeService } from "./themeService.ts";
+import type { AiProviderId, AppSettings } from "./types.ts";
 
 /** 設定変更アクションに必要な最小ホスト */
 export interface SettingsActionsHost {

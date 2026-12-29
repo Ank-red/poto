@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ActiveView } from "../core/types";
+  import type { ActiveView } from "../core/types.ts";
   import type { TargetChipViewModel } from "../states/appState.svelte.ts";
 
   interface TargetBarProps {

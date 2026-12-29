@@ -1,5 +1,5 @@
 /** SNS ターゲットアダプタ共通の HTTP JSON 安全読込・エラー整形・投稿入力検証ヘルパー */
-import type { PostPayload, PostTarget, TargetPostResult } from "./types";
+import type { PostPayload, PostTarget, TargetPostResult } from "./types.ts";
 
 /**
  * Response ボディを安全に JSON として読み込む。JSON 以外の応答時は `null` を返す。

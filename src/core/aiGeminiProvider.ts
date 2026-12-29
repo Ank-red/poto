@@ -13,13 +13,13 @@ import {
   buildFilterUserPrompt,
   isFilterAbortError,
   parseFilterDecisionJson,
-} from "./aiPromptBuilder";
+} from "./aiPromptBuilder.ts";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiProviderAvailability,
-} from "./aiTypes";
-import type { AiThinkingLevel, FilterDecision } from "./types";
+} from "./aiTypes.ts";
+import type { AiThinkingLevel, FilterDecision } from "./types.ts";
 
 /** フィルタリングに使用する固定 Gemini AI モデル名 */
 const GEMINI_FILTER_MODEL = "gemini-4-helium";

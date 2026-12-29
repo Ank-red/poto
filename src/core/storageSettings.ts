@@ -1,5 +1,5 @@
 /** LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するサービス */
-import { createDefaultNgWordSettings } from "./filterNgWordService";
+import { createDefaultNgWordSettings } from "./filterNgWordService.ts";
 import {
   createDefaultImageConvertSettings,
   defaultMaxFiles,
@@ -16,7 +16,7 @@ import {
   normalizeNgWordSettings,
   sanitizeMimeTypes,
   sanitizePositiveInt,
-} from "./storageSettingsNormalize";
+} from "./storageSettingsNormalize.ts";
 import type {
   AiProviderId,
   AppSettings,
@@ -25,7 +25,7 @@ import type {
   PostTarget,
   SetupIssue,
   TargetType,
-} from "./types";
+} from "./types.ts";
 
 const SETTINGS_STORAGE_KEY = "poto:settings:v1";
 
@@ -294,6 +294,9 @@ export class SettingsService {
 
     const reordered = [...targets];
     const [moved] = reordered.splice(index, 1);
+    if (!moved) {
+      return targets;
+    }
     reordered.splice(nextIndex, 0, moved);
     return reordered;
   }
@@ -405,16 +408,17 @@ export class SettingsService {
         return defaults;
       }
 
-      const parsedTargets = Array.isArray(parsed.targets)
-        ? parsed.targets
+      const rawTargets = parsed["targets"];
+      const parsedTargets = Array.isArray(rawTargets)
+        ? rawTargets
             .map((item) => this.normalizeTarget(item))
             .filter((item): item is PostTarget => item !== null)
         : defaults.targets;
 
       const targets =
         parsedTargets.length > 0 ? parsedTargets : defaults.targets;
-      const geminiApiKey =
-        typeof parsed.geminiApiKey === "string" ? parsed.geminiApiKey : "";
+      const rawGeminiKey = parsed["geminiApiKey"];
+      const geminiApiKey = typeof rawGeminiKey === "string" ? rawGeminiKey : "";
 
       const hasLegacyCredential =
         geminiApiKey.trim().length > 0 ||
@@ -425,40 +429,48 @@ export class SettingsService {
             (target.type === "x" && Boolean(target.endpoint?.trim())),
         );
 
+      const rawSetupCompleted = parsed["setupCompleted"];
       const setupCompleted =
-        typeof parsed.setupCompleted === "boolean"
-          ? parsed.setupCompleted
+        typeof rawSetupCompleted === "boolean"
+          ? rawSetupCompleted
           : hasLegacyCredential;
 
+      const rawEnableAiFilter = parsed["enableAiFilter"];
       const enableAiFilter =
-        typeof parsed.enableAiFilter === "boolean"
-          ? parsed.enableAiFilter
+        typeof rawEnableAiFilter === "boolean"
+          ? rawEnableAiFilter
           : defaults.enableAiFilter;
       const aiProvider = resolveLoadedAiProvider(
-        parsed.aiProvider,
+        parsed["aiProvider"],
         enableAiFilter,
       );
 
+      const rawStrictness = parsed["aiFilterStrictness"];
+      const rawCustomPrompt = parsed["customPrompt"];
+      const rawThinkingLevel = parsed["aiThinkingLevel"];
+      const rawThemePref = parsed["themePreference"];
+      const rawReduceMotion = parsed["reduceMotion"];
+
       return {
         aiProvider,
-        aiFilterStrictness: isAiFilterStrictness(parsed.aiFilterStrictness)
-          ? parsed.aiFilterStrictness
+        aiFilterStrictness: isAiFilterStrictness(rawStrictness)
+          ? rawStrictness
           : defaults.aiFilterStrictness,
         geminiApiKey,
         customPrompt:
-          typeof parsed.customPrompt === "string" ? parsed.customPrompt : "",
+          typeof rawCustomPrompt === "string" ? rawCustomPrompt : "",
         enableAiFilter: aiProvider === "none" ? false : enableAiFilter,
-        aiThinkingLevel: isAiThinkingLevel(parsed.aiThinkingLevel)
-          ? parsed.aiThinkingLevel
+        aiThinkingLevel: isAiThinkingLevel(rawThinkingLevel)
+          ? rawThinkingLevel
           : defaults.aiThinkingLevel,
-        ngWords: normalizeNgWordSettings(parsed.ngWords),
-        imageConvert: normalizeImageConvertSettings(parsed.imageConvert),
-        themePreference: isThemePreference(parsed.themePreference)
-          ? parsed.themePreference
+        ngWords: normalizeNgWordSettings(parsed["ngWords"]),
+        imageConvert: normalizeImageConvertSettings(parsed["imageConvert"]),
+        themePreference: isThemePreference(rawThemePref)
+          ? rawThemePref
           : defaults.themePreference,
         reduceMotion:
-          typeof parsed.reduceMotion === "boolean"
-            ? parsed.reduceMotion
+          typeof rawReduceMotion === "boolean"
+            ? rawReduceMotion
             : defaults.reduceMotion,
         setupCompleted,
         targets,
@@ -559,59 +571,63 @@ export class SettingsService {
       return null;
     }
 
-    const type = raw.type;
+    const type = raw["type"];
     if (type !== "misskey" && type !== "mastodon" && type !== "x") {
       return null;
     }
 
-    const id = resolveTargetNonEmptyString(raw.id, () =>
+    const id = resolveTargetNonEmptyString(raw["id"], () =>
       this.idGenerator(type),
     );
-    const name = resolveTargetNonEmptyString(raw.name, () =>
+    const name = resolveTargetNonEmptyString(raw["name"], () =>
       defaultTargetName(type),
     );
     const hasRemoteAuth = this.tokenRequiredTypes.has(type);
+    const rawEndpoint = raw["endpoint"];
+    const rawToken = raw["token"];
+    const rawGroup = raw["group"];
+    const rawAccountHandle = raw["accountHandle"];
+    const rawEnabled = raw["enabled"];
     // X は外部連携を持たないため、旧版で保存した中継先 URL・トークンは読み込まない
     const endpoint =
-      hasRemoteAuth && typeof raw.endpoint === "string" ? raw.endpoint : "";
-    const token =
-      hasRemoteAuth && typeof raw.token === "string" ? raw.token : "";
+      hasRemoteAuth && typeof rawEndpoint === "string" ? rawEndpoint : "";
+    const token = hasRemoteAuth && typeof rawToken === "string" ? rawToken : "";
 
     return {
       id,
       name,
       type,
-      group: typeof raw.group === "string" ? raw.group.trim() : "",
+      group: typeof rawGroup === "string" ? rawGroup.trim() : "",
       misskeyVisibility: resolveOptionalMisskeyVisibility(
         type,
-        raw.misskeyVisibility,
+        raw["misskeyVisibility"],
         this.defaultMisskeyVisibility,
       ),
       misskeyLocalOnly:
-        type === "misskey" ? Boolean(raw.misskeyLocalOnly) : undefined,
+        type === "misskey" ? Boolean(raw["misskeyLocalOnly"]) : undefined,
       mastodonVisibility: resolveOptionalMastodonVisibility(
         type,
-        raw.mastodonVisibility,
+        raw["mastodonVisibility"],
         this.defaultMastodonVisibility,
       ),
       mastodonSupportedMimeTypes:
         type === "mastodon"
-          ? sanitizeMimeTypes(raw.mastodonSupportedMimeTypes)
+          ? sanitizeMimeTypes(raw["mastodonSupportedMimeTypes"])
           : undefined,
       endpoint,
       token,
       accountHandle:
-        typeof raw.accountHandle === "string" ? raw.accountHandle : "",
+        typeof rawAccountHandle === "string" ? rawAccountHandle : "",
       maxTextLength: sanitizePositiveInt(
-        raw.maxTextLength,
+        raw["maxTextLength"],
         defaultMaxTextLength(type),
       ),
       maxFiles: sanitizePositiveInt(
-        raw.maxFiles,
+        raw["maxFiles"],
         defaultMaxFiles(type),
         this.maxTargetFilesLimit,
       ),
-      enabled: typeof raw.enabled === "boolean" ? raw.enabled : false,
+      enabled: typeof rawEnabled === "boolean" ? rawEnabled : false,
     };
   }
 }

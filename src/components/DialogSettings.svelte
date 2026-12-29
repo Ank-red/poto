@@ -1,8 +1,8 @@
 <!-- アプリ全体の各種設定モーダル（AIフィルタ・NGワード・画像変換・投稿先・外観・ストレージ） -->
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import type { AppSettings, CachedNgWordList } from "../core/types";
-  import { activateModalFocus } from "../core/uiDialogFocus";
+  import type { AppSettings, CachedNgWordList } from "../core/types.ts";
+  import { activateModalFocus } from "../core/uiDialogFocus.ts";
   import { SettingsState } from "../states/settingsState.svelte.ts";
   import AppGuideSection from "./DialogSettingsGuide.svelte";
   import AiFilterSettingsSection from "./FieldAiFilterSettings.svelte";

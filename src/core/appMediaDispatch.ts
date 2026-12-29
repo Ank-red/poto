@@ -1,11 +1,11 @@
-import type { NoticeBanner } from "./appVmTypes";
+import type { NoticeBanner } from "./appVmTypes.ts";
 /** 送信・再送信パイプライン共通の画像変換バッチ実行ヘルパー */
 import {
   imageConverterService,
   isImageConvertAbortError,
-} from "./mediaConverter";
-import type { ImageConvertProgress, PreparedMediaItem } from "./mediaTypes";
-import type { ImageConvertSettings } from "./types";
+} from "./mediaConverter.ts";
+import type { ImageConvertProgress, PreparedMediaItem } from "./mediaTypes.ts";
+import type { ImageConvertSettings } from "./types.ts";
 
 /** 画像変換の状態更新コールバック群 */
 export interface MediaPrepareHost {
@@ -25,7 +25,8 @@ export async function prepareMediaBatchForDispatch(
   cancelMessage: string,
   host: MediaPrepareHost,
 ): Promise<{ ok: true; prepared: PreparedMediaItem[] | null } | { ok: false }> {
-  if (files.length === 0 || convertSettings.format === "none") {
+  const firstFile = files[0];
+  if (!firstFile || convertSettings.format === "none") {
     return { ok: true, prepared: null };
   }
 
@@ -33,7 +34,7 @@ export async function prepareMediaBatchForDispatch(
   host.setProgress({
     currentIndex: 1,
     totalCount: files.length,
-    fileName: files[0].name,
+    fileName: firstFile.name,
     percent: 0,
   });
   const controller = new AbortController();

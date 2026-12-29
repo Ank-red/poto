@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { NgWordCheckResult } from "../core/types";
+  import type { NgWordCheckResult } from "../core/types.ts";
 
   interface NgWordAlertProps {
     result: NgWordCheckResult | null;

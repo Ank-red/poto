@@ -4,15 +4,15 @@ import {
   installMockLocalStorage,
   mockFetchSequence,
 } from "@ankred/toolkit-dev/testing";
-import { DraftSyncController } from "../src/core/storageDraftSync";
-import { SettingsService } from "../src/core/storageSettings";
-import { MastodonTargetService } from "../src/core/targetMastodon";
+import { DraftSyncController } from "../src/core/storageDraftSync.ts";
+import { SettingsService } from "../src/core/storageSettings.ts";
+import { MastodonTargetService } from "../src/core/targetMastodon.ts";
 import {
   MisskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "../src/core/targetMisskey";
-import { XTargetService } from "../src/core/targetX";
-import type { PostTarget } from "../src/core/types";
+} from "../src/core/targetMisskey.ts";
+import { XTargetService } from "../src/core/targetX.ts";
+import type { PostTarget } from "../src/core/types.ts";
 
 let fetchMock: ReturnType<typeof mockFetchSequence> | null = null;
 let storageMock: ReturnType<typeof installMockLocalStorage> | null = null;

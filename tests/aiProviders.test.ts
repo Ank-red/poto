@@ -4,31 +4,31 @@ import {
   BrowserAiFilterProvider,
   detectBrowserLanguageModel,
   normalizeBrowserAvailability,
-} from "../src/core/aiBrowserProvider";
+} from "../src/core/aiBrowserProvider.ts";
 import type {
   BrowserLanguageModelDetector,
   BrowserLanguageModelHandle,
-} from "../src/core/aiBrowserProvider";
+} from "../src/core/aiBrowserProvider.ts";
 import {
   describeGeminiResponseIssue,
   GEMINI_SAFETY_SETTINGS,
   GeminiFilterProvider,
   sanitizeGeminiErrorMessage,
-} from "../src/core/aiGeminiProvider";
+} from "../src/core/aiGeminiProvider.ts";
 import {
   checkLocalGemmaCapability,
   LOCAL_GEMMA_MODEL_REVISION,
   LocalGemmaFilterProvider,
   MIN_LOCAL_GEMMA_BUFFER_BYTES,
-} from "../src/core/aiLocalGemmaProvider";
+} from "../src/core/aiLocalGemmaProvider.ts";
 import {
   buildFilterSystemPrompt,
   buildFilterUserPrompt,
   escapePromptDelimiterText,
   extractJsonObjectString,
   parseFilterDecisionJson,
-} from "../src/core/aiPromptBuilder";
-import { AiProviderRegistry } from "../src/core/aiProviderRegistry";
+} from "../src/core/aiPromptBuilder.ts";
+import { AiProviderRegistry } from "../src/core/aiProviderRegistry.ts";
 
 describe("AI プロンプト構築と JSON パーサ", () => {
   test("原則 pass・日本語 few-shot 例・厳格度プリセット・カスタム方針が反映される", () => {

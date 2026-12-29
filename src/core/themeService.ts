@@ -1,5 +1,5 @@
 import ui from "beercss";
-import type { ThemePreference } from "./types";
+import type { ThemePreference } from "./types.ts";
 
 const POTO_THEME_SEED = "#3f7f5f";
 const DARK_THEME_COLOR = "#14161a";

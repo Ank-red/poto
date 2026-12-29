@@ -1,4 +1,8 @@
-import type { AiFilterStrictness, FilterDecision, FilterStatus } from "./types";
+import type {
+  AiFilterStrictness,
+  FilterDecision,
+  FilterStatus,
+} from "./types.ts";
 
 /** 構造化出力（Chrome Prompt API の responseConstraint 等）で共有する JSON Schema */
 export const FILTER_RESPONSE_JSON_SCHEMA = {
@@ -222,11 +226,13 @@ export function extractJsonObjectString(rawText: string): string {
 }
 
 function readRawRevisedText(parsed: Record<string, unknown>): string {
-  if (typeof parsed.revisedText === "string") {
-    return parsed.revisedText;
+  const revisedText = parsed["revisedText"];
+  if (typeof revisedText === "string") {
+    return revisedText;
   }
-  if (typeof parsed.revised_text === "string") {
-    return parsed.revised_text;
+  const revisedSnake = parsed["revised_text"];
+  if (typeof revisedSnake === "string") {
+    return revisedSnake;
   }
   return "";
 }
@@ -254,15 +260,17 @@ export function parseFilterDecisionJson(
     throw new Error("AIフィルタから不正な形式のレスポンスが返却されました。");
   }
 
+  const rawStatus = parsed["status"];
   const normalizedStatus =
-    typeof parsed.status === "string" ? parsed.status.trim().toLowerCase() : "";
+    typeof rawStatus === "string" ? rawStatus.trim().toLowerCase() : "";
   if (!isFilterStatus(normalizedStatus)) {
     throw new Error("AIフィルタから不正な判定ステータスが返却されました。");
   }
 
+  const rawReason = parsed["reason"];
   const reason =
-    typeof parsed.reason === "string" && parsed.reason.trim().length > 0
-      ? parsed.reason.trim()
+    typeof rawReason === "string" && rawReason.trim().length > 0
+      ? rawReason.trim()
       : "判定理由は取得できませんでした。";
 
   if (normalizedStatus === "revise") {

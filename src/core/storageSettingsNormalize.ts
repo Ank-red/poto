@@ -3,7 +3,7 @@ import {
   createDefaultNgWordSettings,
   DEFAULT_NG_WORD_PRESETS,
   sanitizeWordList,
-} from "./filterNgWordService";
+} from "./filterNgWordService.ts";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -17,7 +17,7 @@ import type {
   NgWordSubscription,
   TargetType,
   ThemePreference,
-} from "./types";
+} from "./types.ts";
 
 const MAX_STORED_MIME_TYPES = 64;
 const MAX_MIME_TYPE_LENGTH = 128;
@@ -130,24 +130,29 @@ function normalizeNgWordSubscriptions(raw: unknown): NgWordSubscription[] {
     if (!isRecord(item)) {
       continue;
     }
-    const id = typeof item.id === "string" ? item.id.trim() : "";
-    const url = typeof item.url === "string" ? item.url.trim() : "";
+    const rawId = item["id"];
+    const rawUrl = item["url"];
+    const id = typeof rawId === "string" ? rawId.trim() : "";
+    const url = typeof rawUrl === "string" ? rawUrl.trim() : "";
     if (!id || !url) {
       continue;
     }
+    const rawName = item["name"];
+    const rawLicense = item["license"];
+    const rawEnabled = item["enabled"];
     const entry: NgWordSubscription = {
       id,
       name:
-        typeof item.name === "string" && item.name.trim().length > 0
-          ? item.name.trim()
+        typeof rawName === "string" && rawName.trim().length > 0
+          ? rawName.trim()
           : url,
       url,
       license:
-        typeof item.license === "string" && item.license.trim().length > 0
-          ? item.license.trim()
+        typeof rawLicense === "string" && rawLicense.trim().length > 0
+          ? rawLicense.trim()
           : undefined,
-      enabled: typeof item.enabled === "boolean" ? item.enabled : true,
-      isPreset: Boolean(item.isPreset),
+      enabled: typeof rawEnabled === "boolean" ? rawEnabled : true,
+      isPreset: Boolean(item["isPreset"]),
     };
 
     if (DEFAULT_NG_WORD_PRESETS.some((preset) => preset.id === id)) {
@@ -177,20 +182,23 @@ export function normalizeNgWordSettings(raw: unknown): NgWordSettings {
     return defaults;
   }
 
-  const customWords = Array.isArray(raw.customWords)
+  const rawCustomWords = raw["customWords"];
+  const customWords = Array.isArray(rawCustomWords)
     ? sanitizeWordList(
-        raw.customWords.filter((w): w is string => typeof w === "string"),
+        rawCustomWords.filter((w): w is string => typeof w === "string"),
       )
     : [];
-  const excludedWords = Array.isArray(raw.excludedWords)
+  const rawExcludedWords = raw["excludedWords"];
+  const excludedWords = Array.isArray(rawExcludedWords)
     ? sanitizeWordList(
-        raw.excludedWords.filter((w): w is string => typeof w === "string"),
+        rawExcludedWords.filter((w): w is string => typeof w === "string"),
       )
     : [];
+  const rawEnabled = raw["enabled"];
 
   return {
-    enabled: typeof raw.enabled === "boolean" ? raw.enabled : defaults.enabled,
-    subscriptions: normalizeNgWordSubscriptions(raw.subscriptions),
+    enabled: typeof rawEnabled === "boolean" ? rawEnabled : defaults.enabled,
+    subscriptions: normalizeNgWordSubscriptions(raw["subscriptions"]),
     customWords,
     excludedWords,
   };
@@ -205,25 +213,29 @@ export function normalizeImageConvertSettings(
     return defaults;
   }
 
+  const rawFormat = raw["format"];
+  const rawQualityMode = raw["qualityMode"];
+  const rawWebpLossless = raw["webpLossless"];
+
   return {
-    format: isImageConvertFormat(raw.format) ? raw.format : defaults.format,
-    qualityMode: isImageConvertQualityMode(raw.qualityMode)
-      ? raw.qualityMode
+    format: isImageConvertFormat(rawFormat) ? rawFormat : defaults.format,
+    qualityMode: isImageConvertQualityMode(rawQualityMode)
+      ? rawQualityMode
       : defaults.qualityMode,
-    targetSsim: clampFloat(raw.targetSsim, 0.75, 0.99, defaults.targetSsim),
+    targetSsim: clampFloat(raw["targetSsim"], 0.75, 0.99, defaults.targetSsim),
     maxFileSizeKb: clampInt(
-      raw.maxFileSizeKb,
+      raw["maxFileSizeKb"],
       0,
       51200,
       defaults.maxFileSizeKb,
     ),
     webpLossless:
-      typeof raw.webpLossless === "boolean"
-        ? raw.webpLossless
+      typeof rawWebpLossless === "boolean"
+        ? rawWebpLossless
         : defaults.webpLossless,
-    webpQuality: clampInt(raw.webpQuality, 1, 100, defaults.webpQuality),
-    avifQuality: clampInt(raw.avifQuality, 1, 100, defaults.avifQuality),
-    avifSpeed: clampInt(raw.avifSpeed, 0, 10, defaults.avifSpeed),
+    webpQuality: clampInt(raw["webpQuality"], 1, 100, defaults.webpQuality),
+    avifQuality: clampInt(raw["avifQuality"], 1, 100, defaults.avifQuality),
+    avifSpeed: clampInt(raw["avifSpeed"], 0, 10, defaults.avifSpeed),
   };
 }
 

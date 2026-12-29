@@ -2,7 +2,7 @@ import type {
   ImageConvertFormat,
   ImageConvertQualityMode,
   ImageConvertSettings,
-} from "./types";
+} from "./types.ts";
 
 export type {
   ImageConvertFormat,

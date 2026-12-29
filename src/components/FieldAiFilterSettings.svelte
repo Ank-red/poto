@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { GOOGLE_AI_STUDIO_API_KEY_URL } from "../core/aiGeminiProvider";
-  import { STRICTNESS_LABELS } from "../core/aiPromptBuilder";
-  import { aiProviderRegistry } from "../core/aiProviderRegistry";
+  import { GOOGLE_AI_STUDIO_API_KEY_URL } from "../core/aiGeminiProvider.ts";
+  import { STRICTNESS_LABELS } from "../core/aiPromptBuilder.ts";
+  import { aiProviderRegistry } from "../core/aiProviderRegistry.ts";
   import type {
     AiFilterStrictness,
     AiProviderId,
     AiThinkingLevel,
     AppSettings,
-  } from "../core/types";
+  } from "../core/types.ts";
   import type { AiConfigController } from "../states/featureConfigState.svelte.ts";
   import type { CheckStatus } from "../states/onboardingState.svelte.ts";
 

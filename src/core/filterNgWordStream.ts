@@ -1,5 +1,5 @@
 /** NG ワード辞書サービスのハッシュ計算・タイムアウト付きストリーム読込・ASCII 境界判定ヘルパー */
-import type { CachedNgWordList, NgWordSettings } from "./types";
+import type { CachedNgWordList, NgWordSettings } from "./types.ts";
 
 /** ASCII 英数字のみで構成されたパターンか */
 export const ASCII_WORD_PATTERN = /^[a-z0-9]+$/;
@@ -12,7 +12,7 @@ function hashWordListFingerprint(words: readonly string[]): string {
   let totalChars = 0;
 
   for (let i = 0; i < words.length; i += 1) {
-    const word = words[i];
+    const word = words[i]!;
     totalChars += word.length;
     h1 ^= word.length;
     h1 = Math.imul(h1, 0x01000193);
@@ -148,12 +148,12 @@ export function isAsciiBoundaryValid(
   start: number,
   end: number,
 ): boolean {
-  if (start > 0 && ASCII_ALNUM_PATTERN.test(normalizedText[start - 1])) {
+  if (start > 0 && ASCII_ALNUM_PATTERN.test(normalizedText[start - 1] ?? "")) {
     return false;
   }
   if (
     end < normalizedText.length &&
-    ASCII_ALNUM_PATTERN.test(normalizedText[end])
+    ASCII_ALNUM_PATTERN.test(normalizedText[end] ?? "")
   ) {
     return false;
   }

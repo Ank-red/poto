@@ -61,8 +61,8 @@ export function activateModalFocus(dialogEl: HTMLElement): () => void {
       return;
     }
 
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
     const active = document.activeElement as HTMLElement | null;
 
     if (event.shiftKey) {

@@ -1,5 +1,5 @@
 /** AppState の画面表示用 ViewModel 型・通知バナー・確認ダイアログ・再送信コンテキスト定義 */
-import type { StoredFilterStatus, TargetPostResult } from "./types";
+import type { StoredFilterStatus, TargetPostResult } from "./types.ts";
 
 /** 初回セットアップの各ステップ識別子（全6ステップ） */
 export type OnboardingStepId =

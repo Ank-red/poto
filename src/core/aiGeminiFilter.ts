@@ -1,6 +1,9 @@
-import { geminiFilterProvider } from "./aiGeminiProvider";
-import { isFilterAbortError, parseFilterDecisionJson } from "./aiPromptBuilder";
-import type { FilterDecision, FilterRequest } from "./types";
+import { geminiFilterProvider } from "./aiGeminiProvider.ts";
+import {
+  isFilterAbortError,
+  parseFilterDecisionJson,
+} from "./aiPromptBuilder.ts";
+import type { FilterDecision, FilterRequest } from "./types.ts";
 
 export { isFilterAbortError };
 

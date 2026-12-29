@@ -1,20 +1,20 @@
 /** 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス */
-import { geminiFilterService } from "../core/aiGeminiFilter";
-import { localGemmaFilterProvider } from "../core/aiLocalGemmaProvider";
+import { geminiFilterService } from "../core/aiGeminiFilter.ts";
+import { localGemmaFilterProvider } from "../core/aiLocalGemmaProvider.ts";
 import {
   createAuthSessionId,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
-} from "../core/pendingAuthSession";
+} from "../core/pendingAuthSession.ts";
 import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
-} from "../core/pendingAuthSession";
-import { formatStorageBytes, storageService } from "../core/storageService";
-import { settingsService } from "../core/storageSettings";
-import { mastodonTargetService } from "../core/targetMastodon";
-import { misskeyTargetService } from "../core/targetMisskey";
+} from "../core/pendingAuthSession.ts";
+import { formatStorageBytes, storageService } from "../core/storageService.ts";
+import { settingsService } from "../core/storageSettings.ts";
+import { mastodonTargetService } from "../core/targetMastodon.ts";
+import { misskeyTargetService } from "../core/targetMisskey.ts";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -28,7 +28,7 @@ import type {
   PostTarget,
   StorageUsageEstimate,
   ThemePreference,
-} from "../core/types";
+} from "../core/types.ts";
 import {
   AiConfigController,
   NgWordConfigController,

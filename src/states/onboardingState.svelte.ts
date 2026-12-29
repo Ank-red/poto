@@ -1,20 +1,20 @@
 /** 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス */
-import { geminiFilterService } from "../core/aiGeminiFilter";
-import type { OnboardingStepId } from "../core/appVmTypes";
-import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+import { geminiFilterService } from "../core/aiGeminiFilter.ts";
+import type { OnboardingStepId } from "../core/appVmTypes.ts";
+import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes.ts";
 import {
   createAuthSessionId,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
-} from "../core/pendingAuthSession";
+} from "../core/pendingAuthSession.ts";
 import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
-} from "../core/pendingAuthSession";
-import { settingsService } from "../core/storageSettings";
-import { mastodonTargetService } from "../core/targetMastodon";
-import { misskeyTargetService } from "../core/targetMisskey";
+} from "../core/pendingAuthSession.ts";
+import { settingsService } from "../core/storageSettings.ts";
+import { mastodonTargetService } from "../core/targetMastodon.ts";
+import { misskeyTargetService } from "../core/targetMisskey.ts";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -25,7 +25,7 @@ import type {
   ImageConvertQualityMode,
   MastodonVisibility,
   PostTarget,
-} from "../core/types";
+} from "../core/types.ts";
 import {
   AiConfigController,
   NgWordConfigController,
@@ -174,7 +174,9 @@ export class OnboardingState {
 
   /** 次のステップ定義（最終ステップ時は null） */
   readonly nextStepDef = $derived<OnboardingStepDef | null>(
-    this.canGoNext ? ONBOARDING_STEPS[this.currentStepIndex + 1] : null,
+    this.canGoNext
+      ? (ONBOARDING_STEPS[this.currentStepIndex + 1] ?? null)
+      : null,
   );
 
   /** 編集対象の Misskey ターゲット（無ければ null） */
@@ -415,20 +417,22 @@ export class OnboardingState {
 
   /** 次のステップへ進む。 */
   nextStep = (): void => {
-    if (!this.canGoNext) {
+    const next = ONBOARDING_STEPS[this.currentStepIndex + 1];
+    if (!this.canGoNext || !next) {
       return;
     }
     this.transitionDirection = 1;
-    this.step = ONBOARDING_STEPS[this.currentStepIndex + 1].id;
+    this.step = next.id;
   };
 
   /** 前のステップへ戻る。 */
   prevStep = (): void => {
-    if (!this.canGoPrev) {
+    const prev = ONBOARDING_STEPS[this.currentStepIndex - 1];
+    if (!this.canGoPrev || !prev) {
       return;
     }
     this.transitionDirection = -1;
-    this.step = ONBOARDING_STEPS[this.currentStepIndex - 1].id;
+    this.step = prev.id;
   };
 
   /** Gemini APIキー表示を切り替える。 */

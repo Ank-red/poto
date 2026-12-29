@@ -3,7 +3,7 @@ import type {
   AiProviderId,
   AiThinkingLevel,
   FilterDecision,
-} from "./types";
+} from "./types.ts";
 
 export type { AiFilterStrictness, AiProviderId };
 

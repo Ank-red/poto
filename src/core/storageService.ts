@@ -8,7 +8,7 @@ import type {
   StorageUsageEstimate,
   StoredDraftAttachment,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 function sanitizeTargetPostResult(result: TargetPostResult): TargetPostResult {
   // 共有用の本文・画像はその場限りの操作に使うだけなので、履歴には残さない
@@ -190,17 +190,13 @@ export class StorageService {
         rawWithDetails.usageDetails !== null
       ) {
         const details = rawWithDetails.usageDetails as Record<string, unknown>;
-        if (
-          typeof details.indexedDB === "number" &&
-          Number.isFinite(details.indexedDB)
-        ) {
-          indexedDbBytes = details.indexedDB;
+        const rawIdb = details["indexedDB"];
+        if (typeof rawIdb === "number" && Number.isFinite(rawIdb)) {
+          indexedDbBytes = rawIdb;
         }
-        if (
-          typeof details.caches === "number" &&
-          Number.isFinite(details.caches)
-        ) {
-          cachesBytes = details.caches;
+        const rawCaches = details["caches"];
+        if (typeof rawCaches === "number" && Number.isFinite(rawCaches)) {
+          cachesBytes = rawCaches;
         }
       }
 
@@ -462,32 +458,37 @@ export class StorageService {
         }
 
         const item = parsed as Record<string, unknown>;
-        if (typeof item.text !== "string" || item.text.trim().length === 0) {
+        const rawText = item["text"];
+        if (typeof rawText !== "string" || rawText.trim().length === 0) {
           invalidLines += 1;
           continue;
         }
 
+        const rawId = item["id"];
         const id =
-          typeof item.id === "string" && item.id.trim().length > 0
-            ? item.id.trim()
+          typeof rawId === "string" && rawId.trim().length > 0
+            ? rawId.trim()
             : this.idGenerator();
-        const reason = typeof item.reason === "string" ? item.reason : "";
+        const rawReason = item["reason"];
+        const reason = typeof rawReason === "string" ? rawReason : "";
         const status: "drop" | "manual" =
-          item.status === "drop" ? "drop" : "manual";
-        const fileNames = Array.isArray(item.fileNames)
-          ? item.fileNames.filter(
+          item["status"] === "drop" ? "drop" : "manual";
+        const rawFileNames = item["fileNames"];
+        const fileNames = Array.isArray(rawFileNames)
+          ? rawFileNames.filter(
               (name): name is string => typeof name === "string",
             )
           : [];
+        const rawCreatedAt = item["createdAt"];
         const createdAt =
-          typeof item.createdAt === "string" &&
-          !Number.isNaN(Date.parse(item.createdAt))
-            ? item.createdAt
+          typeof rawCreatedAt === "string" &&
+          !Number.isNaN(Date.parse(rawCreatedAt))
+            ? rawCreatedAt
             : new Date().toISOString();
 
         records.push({
           id,
-          text: item.text,
+          text: rawText,
           reason,
           status,
           fileNames,

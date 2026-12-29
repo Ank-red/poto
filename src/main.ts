@@ -4,8 +4,8 @@ import "@ankred/toolkit-ui/styles.css";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
-import { settingsService } from "./core/storageSettings";
-import { themeService } from "./core/themeService";
+import { settingsService } from "./core/storageSettings.ts";
+import { themeService } from "./core/themeService.ts";
 
 const initialSettings = settingsService.loadSettings();
 themeService.initialize(initialSettings.themePreference);
