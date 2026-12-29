@@ -6,12 +6,7 @@
     chips: TargetChipViewModel[];
     activeView: ActiveView;
     privateLogCount: number;
-    enableAiFilter: boolean;
-    themeIcon: string;
-    themeLabel: string;
     onToggleChip: (chip: TargetChipViewModel) => void;
-    onToggleAiFilter: () => void;
-    onCycleTheme: () => void;
     onChangeView: (view: ActiveView) => void;
     onOpenSettings: () => void;
   }
@@ -20,93 +15,40 @@
     chips,
     activeView,
     privateLogCount,
-    enableAiFilter,
-    themeIcon,
-    themeLabel,
     onToggleChip,
-    onToggleAiFilter,
-    onCycleTheme,
     onChangeView,
     onOpenSettings,
   }: TargetBarProps = $props();
 </script>
 
-<!-- ヘッダー・画面切替ナビゲーション・投稿先トグルバー -->
+<!-- 画面切替ナビゲーション・投稿先トグルバー -->
 <header class="top-bar poto-stack">
-  <!-- ブランド表示と画面アクション -->
   <div class="row wrap header-row">
-    <div class="row tiny-space brand-group">
+    <nav class="group connected view-nav" aria-label="画面切り替え">
       <button
         type="button"
-        class="transparent brand-button"
+        class="small"
+        class:active={activeView === "compose"}
+        aria-pressed={activeView === "compose"}
+        aria-current={activeView === "compose" ? "page" : undefined}
         onclick={() => onChangeView("compose")}
       >
-        <span class="brand-mark">poto</span>
-        <span class="brand-sub">Poto Or Tuck Off</span>
+        <i aria-hidden="true">edit_note</i>
+        <span>投稿</span>
       </button>
-
       <button
         type="button"
-        class="filter-status-btn"
-        class:is-on={enableAiFilter}
-        aria-pressed={enableAiFilter}
-        title={enableAiFilter
-          ? "AIフィルタ ON（クリックでOFFに切替）"
-          : "AIフィルタ OFF（クリックでONに切替）"}
-        onclick={onToggleAiFilter}
+        class="small"
+        class:active={activeView === "private_logs"}
+        aria-pressed={activeView === "private_logs"}
+        aria-current={activeView === "private_logs" ? "page" : undefined}
+        onclick={() => onChangeView("private_logs")}
       >
-        <i aria-hidden="true">{enableAiFilter ? "auto_awesome" : "block"}</i>
-        <span>{enableAiFilter ? "AI ON" : "AI OFF"}</span>
+        <i aria-hidden="true">inventory_2</i>
+        <span>非公開ログ</span>
+        <span class="count-badge">{privateLogCount}</span>
       </button>
-    </div>
-
-    <div class="row tiny-space wrap nav-actions">
-      <nav class="group connected view-nav" aria-label="画面切り替え">
-        <button
-          type="button"
-          class="small"
-          class:active={activeView === "compose"}
-          aria-pressed={activeView === "compose"}
-          aria-current={activeView === "compose" ? "page" : undefined}
-          onclick={() => onChangeView("compose")}
-        >
-          <i aria-hidden="true">edit_note</i>
-          <span>投稿</span>
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={activeView === "private_logs"}
-          aria-pressed={activeView === "private_logs"}
-          aria-current={activeView === "private_logs" ? "page" : undefined}
-          onclick={() => onChangeView("private_logs")}
-        >
-          <i aria-hidden="true">inventory_2</i>
-          <span>非公開ログ</span>
-          <span class="count-badge">{privateLogCount}</span>
-        </button>
-      </nav>
-
-      <button
-        type="button"
-        class="border small icon-compact-btn"
-        aria-label={`テーマ切替（現在: ${themeLabel}）`}
-        title={`テーマ: ${themeLabel}（クリックで切替）`}
-        onclick={onCycleTheme}
-      >
-        <i aria-hidden="true">{themeIcon}</i>
-      </button>
-
-      <button
-        type="button"
-        class="border small settings-btn"
-        aria-label="設定を開く"
-        onclick={onOpenSettings}
-      >
-        <i aria-hidden="true">settings</i>
-        <span class="settings-label">設定</span>
-      </button>
-    </div>
+    </nav>
   </div>
 
   <!-- 投稿先ターゲットON/OFFチップ一覧（グループ集約＋未所属単体表示） -->
@@ -172,64 +114,9 @@
     gap: 0.5rem;
   }
 
-  .brand-group,
-  .nav-actions {
-    align-items: center;
-    max-inline-size: 100%;
-    min-width: 0;
-  }
-
   .view-nav {
     max-inline-size: 100%;
     min-width: 0;
-  }
-
-  .brand-button {
-    gap: 0.45rem;
-    block-size: auto;
-    padding-inline: 0.25rem;
-    color: var(--on-surface);
-  }
-
-  .brand-mark {
-    font-size: 1.3rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-  }
-
-  .brand-sub {
-    font-size: 0.76rem;
-    color: var(--on-surface-variant);
-  }
-
-  .filter-status-btn {
-    gap: 0.25rem;
-    block-size: 1.75rem;
-    padding: 0 0.6rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
-    background: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 999px;
-  }
-
-  .filter-status-btn i {
-    font-size: 0.92rem;
-  }
-
-  .filter-status-btn.is-on {
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-    border-color: transparent;
-  }
-
-  .filter-status-btn:active {
-    border-radius: 999px !important;
-  }
-
-  .icon-compact-btn {
-    padding-inline: 0.5rem;
   }
 
   .count-badge {
@@ -331,23 +218,6 @@
     .top-bar {
       gap: 0.45rem;
       padding-bottom: 0.65rem;
-    }
-
-    .brand-sub {
-      display: none;
-    }
-
-    .nav-actions {
-      justify-content: space-between;
-      inline-size: 100%;
-    }
-
-    .settings-label {
-      display: none;
-    }
-
-    .settings-btn {
-      padding-inline: 0.55rem;
     }
 
     .targets-row .chip {

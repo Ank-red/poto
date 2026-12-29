@@ -1,4 +1,7 @@
-import { createAppDefines } from "@ankred/toolkit-dev/vite";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { gzipSync } from "node:zlib";
+import { createAppDefines, readmeAssetsPlugin } from "@ankred/toolkit-dev/vite";
 import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { defineConfig } from "vite";
@@ -6,22 +9,100 @@ import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import packageJson from "./package.json" with { type: "json" };
 
+const ORT_ASYNCIFY_MJS_REL = "ort/ort-wasm-simd-threaded.asyncify.mjs";
+const ORT_ASYNCIFY_WASM_BIN_REL =
+  "ort/ort-wasm-simd-threaded.asyncify.wasm.bin";
+
 /**
- * ローカル LLM 用 ONNX Runtime の WASM（約 26 MB）を配信物から除外する。
- * `@huggingface/transformers` はブラウザ実行時に jsDelivr
- * の同一バージョンを読み込む設定（`wasmPaths`）を既定で使うため、 バンドルへ同梱されるコピーは使われず、Cloudflare Workers の
- * 1 ファイル 25 MiB 上限で配備が失敗する原因になる。
+ * ローカル LLM 用 ONNX Runtime の WASM を外部 CDN（jsDelivr）に依存せず同一オリジン同梱する。 未圧縮の WASM（約
+ * 26 MB）は Cloudflare Workers Static Assets の 1 ファイル 25 MiB 上限を超えるため、 ビルド時に事前
+ * gzip 圧縮（`.wasm.bin` / 約 7 MB）して出力し、Web Worker 側で `DecompressionStream` 展開する。
  */
-function excludeOnnxRuntimeWasm(): Plugin {
+function bundleLocalOnnxRuntimeWasm(): Plugin {
+  const ortDistDir = path.resolve(
+    import.meta.dirname,
+    "node_modules",
+    "onnxruntime-web",
+    "dist",
+  );
+  let cachedMjs: Uint8Array | null = null;
+  let cachedGzippedWasm: Uint8Array | null = null;
+
+  const ensureAssets = (): { mjs: Uint8Array; wasmBin: Uint8Array } => {
+    if (!cachedMjs) {
+      cachedMjs = new Uint8Array(
+        readFileSync(
+          path.join(ortDistDir, "ort-wasm-simd-threaded.asyncify.mjs"),
+        ),
+      );
+    }
+    if (!cachedGzippedWasm) {
+      const rawWasm = readFileSync(
+        path.join(ortDistDir, "ort-wasm-simd-threaded.asyncify.wasm"),
+      );
+      cachedGzippedWasm = new Uint8Array(gzipSync(rawWasm, { level: 9 }));
+    }
+    return { mjs: cachedMjs, wasmBin: cachedGzippedWasm };
+  };
+
+  const attachDevMiddleware = (middlewares: {
+    use: (
+      fn: (
+        req: { url?: string },
+        res: {
+          statusCode: number;
+          setHeader: (name: string, value: string) => void;
+          end: (body: Uint8Array) => void;
+        },
+        next: () => void,
+      ) => void,
+    ) => void;
+  }): void => {
+    middlewares.use((req, res, next) => {
+      const pathname = req.url?.split("?")[0] ?? "";
+      if (pathname === `/${ORT_ASYNCIFY_MJS_REL}`) {
+        const { mjs } = ensureAssets();
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/javascript; charset=utf-8");
+        res.end(mjs);
+        return;
+      }
+      if (pathname === `/${ORT_ASYNCIFY_WASM_BIN_REL}`) {
+        const { wasmBin } = ensureAssets();
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.end(wasmBin);
+        return;
+      }
+      next();
+    });
+  };
+
   return {
-    name: "poto-exclude-onnx-runtime-wasm",
-    apply: "build",
+    name: "poto-local-onnx-runtime-wasm",
+    configureServer(server) {
+      attachDevMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachDevMiddleware(server.middlewares);
+    },
     generateBundle(_options, bundle) {
       for (const fileName of Object.keys(bundle)) {
         if (/(^|\/)ort-wasm[^/]*\.wasm$/.test(fileName)) {
           delete bundle[fileName];
         }
       }
+      const { mjs, wasmBin } = ensureAssets();
+      this.emitFile({
+        type: "asset",
+        fileName: ORT_ASYNCIFY_MJS_REL,
+        source: mjs,
+      });
+      this.emitFile({
+        type: "asset",
+        fileName: ORT_ASYNCIFY_WASM_BIN_REL,
+        source: wasmBin,
+      });
     },
   };
 }
@@ -29,9 +110,11 @@ function excludeOnnxRuntimeWasm(): Plugin {
 export default defineConfig({
   define: createAppDefines({
     packageJson,
+    cwd: import.meta.dirname,
     includeChangelog: true,
     changelogFormat: "releases",
     includeReadme: true,
+    rewriteReadmeRelativeLinks: true,
   }),
   css: {
     transformer: "lightningcss",
@@ -61,6 +144,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    readmeAssetsPlugin({ rootDir: import.meta.dirname }),
     beerCssFontSanitizerPlugin(),
     svelte({
       compilerOptions: {
@@ -69,7 +153,7 @@ export default defineConfig({
           w.code !== "const_tag_deprecated",
       },
     }),
-    excludeOnnxRuntimeWasm(),
+    bundleLocalOnnxRuntimeWasm(),
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: "auto",
@@ -124,6 +208,7 @@ export default defineConfig({
         globIgnores: [
           "**/material-symbols-sharp-*.woff2",
           "**/material-symbols-rounded-*.woff2",
+          "**/ort/**",
           "**/*.wasm",
           "**/*.onnx",
           "**/onnx*",

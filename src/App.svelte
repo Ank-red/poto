@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BarTitle } from "@ankred/toolkit-ui/svelte";
+  import type { TitlebarAction, TitlebarBadge } from "@ankred/toolkit-ui/types";
   import { onDestroy, onMount } from "svelte";
   import BarTarget from "./components/BarTarget.svelte";
   import DialogConfirm from "./components/DialogConfirm.svelte";
@@ -11,6 +12,41 @@
 
   const app = new AppState();
 
+  const resolvedThemeMode = $derived(
+    app.settings.themePreference === "auto"
+      ? "system"
+      : app.settings.themePreference,
+  );
+
+  const titlebarBadges = $derived<readonly TitlebarBadge[]>([
+    {
+      id: "ai-filter-toggle",
+      label: app.isAiFilterEffectivelyEnabled ? "AI ON" : "AI OFF",
+      icon: app.isAiFilterEffectivelyEnabled ? "auto_awesome" : "block",
+      tone: app.isAiFilterEffectivelyEnabled ? "primary" : "neutral",
+      title: app.isAiFilterEffectivelyEnabled
+        ? "AIフィルタ ON（クリックでOFFに切替）"
+        : "AIフィルタ OFF（クリックでONに切替）",
+      ariaLabel: app.isAiFilterEffectivelyEnabled
+        ? "AIフィルタを OFF に切り替える"
+        : "AIフィルタを ON に切り替える",
+      onClick: app.handleToggleAiFilter,
+    },
+  ]);
+
+  const titlebarActions = $derived<readonly TitlebarAction[]>([
+    {
+      id: "open-settings",
+      icon: "settings",
+      label: "設定",
+      variant: "chip",
+      title: "設定を開く",
+      ariaLabel: "設定を開く",
+      active: app.settingsOpen,
+      onClick: app.openSettings,
+    },
+  ]);
+
   onMount(() => {
     void app.initialize();
   });
@@ -18,13 +54,20 @@
   onDestroy(app.destroy);
 </script>
 
-<!-- インストール版 PWA（Window Controls Overlay 有効時）向け共通アプリタイトルバー -->
+<!-- 共通アプリタイトルバー（ブランド・AIフィルタ切替・テーマ切替・設定起動を集約） -->
 <BarTitle
   title={__APP_TITLE__}
+  subtitle="Poto Or Tuck Off"
   version={__APP_VERSION__}
   icon="send"
   titleAlign="left"
-  visibility="auto"
+  visibility="always"
+  position="sticky"
+  badges={titlebarBadges}
+  actions={titlebarActions}
+  showThemeToggle={true}
+  themeMode={resolvedThemeMode}
+  onToggleTheme={app.handleCycleTheme}
 />
 
 <!-- アプリケーション全体レイアウト -->
@@ -32,17 +75,12 @@
   class="app-shell poto-stack"
   inert={app.settingsOpen || app.confirmDialog !== null}
 >
-  <!-- ヘッダーおよび投稿先ターゲットバー -->
+  <!-- 画面切替ナビゲーションおよび投稿先ターゲットバー -->
   <BarTarget
     chips={app.targetChips}
     activeView={app.activeView}
     privateLogCount={app.privateLogCount}
-    enableAiFilter={app.isAiFilterEffectivelyEnabled}
-    themeIcon={app.themeIcon}
-    themeLabel={app.themeLabel}
     onToggleChip={app.handleToggleChip}
-    onToggleAiFilter={app.handleToggleAiFilter}
-    onCycleTheme={app.handleCycleTheme}
     onChangeView={app.handleChangeView}
     onOpenSettings={app.openSettings}
   />
@@ -126,15 +164,9 @@
     inline-size: 100%;
     max-inline-size: 780px;
     min-width: 0;
-    min-block-size: 100dvh;
+    min-block-size: calc(100dvh - var(--ank-titlebar-height, 2.25rem));
     margin: 0 auto;
-    /* ノッチ・ステータスバーと、ウィンドウ操作部を重ねた PWA 表示（Window Controls Overlay）のタイトルバー領域を避ける */
-    padding-block-start: max(
-      1rem,
-      env(safe-area-inset-top),
-      calc(var(--ank-titlebar-height, 0px) + 0.5rem),
-      env(titlebar-area-height, 0px)
-    );
+    padding-block-start: 0.85rem;
     padding-block-end: max(2rem, env(safe-area-inset-bottom));
     padding-inline-start: max(1rem, env(safe-area-inset-left));
     padding-inline-end: max(1rem, env(safe-area-inset-right));

@@ -1,14 +1,29 @@
 <script lang="ts">
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
+  import { SettingsAboutPanel } from "@ankred/toolkit-ui/svelte";
+  import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/types";
 
   const appTitle = typeof __APP_TITLE__ === "string" ? __APP_TITLE__ : "poto";
   const appVersion =
     typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "0.0.0";
+  const appDescription =
+    typeof __APP_DESCRIPTION__ === "string" ? __APP_DESCRIPTION__ : "";
   const appLicense =
     typeof __APP_LICENSE__ === "string" ? __APP_LICENSE__ : "GPL-3.0-only";
+  const appAuthorName =
+    typeof __APP_AUTHOR_NAME__ === "string" ? __APP_AUTHOR_NAME__ : "ANKRED";
+  const appAuthorUrl =
+    typeof __APP_AUTHOR_URL__ === "string"
+      ? __APP_AUTHOR_URL__
+      : "https://ank.red";
   const appRepositoryUrl = sanitizeExternalHttpUrl(
     typeof __APP_REPOSITORY_URL__ === "string" ? __APP_REPOSITORY_URL__ : "",
   );
+  const changelog: readonly SettingsChangelogRelease[] = Array.isArray(
+    __APP_CHANGELOG__,
+  )
+    ? (__APP_CHANGELOG__ as readonly SettingsChangelogRelease[])
+    : [];
   const readmeHtml =
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   const readmeToc = Array.isArray(__APP_README_TOC__)
@@ -68,27 +83,17 @@
 
 <!-- ビルド時に安全 HTML 化されたルート README.md の内蔵ガイド表示 -->
 <div class="guide-shell poto-stack">
-  <article class="border meta-card poto-stack">
-    <div class="row wrap tiny-space meta-head">
-      <strong class="meta-title">{appTitle}</strong>
-      <span class="meta-pill">v{appVersion}</span>
-      <span class="meta-pill">{appLicense}</span>
-      {#if appRepositoryUrl}
-        <a
-          class="meta-repo-link"
-          href={appRepositoryUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span>GitHub</span>
-          <i aria-hidden="true">open_in_new</i>
-        </a>
-      {/if}
-    </div>
-    <p class="meta-note">
-      ルート <code>README.md</code> からビルド時に安全 HTML 化された機能概要・使い方ガイドです。
-    </p>
-  </article>
+  <SettingsAboutPanel
+    appName={appTitle}
+    version={appVersion}
+    description={appDescription}
+    license={appLicense}
+    author={appAuthorName}
+    authorUrl={appAuthorUrl}
+    repositoryUrl={appRepositoryUrl}
+    icon="send"
+    {changelog}
+  />
 
   {#if readmeToc.length > 0}
     <nav class="toc-box poto-stack" aria-label="ガイド目次">
@@ -131,54 +136,6 @@
     flex-direction: column;
     gap: 0.9rem;
     min-width: 0;
-  }
-
-  .meta-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.8rem 0.95rem;
-    background: var(--surface-container);
-    border-radius: 0.85rem;
-  }
-
-  .meta-head {
-    align-items: center;
-  }
-
-  .meta-title {
-    font-size: 0.96rem;
-    font-weight: 700;
-  }
-
-  .meta-pill {
-    padding: 0.1rem 0.48rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
-  .meta-repo-link {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    margin-left: auto;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--primary);
-  }
-
-  .meta-repo-link i {
-    font-size: 0.95rem;
-  }
-
-  .meta-note {
-    font-size: 0.76rem;
-    line-height: 1.5;
-    color: var(--on-surface-variant);
   }
 
   .toc-box {
