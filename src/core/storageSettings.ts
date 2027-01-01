@@ -17,6 +17,7 @@ import {
   sanitizeMimeTypes,
   sanitizePositiveInt,
 } from "./storageSettingsNormalize.ts";
+import { extractMisskeyFolderId } from "./targetMisskey.ts";
 import type {
   AiProviderId,
   AppSettings,
@@ -98,6 +99,26 @@ function resolveTargetNonEmptyString(
     : fallback();
 }
 
+function resolveMisskeyFolderPair(
+  type: TargetType,
+  rawFolderId: unknown,
+  rawFolderName: unknown,
+): { misskeyFolderId?: string; misskeyFolderName?: string } {
+  if (type !== "misskey") {
+    return { misskeyFolderId: undefined, misskeyFolderName: undefined };
+  }
+  const folderId =
+    typeof rawFolderId === "string" ? extractMisskeyFolderId(rawFolderId) : "";
+  const folderName =
+    folderId && typeof rawFolderName === "string"
+      ? rawFolderName
+          .replace(/\p{Cc}+/gu, "")
+          .trim()
+          .slice(0, 128)
+      : "";
+  return { misskeyFolderId: folderId, misskeyFolderName: folderName };
+}
+
 /** Misskey 用の初期ターゲット設定を生成する（デフォルト最大16枚・3000文字）。 */
 export function createMisskeyTarget(
   overrides?: Partial<PostTarget>,
@@ -109,6 +130,8 @@ export function createMisskeyTarget(
     group: "",
     misskeyVisibility: "public",
     misskeyLocalOnly: false,
+    misskeyFolderId: "",
+    misskeyFolderName: "",
     endpoint: "https://misskey.io",
     token: "",
     accountHandle: "",
@@ -351,6 +374,11 @@ export function sanitizeSettings(settings: AppSettings): AppSettings {
         target.type === "misskey"
           ? Boolean(target.misskeyLocalOnly)
           : undefined,
+      ...resolveMisskeyFolderPair(
+        target.type,
+        target.misskeyFolderId,
+        target.misskeyFolderName,
+      ),
       mastodonVisibility:
         target.type === "mastodon"
           ? resolveMastodonVisibility(target)
@@ -432,6 +460,11 @@ function normalizeLoadedTarget(raw: unknown): PostTarget | null {
     ),
     misskeyLocalOnly:
       type === "misskey" ? Boolean(raw["misskeyLocalOnly"]) : undefined,
+    ...resolveMisskeyFolderPair(
+      type,
+      raw["misskeyFolderId"],
+      raw["misskeyFolderName"],
+    ),
     mastodonVisibility: resolveLoadedMastodonVisibility(
       type,
       raw["mastodonVisibility"],

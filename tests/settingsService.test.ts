@@ -53,6 +53,8 @@ describe("storageSettings / SettingsService", () => {
     expect(mk?.type).toBe("misskey");
     expect(mk?.maxFiles).toBe(16);
     expect(mk?.misskeyVisibility).toBe("public");
+    expect(mk?.misskeyFolderId).toBe("");
+    expect(mk?.misskeyFolderName).toBe("");
     expect(md?.type).toBe("mastodon");
     expect(md?.maxFiles).toBe(4);
     expect(md?.maxTextLength).toBe(500);
@@ -323,5 +325,30 @@ describe("storageSettings / SettingsService", () => {
     expect(loaded.imageConvert.fileNameTemplate).toBe(
       "{SNS}_{YYYYMMDD}_{HHMMSS}_{3f}",
     );
+
+    // Misskey アカウントごとに異なるドライブ保存先フォルダ（URL からの ID 抽出・空欄時の名前クリア）を保持できる
+    const multiMk = sanitizeSettings({
+      ...loaded,
+      targets: [
+        createMisskeyTarget({
+          id: "mk-main",
+          name: "Misskey本垢",
+          misskeyFolderId: "  https://misskey.io/my/drive/folder/folder-aaa  ",
+          misskeyFolderName: "  日常ログ  ",
+        }),
+        createMisskeyTarget({
+          id: "mk-art",
+          name: "Misskey創作",
+          misskeyFolderId: "",
+          misskeyFolderName: "残ってはいけない古い名前",
+        }),
+      ],
+    });
+    expect(service.saveSettings(multiMk)).toBe(true);
+    const reloadedMulti = service.loadSettings();
+    expect(reloadedMulti.targets[0]?.misskeyFolderId).toBe("folder-aaa");
+    expect(reloadedMulti.targets[0]?.misskeyFolderName).toBe("日常ログ");
+    expect(reloadedMulti.targets[1]?.misskeyFolderId).toBe("");
+    expect(reloadedMulti.targets[1]?.misskeyFolderName).toBe("");
   });
 });

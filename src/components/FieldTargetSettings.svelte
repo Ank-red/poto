@@ -45,6 +45,16 @@
     { value: "private", label: "フォロワー" },
     { value: "direct", label: "ダイレクト" },
   ];
+
+  function resolveCurrentSubfolderTarget(
+    targetId: string,
+    selectedFolderId: string | undefined,
+  ): { id: string; name: string } | null {
+    if (!selectedFolderId) return null;
+    const list = settingsState.misskeyFolders[targetId] ?? [];
+    const found = list.find((f) => f.id === selectedFolderId);
+    return found ? { id: found.id, name: found.name } : null;
+  }
 </script>
 
 <section class="aq-stack aq-gap-4" aria-label="投稿先アカウント設定">
@@ -229,7 +239,7 @@
                       bind:value={target.token}
                       label="Misskey APIトークン"
                       placeholder="MiAuth連携で自動入力（手動発行トークンも可）"
-                      description="手動発行時の必須権限: write:drive（ドライブ操作）・write:notes（ノート作成）。任意: read:account"
+                      description="手動発行時の必須権限: write:drive（ドライブ操作）・write:notes（ノート作成）。任意: read:drive（フォルダ一覧取得）・read:account"
                     />
                   </div>
                   <Button
@@ -243,6 +253,175 @@
                   >
                     {settingsState.visibleTokens[target.id] ? "隠す" : "表示"}
                   </Button>
+                </div>
+
+                <div class="folder-box aq-stack aq-gap-2">
+                  <div class="aq-cluster folder-head">
+                    <div class="aq-cluster aq-gap-2">
+                      <span class="folder-title">
+                        ドライブ保存先フォルダ（任意）
+                      </span>
+                      {#if target.misskeyFolderId?.trim()}
+                        <Badge
+                          value={`保存先: ${target.misskeyFolderName?.trim() || target.misskeyFolderId}`}
+                          tone="primary"
+                        />
+                      {:else}
+                        <Badge value="ルート直下" tone="neutral" />
+                      {/if}
+                    </div>
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="folder"
+                      loading={Boolean(
+                        settingsState.misskeyFolderStatus[target.id]?.loading,
+                      )}
+                      onClick={() =>
+                        void settingsState.loadMisskeyFolders(target, null)}
+                    >
+                      フォルダ一覧を取得
+                    </Button>
+                  </div>
+
+                  <TextInput
+                    bind:value={target.misskeyFolderId}
+                    label="フォルダID または Misskey ドライブフォルダURL"
+                    placeholder="空欄でルート直下（.../drive/folder/ID のURL貼り付けにも対応）"
+                    clearable
+                    onInput={(v) => {
+                      if (
+                        v.includes("/drive/folder/") ||
+                        v.trim().length === 0
+                      ) {
+                        settingsState.setMisskeyFolderInput(target.id, v);
+                      }
+                    }}
+                    onChange={(v) =>
+                      settingsState.setMisskeyFolderInput(target.id, v)}
+                    onClear={() =>
+                      settingsState.setMisskeyFolderInput(target.id, "")}
+                  />
+
+                  {#if (settingsState.misskeyFolders[target.id]?.length ?? 0) > 0 || (settingsState.misskeyFolderTrail[target.id]?.length ?? 0) > 0}
+                    <div class="aq-stack aq-gap-2">
+                      <div class="aq-cluster aq-gap-2">
+                        <span class="aq-muted mini-caption">
+                          表示中の階層:
+                          {(settingsState.misskeyFolderTrail[target.id]
+                            ?.length ?? 0) > 0
+                            ? `ルート / ${(settingsState.misskeyFolderTrail[target.id] ?? []).map((t) => t.name).join(" / ")}`
+                            : "ルート"}
+                        </span>
+                        {#if (settingsState.misskeyFolderTrail[target.id]?.length ?? 0) > 0}
+                          <Button
+                            variant="text"
+                            size="sm"
+                            icon="arrow_back"
+                            onClick={() =>
+                              void settingsState.navigateMisskeyFolderUp(
+                                target,
+                              )}
+                          >
+                            上の階層へ
+                          </Button>
+                        {/if}
+                        {#if resolveCurrentSubfolderTarget(target.id, target.misskeyFolderId)}
+                          <Button
+                            variant="text"
+                            size="sm"
+                            icon="folder"
+                            onClick={() =>
+                              void settingsState.loadMisskeyFolders(
+                                target,
+                                resolveCurrentSubfolderTarget(
+                                  target.id,
+                                  target.misskeyFolderId,
+                                ),
+                              )}
+                          >
+                            選択フォルダ内を開く
+                          </Button>
+                        {/if}
+                      </div>
+
+                      <div class="aq-cluster aq-gap-2">
+                        <Chip
+                          label="指定なし（ルート直下）"
+                          selected={!target.misskeyFolderId?.trim()}
+                          onClick={() =>
+                            settingsState.selectMisskeyFolder(target.id, null)}
+                        />
+                        {#each settingsState.misskeyFolders[target.id] ?? [] as folder (folder.id)}
+                          <Chip
+                            label={folder.name}
+                            icon="folder"
+                            selected={target.misskeyFolderId === folder.id}
+                            title={`ID: ${folder.id}`}
+                            onClick={() =>
+                              settingsState.selectMisskeyFolder(
+                                target.id,
+                                folder,
+                              )}
+                          />
+                        {/each}
+                      </div>
+                    </div>
+                  {/if}
+
+                  <div class="input-with-action">
+                    <div class="grow-field">
+                      <TextInput
+                        value={settingsState.newMisskeyFolderNames[target.id] ??
+                          ""}
+                        label="新しいフォルダを作成して保存先にする（write:drive 権限のみで作成可）"
+                        placeholder="例: poto"
+                        clearable
+                        onInput={(v) => {
+                          settingsState.newMisskeyFolderNames = {
+                            ...settingsState.newMisskeyFolderNames,
+                            [target.id]: v,
+                          };
+                        }}
+                        onClear={() => {
+                          settingsState.newMisskeyFolderNames = {
+                            ...settingsState.newMisskeyFolderNames,
+                            [target.id]: "",
+                          };
+                        }}
+                        onEnter={() =>
+                          void settingsState.createAndSelectMisskeyFolder(
+                            target,
+                          )}
+                      />
+                    </div>
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="add"
+                      loading={Boolean(
+                        settingsState.misskeyFolderStatus[target.id]?.loading,
+                      )}
+                      disabled={!(
+                        settingsState.newMisskeyFolderNames[target.id] ?? ""
+                      ).trim()}
+                      onClick={() =>
+                        void settingsState.createAndSelectMisskeyFolder(target)}
+                    >
+                      作成して選択
+                    </Button>
+                  </div>
+
+                  {#if settingsState.misskeyFolderStatus[target.id]?.message}
+                    <Callout
+                      tone={settingsState.misskeyFolderStatus[target.id]
+                        ?.isError
+                        ? "error"
+                        : "info"}
+                    >
+                      {settingsState.misskeyFolderStatus[target.id]?.message}
+                    </Callout>
+                  {/if}
                 </div>
 
                 <div class="aq-cluster aq-gap-3">
@@ -463,5 +642,22 @@
     margin: 0;
     font-size: 0.8rem;
     line-height: 1.5;
+  }
+
+  .folder-box {
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-md);
+  }
+
+  .folder-head {
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .folder-title {
+    font-size: 0.86rem;
+    font-weight: 600;
   }
 </style>

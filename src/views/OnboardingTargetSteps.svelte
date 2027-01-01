@@ -106,7 +106,8 @@
             Misskey の「設定 → API → アクセストークンの発行」で、<strong
               >ドライブを操作する</strong
             >・<strong>ノートを作成・削除する</strong>（任意で<strong
-              >アカウントの情報を見る</strong
+              >ドライブを見る</strong
+            >・<strong>アカウントの情報を見る</strong
             >）を許可して発行したトークンを貼り付けてください。
           </Callout>
 

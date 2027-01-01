@@ -166,6 +166,10 @@ function buildSingleTargetChip(
   const typeLabel = TARGET_TYPE_LABELS[target.type];
   const showTypeLabel =
     target.name.trim().toUpperCase() !== typeLabel.toUpperCase();
+  const folderNote =
+    target.type === "misskey" && target.misskeyFolderId?.trim()
+      ? ` / 保存先: ${target.misskeyFolderName?.trim() || target.misskeyFolderId.trim()}`
+      : "";
 
   return {
     id: target.id,
@@ -174,7 +178,7 @@ function buildSingleTargetChip(
     typeLabel,
     showTypeLabel,
     metaLabel: parts.join("・"),
-    tooltip: `${target.name}（最大${target.maxTextLength}文字 / 最大${target.maxFiles}枚）`,
+    tooltip: `${target.name}（最大${target.maxTextLength}文字 / 最大${target.maxFiles}枚${folderNote}）`,
     enabled: target.enabled,
     partial: false,
     hasWarning: fileOver || textOver || incomplete,

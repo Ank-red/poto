@@ -5,8 +5,8 @@
 ## 1. 戦区サマリー & レイヤー別モジュール一覧
 
 - 解析対象モジュール数: **45**
-- 総行数: **14,976** 行
-- 800 行超ファイル数: **2**
+- 総行数: **15,495** 行
+- 800 行超ファイル数: **3**
 - doc 未記載の公開要素数: **0**
 
 | レイヤー     | ファイル                                  | 行数 | 要約                                                                                                                  |
@@ -26,7 +26,7 @@
 | `src/core`   | `src/core/appFilterFlow.ts`               |   97 | 送信前の AI 文面フィルタ評価・キャンセル・結果反映フローヘルパー                                                      |
 | `src/core`   | `src/core/appMediaDispatch.ts`            |   84 | 送信・再送信パイプライン共通の画像変換および Exif ファイル名準備バッチ実行モジュール                                  |
 | `src/core`   | `src/core/appSettingsActions.ts`          |   98 | AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー                               |
-| `src/core`   | `src/core/appViewModels.ts`               |  377 | AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー                            |
+| `src/core`   | `src/core/appViewModels.ts`               |  381 | AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー                            |
 | `src/core`   | `src/core/appVmTypes.ts`                  |  169 | AppState の画面表示用 ViewModel 型・通知バナー・確認ダイアログ・再送信コンテキスト定義                                |
 | `src/core`   | `src/core/filterAhoCorasick.ts`           |  293 | 1語あたりの最大許可文字数（正規化前後ともこの上限を超える長大パターンは無視）                                         |
 | `src/core`   | `src/core/filterNgWordService.ts`         |  678 | —                                                                                                                     |
@@ -40,21 +40,21 @@
 | `src/core`   | `src/core/pendingAuthSession.ts`          |   99 | OAuth / MiAuth リダイレクト待機中の sessionStorage セッション情報を安全に保存・消費するヘルパー                       |
 | `src/core`   | `src/core/storageDraftSync.ts`            |  155 | 下書き永続化バックエンドの最小インターフェース（テスト容易性確保）                                                    |
 | `src/core`   | `src/core/storageService.ts`              |  683 | IndexedDB (`poto-db`) 永続化・ストレージ診断・非公開ログ JSONL 入出力モジュール                                       |
-| `src/core`   | `src/core/storageSettings.ts`             |  575 | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するモジュール                                   |
+| `src/core`   | `src/core/storageSettings.ts`             |  608 | LocalStorage 上のアプリ設定・投稿先ターゲット定義・設定完了診断を管理するモジュール                                   |
 | `src/core`   | `src/core/storageSettingsNormalize.ts`    |  344 | `@ankred/toolkit-dev/schema` を用いたアプリ設定・投稿先・NGワード・画像変換設定の宣言的スキーマおよび正規化モジュール |
 | `src/core`   | `src/core/targetDispatcher.ts`            |  266 | —                                                                                                                     |
 | `src/core`   | `src/core/targetHttp.ts`                  |   72 | SNS ターゲットアダプタ共通の HTTP JSON 安全読込・エラー整形・投稿入力検証ヘルパー                                     |
 | `src/core`   | `src/core/targetMastodon.ts`              |  694 | —                                                                                                                     |
-| `src/core`   | `src/core/targetMisskey.ts`               |  490 | —                                                                                                                     |
+| `src/core`   | `src/core/targetMisskey.ts`               |  704 | —                                                                                                                     |
 | `src/core`   | `src/core/targetX.ts`                     |  276 | —                                                                                                                     |
 | `src/core`   | `src/core/themeService.ts`                |  144 | `aquarim` の `ThemeController` を用いたカラーモード・シードカラー同期、 PWA                                           |
-| `src/core`   | `src/core/types.ts`                       |  434 | アプリ全体で共有するドメイン型・設定スキーマ・投稿結果インターフェース定義                                            |
+| `src/core`   | `src/core/types.ts`                       |  448 | アプリ全体で共有するドメイン型・設定スキーマ・投稿結果インターフェース定義                                            |
 | `src`        | `src/main.ts`                             |   20 | アプリケーションのフォント・aquarim スタイル・テーマ初期化と `document.body` 直下マウント                             |
 | `src/states` | `src/states/appState.svelte.ts`           |  771 | Poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス                         |
 | `src/states` | `src/states/featureConfigState.svelte.ts` |  409 | —                                                                                                                     |
-| `src/states` | `src/states/onboardingState.svelte.ts`    |  652 | 初回セットアップウィザード（5ステップ・AIなし）のステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス      |
+| `src/states` | `src/states/onboardingState.svelte.ts`    |  658 | 初回セットアップウィザード（5ステップ・AIなし）のステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス      |
 | `src/states` | `src/states/sendState.svelte.ts`          |  503 | —                                                                                                                     |
-| `src/states` | `src/states/settingsState.svelte.ts`      |  700 | 設定ダイアログの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス                           |
+| `src/states` | `src/states/settingsState.svelte.ts`      |  948 | 設定ダイアログの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス                           |
 | `root`       | `vite.config.ts`                          |  218 | Vite ビルド・PWA・ローカル ONNX WASM 同梱・aquarim プラグイン構成                                                     |
 
 ## 2. モジュール依存関係図
@@ -172,6 +172,7 @@ flowchart LR
 | `interface` | `PostPayload`                    | `src/core/types.ts`                       | 各SNSアダプタへ渡す投稿データ                                                                                                                     |
 | `interface` | `TargetPostResult`               | `src/core/types.ts`                       | 単一ターゲットへの投稿実行結果                                                                                                                    |
 | `interface` | `TargetAdapter`                  | `src/core/types.ts`                       | SNSごとの投稿クライアントが実装する共通インターフェース                                                                                           |
+| `interface` | `MisskeyDriveFolder`             | `src/core/types.ts`                       | Misskey の `/api/drive/folders` 等から取得したドライブフォルダ情報                                                                                |
 | `interface` | `MisskeyMeta`                    | `src/core/types.ts`                       | Misskey の `/api/meta` から取得したインスタンス上限情報                                                                                           |
 | `interface` | `MisskeyMiAuthResult`            | `src/core/types.ts`                       | Misskey MiAuth のセッション確認結果                                                                                                               |
 | `interface` | `TargetVerifyResult`             | `src/core/types.ts`                       | 各 SNS ターゲットの URL・トークン接続確認結果（ジェネリック共通型）                                                                               |
@@ -310,6 +311,7 @@ flowchart LR
 | `function` | `export function extractTargetErrorMessage( detail: string \| undefined, status: number, fallback: string, ): string`                                                                                                                                                                                                   | `src/core/targetHttp.ts`               | HTTP ステータスとエラー詳細文字列からユーザー向けのエラーメッセージを整形する。                                                                  |
 | `function` | `export function validateTargetPostPayload( target: PostTarget, payload: PostPayload, ): string \| null`                                                                                                                                                                                                                | `src/core/targetHttp.ts`               | 投稿先ターゲットとペイロードの共通前提条件（文字数上限・空投稿）を検証する。                                                                     |
 | `function` | `export function createTargetFailureResult( baseResult: Pick<TargetPostResult, "targetId" \| "targetName" \| "targetType">, errorMessage: string, ): TargetPostResult`                                                                                                                                                  | `src/core/targetHttp.ts`               | 投稿失敗時の `TargetPostResult` を生成する。                                                                                                     |
+| `function` | `export function extractMisskeyFolderId(raw: string \| undefined): string`                                                                                                                                                                                                                                              | `src/core/targetMisskey.ts`            | 入力文字列（ドライブフォルダID または `https://.../drive/folder/<id>` 形式のURL）から 安全な Misskey                                             |
 | `function` | `export function resolveValidatedMiAuthSessionId( params: URLSearchParams, pending: { sessionId?: unknown } \| null \| undefined, ): { ok: true; sessionId: string } \| { ok: false; error: string }`                                                                                                                   | `src/core/targetMisskey.ts`            | Misskey MiAuth コールバックの `session` クエリと `sessionStorage` に保存した                                                                     |
 | `function` | `export function countXWeightedLength(text: string): number`                                                                                                                                                                                                                                                            | `src/core/targetX.ts`                  | X（旧Twitter）の加重文字数仕様（CJK・全角・絵文字は 2 ウェイト、URL は長さに関わらず 23 文字換算）で                                             |
 | `function` | `export function buildXIntentUrl(text: string): string`                                                                                                                                                                                                                                                                 | `src/core/targetX.ts`                  | 本文を引き渡した X の投稿画面（公式 Web 画面、スマホでは公式アプリ）の URL を組み立てる。                                                        |
@@ -321,6 +323,7 @@ flowchart LR
 
 ### 800 行超ファイル警告
 
+- `src/states/settingsState.svelte.ts`: **948** 行
 - `src/core/mediaExifDate.ts`: **841** 行
 - `src/core/mediaConverter.ts`: **834** 行
 

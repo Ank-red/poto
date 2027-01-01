@@ -29,7 +29,10 @@ import {
   sanitizeSettings,
 } from "../core/storageSettings.ts";
 import { mastodonTargetService } from "../core/targetMastodon.ts";
-import { misskeyTargetService } from "../core/targetMisskey.ts";
+import {
+  extractMisskeyFolderId,
+  misskeyTargetService,
+} from "../core/targetMisskey.ts";
 import type {
   AiFilterStrictness,
   AiProviderId,
@@ -40,6 +43,7 @@ import type {
   ImageConvertQualityMode,
   ImageFileNameMode,
   MastodonVisibility,
+  MisskeyDriveFolder,
   MisskeyVisibility,
   PostTarget,
   StorageUsageEstimate,
@@ -73,6 +77,20 @@ export class SettingsState {
 
   /** ターゲットIDごとの Mastodon OAuth 開始処理中フラグ */
   mastodonOAuthLoading = $state<Record<string, boolean>>({});
+
+  /** ターゲットIDごとの取得済み Misskey ドライブフォルダ一覧 */
+  misskeyFolders = $state<Record<string, MisskeyDriveFolder[]>>({});
+
+  /** ターゲットIDごとの Misskey ドライブフォルダ階層パンくずリスト */
+  misskeyFolderTrail = $state<
+    Record<string, Array<{ id: string; name: string }>>
+  >({});
+
+  /** ターゲットIDごとの Misskey フォルダ一覧取得・新規作成ステータス */
+  misskeyFolderStatus = $state<Record<string, CheckStatus>>({});
+
+  /** ターゲットIDごとの新規作成ドライブフォルダ名入力値 */
+  newMisskeyFolderNames = $state<Record<string, string>>({});
 
   /** AI プロバイダ可用性診断・モデルダウンロード制御 */
   readonly aiConfig = new AiConfigController();
@@ -204,6 +222,12 @@ export class SettingsState {
         target.type === "misskey"
           ? Boolean(target.misskeyLocalOnly)
           : undefined,
+      misskeyFolderId:
+        target.type === "misskey" ? (target.misskeyFolderId ?? "") : undefined,
+      misskeyFolderName:
+        target.type === "misskey"
+          ? (target.misskeyFolderName ?? "")
+          : undefined,
       mastodonVisibility:
         target.type === "mastodon"
           ? resolveMastodonVisibility(target)
@@ -214,6 +238,10 @@ export class SettingsState {
     this.geminiCheck = { loading: false };
     this.metaStatus = {};
     this.mastodonOAuthLoading = {};
+    this.misskeyFolders = {};
+    this.misskeyFolderTrail = {};
+    this.misskeyFolderStatus = {};
+    this.newMisskeyFolderNames = {};
     this.storageClearConfirming = false;
     this.storageStatusMessage = "";
     void this.aiConfig.refreshAvailability();
@@ -423,6 +451,226 @@ export class SettingsState {
         ? { ...target, misskeyVisibility: visibility }
         : target,
     );
+  };
+
+  /** Misskey ドライブ保存先フォルダ（ID またはフォルダURL）の手入力を反映する */
+  setMisskeyFolderInput = (targetId: string, rawInput: string): void => {
+    const cleanId = extractMisskeyFolderId(rawInput);
+    const knownFolders = this.misskeyFolders[targetId] ?? [];
+    const matched = knownFolders.find((item) => item.id === cleanId);
+    this.draft.targets = this.draft.targets.map((target) => {
+      if (target.id !== targetId) return target;
+      let nextName = "";
+      if (cleanId) {
+        if (matched) {
+          nextName = matched.name;
+        } else if (target.misskeyFolderId === cleanId) {
+          nextName = target.misskeyFolderName ?? "";
+        }
+      }
+      return {
+        ...target,
+        misskeyFolderId: cleanId,
+        misskeyFolderName: nextName,
+      };
+    });
+  };
+
+  /** 取得済みの Misskey フォルダ一覧から保存先フォルダを選択（null でルートに戻す）する */
+  selectMisskeyFolder = (
+    targetId: string,
+    folder: { id: string; name: string } | null,
+  ): void => {
+    const trail = this.misskeyFolderTrail[targetId] ?? [];
+    const prefix = trail.map((t) => t.name).join(" / ");
+    let displayName = "";
+    if (folder) {
+      displayName = prefix ? `${prefix} / ${folder.name}` : folder.name;
+    }
+    this.draft.targets = this.draft.targets.map((target) =>
+      target.id === targetId
+        ? {
+            ...target,
+            misskeyFolderId: folder ? folder.id : "",
+            misskeyFolderName: displayName,
+          }
+        : target,
+    );
+  };
+
+  /** 指定 Misskey ターゲットのドライブフォルダ一覧（指定親フォルダ直下）を取得する */
+  loadMisskeyFolders = async (
+    target: PostTarget,
+    parentFolder: { id: string; name: string } | null = null,
+  ): Promise<void> => {
+    const endpoint = target.endpoint?.trim() ?? "";
+    const token = target.token?.trim() ?? "";
+    if (!endpoint || !token) {
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            "先に Misskey のインスタンスURLとAPIトークンを設定してください。",
+          isError: true,
+        },
+      };
+      return;
+    }
+
+    this.misskeyFolderStatus = {
+      ...this.misskeyFolderStatus,
+      [target.id]: { loading: true },
+    };
+
+    try {
+      const folders = await misskeyTargetService.listDriveFolders(
+        endpoint,
+        token,
+        parentFolder ? parentFolder.id : null,
+      );
+      const currentTrail = this.misskeyFolderTrail[target.id] ?? [];
+      let nextTrail: Array<{ id: string; name: string }> = [];
+      if (parentFolder) {
+        const existingIdx = currentTrail.findIndex(
+          (t) => t.id === parentFolder.id,
+        );
+        nextTrail =
+          existingIdx >= 0
+            ? currentTrail.slice(0, existingIdx + 1)
+            : [...currentTrail, parentFolder];
+      }
+
+      this.misskeyFolderTrail = {
+        ...this.misskeyFolderTrail,
+        [target.id]: nextTrail,
+      };
+      this.misskeyFolders = {
+        ...this.misskeyFolders,
+        [target.id]: folders,
+      };
+      const locationLabel =
+        nextTrail.length > 0
+          ? `「${nextTrail.map((t) => t.name).join(" / ")}」直下`
+          : "ルート直下";
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            folders.length > 0
+              ? `${locationLabel}のフォルダを ${folders.length} 件取得しました。`
+              : `${locationLabel}にフォルダはありません（下で新規作成できます）。`,
+          isError: false,
+        },
+      };
+    } catch (error: unknown) {
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "ドライブフォルダ一覧の取得に失敗しました。",
+          isError: true,
+        },
+      };
+    }
+  };
+
+  /** 1つ上の親フォルダ階層へ戻ってフォルダ一覧を再取得する */
+  navigateMisskeyFolderUp = async (target: PostTarget): Promise<void> => {
+    const currentTrail = this.misskeyFolderTrail[target.id] ?? [];
+    if (currentTrail.length <= 1) {
+      await this.loadMisskeyFolders(target, null);
+      return;
+    }
+    const parent = currentTrail[currentTrail.length - 2] ?? null;
+    this.misskeyFolderTrail = {
+      ...this.misskeyFolderTrail,
+      [target.id]: currentTrail.slice(0, -1),
+    };
+    await this.loadMisskeyFolders(target, parent);
+  };
+
+  /** 新規ドライブフォルダを作成し、そのまま保存先フォルダとして選択する */
+  createAndSelectMisskeyFolder = async (target: PostTarget): Promise<void> => {
+    const endpoint = target.endpoint?.trim() ?? "";
+    const token = target.token?.trim() ?? "";
+    const folderName = (this.newMisskeyFolderNames[target.id] ?? "").trim();
+    if (!endpoint || !token) {
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            "先に Misskey のインスタンスURLとAPIトークンを設定してください。",
+          isError: true,
+        },
+      };
+      return;
+    }
+    if (!folderName) {
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message: "作成するフォルダ名を入力してください。",
+          isError: true,
+        },
+      };
+      return;
+    }
+
+    this.misskeyFolderStatus = {
+      ...this.misskeyFolderStatus,
+      [target.id]: { loading: true },
+    };
+
+    const trail = this.misskeyFolderTrail[target.id] ?? [];
+    const currentParent = trail[trail.length - 1] ?? null;
+
+    try {
+      const created = await misskeyTargetService.createDriveFolder(
+        endpoint,
+        token,
+        {
+          name: folderName,
+          parentId: currentParent ? currentParent.id : null,
+        },
+      );
+      const existingList = this.misskeyFolders[target.id] ?? [];
+      this.misskeyFolders = {
+        ...this.misskeyFolders,
+        [target.id]: [created, ...existingList],
+      };
+      this.newMisskeyFolderNames = {
+        ...this.newMisskeyFolderNames,
+        [target.id]: "",
+      };
+      this.selectMisskeyFolder(target.id, created);
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message: `フォルダ「${created.name}」を作成し、保存先に設定しました。`,
+          isError: false,
+        },
+      };
+    } catch (error: unknown) {
+      this.misskeyFolderStatus = {
+        ...this.misskeyFolderStatus,
+        [target.id]: {
+          loading: false,
+          message:
+            error instanceof Error
+              ? error.message
+              : "ドライブフォルダの作成に失敗しました。",
+          isError: true,
+        },
+      };
+    }
   };
 
   /** Mastodon ターゲットの公開範囲を切り替える */

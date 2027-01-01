@@ -53,7 +53,7 @@
      2. **Stage 2**: 決定品質・本番プリセットでフル解像度を 1 回エンコード。`maxFileSizeKb` 指定を超過した場合のみ品質を減衰させ最大 2 回まで再エンコードする。
 5. **並列ディスパッチ (`src/core/target*.ts`)**:
    - `Promise.allSettled` で全有効ターゲットへ並列送信し、一部失敗時は下書き保持＋失敗ターゲットのみの再送信を提供する。
-   - **Misskey**: `/api/drive/files/create` へ `i` → `name` → `file` の順でファイル名を明示付与し、AVIF を無変換アップロードして `/api/notes/create` で投稿（MiAuth 対応）。
+   - **Misskey**: `/api/drive/files/create` へ `i` → `folderId`（アカウント別保存先フォルダ指定時）→ `name` → `file` の順でパラメータを明示付与し、AVIF を無変換アップロードして `/api/notes/create` で投稿（MiAuth・`/api/drive/folders` フォルダ選択・`/api/drive/folders/create` 新規フォルダ作成に対応）。
    - **Mastodon**: 動的アプリ登録 OAuth 2.0 PKCE、`/api/v2/media` の `HTTP 202` 指数バックオフポーリング、`/api/v1/statuses` 投稿。インスタンスの対応 MIME に `image/avif` が無い場合のみ自動フォールバックする。
    - **X**: API 連携は行わず、送信時は本文と画像（AVIF は別コピーを WebP/JPEG へ変換）を共有用に準備するだけとする。結果欄の「X で共有」（利用者の操作）から Web Share API（`navigator.share`）で共有し、画像付き共有に非対応の環境では `https://x.com/intent/post` を開いて画像の保存・クリップボードコピーを補助する。CJK 2 ウェイト・URL 23 文字換算を適用する。共有用の画像は投稿履歴へ保存しない。
 

@@ -10,6 +10,7 @@ import {
   validateTargetPostPayload,
 } from "./targetHttp.ts";
 import type {
+  MisskeyDriveFolder,
   MisskeyMeta,
   MisskeyMiAuthResult,
   MisskeyVerifyResult,
@@ -20,12 +21,46 @@ import type {
   TargetPostResult,
 } from "./types.ts";
 
-/** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
+/** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・フォルダ一覧取得・アカウント確認） */
 const MISSKEY_MIAUTH_PERMISSIONS = [
   "write:notes",
   "write:drive",
+  "read:drive",
   "read:account",
 ] as const;
+
+const MAX_MISSKEY_FOLDER_ID_LENGTH = 128;
+
+/**
+ * 入力文字列（ドライブフォルダID または `https://.../drive/folder/<id>` 形式のURL）から 安全な Misskey
+ * ドライブフォルダIDを抽出する。空欄やフォルダURL以外のURLは空文字（ルート保存）として扱う。
+ */
+export function extractMisskeyFolderId(raw: string | undefined): string {
+  if (!raw) {
+    return "";
+  }
+  const cleaned = raw.replace(/\p{Cc}+/gu, "").trim();
+  if (!cleaned) {
+    return "";
+  }
+
+  const folderPathMatch = /\/drive\/folder\/([^/?#\s]+)/i.exec(cleaned);
+  if (folderPathMatch?.[1]) {
+    try {
+      return decodeURIComponent(folderPathMatch[1])
+        .trim()
+        .slice(0, MAX_MISSKEY_FOLDER_ID_LENGTH);
+    } catch {
+      return folderPathMatch[1].trim().slice(0, MAX_MISSKEY_FOLDER_ID_LENGTH);
+    }
+  }
+
+  if (/^https?:\/\//i.test(cleaned) || cleaned.includes("/")) {
+    return "";
+  }
+
+  return cleaned.slice(0, MAX_MISSKEY_FOLDER_ID_LENGTH);
+}
 
 /**
  * Misskey MiAuth コールバックの `session` クエリと `sessionStorage` に保存した
@@ -93,6 +128,12 @@ interface MisskeyDriveFileResponse extends MisskeyErrorBody {
   url?: string;
 }
 
+interface MisskeyDriveFolderApiItem extends MisskeyErrorBody {
+  id?: string;
+  name?: string;
+  parentId?: string | null;
+}
+
 interface MisskeyNoteCreateResponse extends MisskeyErrorBody {
   createdNote?: {
     id?: string;
@@ -108,6 +149,42 @@ function extractMisskeyErrorMessage(
     body?.error?.message ?? body?.error?.code,
     status,
     fallback,
+  );
+}
+
+function parseDriveFolderItem(
+  item: MisskeyDriveFolderApiItem | null | undefined,
+): MisskeyDriveFolder | null {
+  const id = typeof item?.id === "string" ? item.id.trim() : "";
+  if (!id) {
+    return null;
+  }
+  const rawName = typeof item?.name === "string" ? item.name.trim() : "";
+  const rawParent =
+    typeof item?.parentId === "string" ? item.parentId.trim() : "";
+  return {
+    id,
+    name: rawName || id,
+    parentId: rawParent || null,
+  };
+}
+
+function buildDriveFoldersFetchError(
+  errBody: MisskeyErrorBody | null,
+  status: number,
+): Error {
+  const errCode = errBody?.error?.code ?? "";
+  if (status === 403 || /PERMISSION_DENIED|ACCESS_DENIED/i.test(errCode)) {
+    return new Error(
+      "フォルダ一覧の取得には「ドライブを見る (read:drive)」権限が必要です。MiAuth で再連携するか、新規フォルダ作成またはフォルダURL／IDの直接入力をご利用ください。",
+    );
+  }
+  return new Error(
+    extractMisskeyErrorMessage(
+      errBody,
+      status,
+      "ドライブフォルダ一覧の取得に失敗しました",
+    ),
   );
 }
 
@@ -307,19 +384,151 @@ export class MisskeyTargetService implements TargetAdapter {
   }
 
   /**
+   * `/api/drive/folders` から指定親フォルダ直下（省略時はルート直下）のドライブフォルダ一覧を取得する。
+   *
+   * @param endpoint MisskeyインスタンスURL
+   * @param token Misskey APIトークン（`read:drive` 権限が必要）
+   * @param parentId 親フォルダID（ルート直下の場合は `null`）
+   */
+  async listDriveFolders(
+    endpoint: string,
+    token: string,
+    parentId: string | null = null,
+  ): Promise<MisskeyDriveFolder[]> {
+    const origin = this.normalizeOrigin(endpoint);
+    const trimmedToken = token.trim();
+    if (!trimmedToken) {
+      throw new Error("先に Misskey APIトークンを設定してください。");
+    }
+
+    const requestBody: { i: string; limit: number; folderId?: string | null } =
+      {
+        i: trimmedToken,
+        limit: 100,
+      };
+    const normalizedParent = parentId ? extractMisskeyFolderId(parentId) : "";
+    if (normalizedParent) {
+      requestBody.folderId = normalizedParent;
+    }
+
+    const response = await fetch(`${origin}/api/drive/folders`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    const raw = await readJsonSafe<
+      MisskeyDriveFolderApiItem[] | MisskeyErrorBody
+    >(response);
+
+    if (!response.ok || !Array.isArray(raw)) {
+      throw buildDriveFoldersFetchError(
+        Array.isArray(raw) ? null : raw,
+        response.status,
+      );
+    }
+
+    const folders: MisskeyDriveFolder[] = [];
+    for (const item of raw) {
+      const parsed = parseDriveFolderItem(item);
+      if (parsed) {
+        folders.push(parsed);
+      }
+    }
+    return folders;
+  }
+
+  /**
+   * `/api/drive/folders/create` でドライブ内に新しいフォルダを作成する（`write:drive` 権限のみで実行可能）。
+   *
+   * @param endpoint MisskeyインスタンスURL
+   * @param token Misskey APIトークン
+   * @param options 作成するフォルダ名と任意の親フォルダID
+   */
+  async createDriveFolder(
+    endpoint: string,
+    token: string,
+    options: { name: string; parentId?: string | null },
+  ): Promise<MisskeyDriveFolder> {
+    const origin = this.normalizeOrigin(endpoint);
+    const trimmedToken = token.trim();
+    if (!trimmedToken) {
+      throw new Error("先に Misskey APIトークンを設定してください。");
+    }
+    const folderName = options.name.trim();
+    if (!folderName) {
+      throw new Error("作成するフォルダ名を入力してください。");
+    }
+
+    const requestBody: { i: string; name: string; parentId?: string | null } = {
+      i: trimmedToken,
+      name: folderName,
+    };
+    const normalizedParent = options.parentId
+      ? extractMisskeyFolderId(options.parentId)
+      : "";
+    if (normalizedParent) {
+      requestBody.parentId = normalizedParent;
+    }
+
+    const response = await fetch(`${origin}/api/drive/folders/create`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    const data = await readJsonSafe<MisskeyDriveFolderApiItem>(response);
+    if (!response.ok || typeof data?.id !== "string" || !data.id.trim()) {
+      throw new Error(
+        extractMisskeyErrorMessage(
+          data,
+          response.status,
+          `フォルダ「${folderName}」の作成に失敗しました`,
+        ),
+      );
+    }
+
+    return {
+      id: data.id.trim(),
+      name:
+        typeof data.name === "string" && data.name.trim().length > 0
+          ? data.name.trim()
+          : folderName,
+      parentId:
+        typeof data.parentId === "string" && data.parentId.trim().length > 0
+          ? data.parentId.trim()
+          : null,
+    };
+  }
+
+  /**
    * 添付ファイルを再エンコードせず原本 `File` / `Blob` のまま `/api/drive/files/create` へアップロードする。
    *
    * @param origin 正規化済みオリジンURL
    * @param token Misskey APIトークン
    * @param file アップロード対象ファイル
+   * @param folderId 保存先ドライブフォルダID（省略・空欄時はルート直下）
    * @returns 作成されたドライブファイルID
    */
-  async uploadFile(origin: string, token: string, file: File): Promise<string> {
+  async uploadFile(
+    origin: string,
+    token: string,
+    file: File,
+    folderId?: string,
+  ): Promise<string> {
     // AVIF再エンコード禁止: Canvas等での変換を行わず元の File をそのまま FormData へ詰める
-    // Fastify multipart の直列ストリーム処理で確実に反映されるよう、i と name を file より先に追加する
+    // Fastify multipart の直列ストリーム処理で確実に反映されるよう、i / folderId / name を file より先に追加する
     const safeName = file.name.trim() || "attachment";
+    const cleanFolderId = extractMisskeyFolderId(folderId);
     const formData = new FormData();
     formData.append("i", token);
+    if (cleanFolderId) {
+      formData.append("folderId", cleanFolderId);
+    }
     formData.append("name", safeName);
     formData.append("file", file, safeName);
 
@@ -453,7 +662,12 @@ export class MisskeyTargetService implements TargetAdapter {
       // 添付順序を維持し、小規模インスタンスへの同時負荷も避けるため順次アップロードする
       const fileIds: string[] = [];
       for (const file of payload.files) {
-        const fileId = await this.uploadFile(origin, token, file);
+        const fileId = await this.uploadFile(
+          origin,
+          token,
+          file,
+          target.misskeyFolderId,
+        );
         fileIds.push(fileId);
       }
 
