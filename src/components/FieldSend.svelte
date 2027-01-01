@@ -51,7 +51,6 @@
 </script>
 
 <!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <article
   class="border send-shell poto-stack"
   class:is-dragging={sendState.isDragging}

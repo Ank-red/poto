@@ -85,8 +85,11 @@
         dialog.focus({ preventScroll: true });
         return;
       }
-      const first = focusables[0]!;
-      const last = focusables[focusables.length - 1]!;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (!first || !last) {
+        return;
+      }
       const active = document.activeElement as HTMLElement | null;
       if (event.shiftKey) {
         if (!active || active === first || !dialog.contains(active)) {

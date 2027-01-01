@@ -236,7 +236,7 @@ describe("[PT-04] DraftSyncController 下書き永続化・タブ切替維持・
     expect(controller.getSnapshot()).toEqual({ text: "", files: [] });
 
     // デバウンス時間を過ぎても古い saveDraft は発火しない
-    await new Promise((resolve) => setTimeout(resolve, 70));
+    await Bun.sleep(70);
     await controller.waitForIdle();
 
     expect(operations).toEqual(["clear"]);
