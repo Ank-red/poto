@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { FilterViewModel } from "../states/appState.svelte.ts";
+  import { Badge, Button, Card, Progress, TextArea } from "aquarim/svelte";
+  import type { ToneRole } from "aquarim/svelte";
+  import type { FilterViewModel } from "../core/appVmTypes.ts";
 
   interface FilterResultProps {
     view: FilterViewModel;
@@ -26,325 +28,240 @@
     onOpenSettings,
     onDismiss,
   }: FilterResultProps = $props();
+
+  const MODE_BADGE_TONES: Readonly<Record<FilterViewModel["mode"], ToneRole>> =
+    {
+      hidden: "info",
+      loading: "info",
+      pass: "success",
+      revise: "warning",
+      drop: "info",
+      error: "error",
+    };
+
+  const badgeTone = $derived<ToneRole>(MODE_BADGE_TONES[view.mode]);
 </script>
 
-<!-- AI文面フィルタ判定結果・修正比較・退避確認パネル -->
 {#if view.mode !== "hidden"}
-  <article
-    class="border filter-panel poto-stack"
-    class:is-pass={view.mode === "pass"}
-    class:is-revise={view.mode === "revise"}
-    class:is-drop={view.mode === "drop"}
-    class:is-error={view.mode === "error"}
+  <div
+    class={[
+      "filter-wrap",
+      view.mode === "pass" && "is-pass",
+      view.mode === "revise" && "is-revise",
+      view.mode === "drop" && "is-drop",
+      view.mode === "error" && "is-error",
+    ]}
     role={view.mode === "error" ? "alert" : "status"}
     aria-live="polite"
   >
-    <!-- 判定見出し -->
-    <div class="row tiny-space wrap status-header">
-      {#if view.mode === "loading"}
-        <progress class="circle small"></progress>
-      {:else}
-        <span class="status-pill">{view.pillLabel}</span>
-      {/if}
-      <strong class="max">{view.headline}</strong>
-
-      {#if view.mode === "loading"}
-        <button type="button" class="border small" onclick={onCancelFilter}>
-          <i aria-hidden="true">close</i>
-          <span>キャンセル</span>
-        </button>
-      {:else if view.mode === "pass"}
-        <button
-          type="button"
-          class="circle transparent small"
-          aria-label="判定結果を閉じる"
-          onclick={onDismiss}
-        >
-          <i aria-hidden="true">close</i>
-        </button>
-      {/if}
-    </div>
-
-    <p class="reason-text">{view.description}</p>
-
-    <!-- エラー時の代替アクション -->
-    {#if view.mode === "error"}
-      <nav class="wrap tiny-space">
-        <button
-          type="button"
-          class="border small"
-          {disabled}
-          onclick={onOpenSettings}
-        >
-          <i aria-hidden="true">settings</i>
-          <span>設定を開く</span>
-        </button>
-        <button
-          type="button"
-          class="small"
-          {disabled}
-          onclick={onPostWithoutFilter}
-        >
-          <i aria-hidden="true">send</i>
-          <span>フィルタなしで投稿する</span>
-        </button>
-        <button
-          type="button"
-          class="transparent small"
-          {disabled}
-          onclick={onDismiss}
-        >
-          編集に戻る
-        </button>
-      </nav>
-    {/if}
-
-    <!-- revise: 元文面と修正案の比較・選択UI -->
-    {#if view.mode === "revise"}
-      <div class="compare-grid">
-        <div class="compare-box poto-stack">
-          <span class="compare-label">元の文面</span>
-          <p class="original-preview">{view.originalText}</p>
-        </div>
-
-        <div class="compare-box is-suggested poto-stack">
-          <div class="field textarea label border">
-            <textarea
-              id="poto-revised-text"
-              class="active"
-              rows={4}
-              bind:value={editableRevisedText}
-              {disabled}></textarea>
-            <label class="active" for="poto-revised-text">
-              修正案（投稿前に編集可能）
-            </label>
-          </div>
-          <div class="row wrap tiny-space revised-meta">
-            <span class="revised-count">{view.revisedLength} 文字</span>
-            {#if view.revisedOverLimitLabel}
-              <span class="revised-warn">{view.revisedOverLimitLabel}</span>
+    <Card variant="outlined">
+      <div class="aq-stack aq-gap-3">
+        <div class="aq-cluster status-header">
+          <div class="aq-cluster aq-gap-2">
+            {#if view.mode === "loading"}
+              <Progress
+                variant="ring"
+                size="1.25rem"
+                ariaLabel="AIフィルタ解析中"
+              />
+            {:else}
+              <Badge value={view.pillLabel} tone={badgeTone} />
             {/if}
+            <strong>{view.headline}</strong>
           </div>
+
+          {#if view.mode === "loading"}
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="close"
+              onClick={onCancelFilter}
+            >
+              キャンセル
+            </Button>
+          {:else if view.mode === "pass"}
+            <Button
+              variant="text"
+              size="sm"
+              icon="close"
+              ariaLabel="判定結果を閉じる"
+              onClick={onDismiss}
+            />
+          {/if}
         </div>
+
+        <p class="reason-text aq-muted">{view.description}</p>
+
+        {#if view.mode === "error"}
+          <nav class="aq-cluster aq-gap-2" aria-label="AIエラー時の代替操作">
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="settings"
+              {disabled}
+              onClick={onOpenSettings}
+            >
+              設定を開く
+            </Button>
+            <Button
+              variant="filled"
+              size="sm"
+              icon="send"
+              {disabled}
+              onClick={onPostWithoutFilter}
+            >
+              フィルタなしで投稿する
+            </Button>
+            <Button variant="text" size="sm" {disabled} onClick={onDismiss}>
+              編集に戻る
+            </Button>
+          </nav>
+        {/if}
+
+        {#if view.mode === "revise"}
+          <div class="compare-grid">
+            <div class="compare-box aq-stack aq-gap-1">
+              <span class="compare-label aq-muted">元の文面</span>
+              <p class="original-preview">{view.originalText}</p>
+            </div>
+
+            <div class="compare-box aq-stack aq-gap-2">
+              <TextArea
+                bind:value={editableRevisedText}
+                rows={4}
+                label="修正案（投稿前に編集可能）"
+                {disabled}
+              />
+              <div class="aq-cluster revised-meta">
+                <span class="aq-mono aq-muted">{view.revisedLength} 文字</span>
+                {#if view.revisedOverLimitLabel}
+                  <span class="revised-warn">{view.revisedOverLimitLabel}</span>
+                {/if}
+              </div>
+            </div>
+          </div>
+
+          <nav class="aq-cluster aq-gap-2" aria-label="修正提案の操作">
+            <Button
+              variant="filled"
+              size="sm"
+              icon="auto_fix_high"
+              disabled={!view.canPostRevised}
+              onClick={onPostRevised}
+            >
+              修正案で投稿する
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              {disabled}
+              onClick={onPostOriginal}
+            >
+              元の文面のまま投稿
+            </Button>
+            <Button variant="text" size="sm" {disabled} onClick={onDismiss}>
+              編集に戻る
+            </Button>
+          </nav>
+        {/if}
+
+        {#if view.mode === "drop"}
+          <div class="compare-box aq-stack aq-gap-1">
+            <span class="compare-label aq-muted">対象テキスト</span>
+            <p class="original-preview">{view.originalText}</p>
+          </div>
+
+          <nav class="aq-cluster aq-gap-2" aria-label="退避提案の操作">
+            <Button
+              variant="filled"
+              tone="info"
+              size="sm"
+              icon="inventory_2"
+              {disabled}
+              onClick={onTuckOff}
+            >
+              非公開ログへ保存して終了
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              {disabled}
+              onClick={onPostOriginal}
+            >
+              そのまま強制投稿
+            </Button>
+            <Button variant="text" size="sm" {disabled} onClick={onDismiss}>
+              編集に戻る
+            </Button>
+          </nav>
+        {/if}
       </div>
-
-      <nav class="wrap tiny-space">
-        <button
-          type="button"
-          class="small"
-          disabled={!view.canPostRevised}
-          onclick={onPostRevised}
-        >
-          <i aria-hidden="true">auto_fix_high</i>
-          <span>修正案で投稿する</span>
-        </button>
-        <button
-          type="button"
-          class="border small"
-          {disabled}
-          onclick={onPostOriginal}
-        >
-          元の文面のまま投稿
-        </button>
-        <button
-          type="button"
-          class="transparent small"
-          {disabled}
-          onclick={onDismiss}
-        >
-          編集に戻る
-        </button>
-      </nav>
-    {/if}
-
-    <!-- drop: 非公開ログへ退避 または 強制投稿 -->
-    {#if view.mode === "drop"}
-      <div class="compare-box poto-stack">
-        <span class="compare-label">対象テキスト</span>
-        <p class="original-preview">{view.originalText}</p>
-      </div>
-
-      <nav class="wrap tiny-space">
-        <button
-          type="button"
-          class="small tuck-button"
-          {disabled}
-          onclick={onTuckOff}
-        >
-          <i aria-hidden="true">inventory_2</i>
-          <span>非公開ログへ保存して終了</span>
-        </button>
-        <button
-          type="button"
-          class="border small"
-          {disabled}
-          onclick={onPostOriginal}
-        >
-          そのまま強制投稿
-        </button>
-        <button
-          type="button"
-          class="transparent small"
-          {disabled}
-          onclick={onDismiss}
-        >
-          編集に戻る
-        </button>
-      </nav>
-    {/if}
-  </article>
+    </Card>
+  </div>
 {/if}
 
 <style>
-  .filter-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 1rem 1.1rem;
-    border-radius: 1rem;
-  }
-
-  .filter-panel.is-pass {
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 30%,
-      var(--surface-container-low)
-    );
+  .filter-wrap.is-pass :global(.aq-card) {
     border-color: var(--primary);
   }
 
-  .filter-panel.is-revise {
-    background: color-mix(
-      in srgb,
-      var(--poto-amber) 10%,
-      var(--surface-container-low)
-    );
-    border-color: var(--poto-amber);
+  .filter-wrap.is-revise :global(.aq-card) {
+    border-color: var(--warning);
   }
 
-  .filter-panel.is-drop {
-    background: color-mix(
-      in srgb,
-      var(--poto-plum) 11%,
-      var(--surface-container-low)
-    );
-    border-color: var(--poto-plum);
+  .filter-wrap.is-drop :global(.aq-card) {
+    border-color: var(--tertiary);
   }
 
-  .filter-panel.is-error {
-    background: color-mix(
-      in srgb,
-      var(--error-container) 35%,
-      var(--surface-container-low)
-    );
+  .filter-wrap.is-error :global(.aq-card) {
     border-color: var(--error);
   }
 
   .status-header {
+    justify-content: space-between;
     align-items: center;
-    font-size: 0.94rem;
-  }
-
-  .status-header strong {
-    min-width: 0;
-  }
-
-  .status-pill {
-    padding: 0.2rem 0.55rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
-  .is-pass .status-pill {
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-  }
-
-  .is-revise .status-pill {
-    color: var(--poto-amber);
-    background: color-mix(in srgb, var(--poto-amber) 24%, transparent);
-  }
-
-  .is-drop .status-pill {
-    color: var(--poto-plum);
-    background: color-mix(in srgb, var(--poto-plum) 26%, transparent);
-  }
-
-  .is-error .status-pill {
-    color: var(--on-error-container);
-    background: var(--error-container);
   }
 
   .reason-text {
+    margin: 0;
     font-size: 0.9rem;
     line-height: 1.55;
-    color: var(--on-surface-variant);
   }
 
   .compare-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--aq-space-3);
   }
 
   .compare-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    min-width: 0;
-    padding: 0.75rem;
-    background: var(--surface-container);
+    min-inline-size: 0;
+    padding: var(--aq-space-3);
+    background-color: var(--surface-container);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.75rem;
-  }
-
-  .compare-box.is-suggested {
-    padding: 0.65rem;
-    border-color: color-mix(in srgb, var(--poto-amber) 45%, transparent);
+    border-radius: var(--aq-radius-sm);
   }
 
   .compare-label {
     font-size: 0.76rem;
     font-weight: 600;
-    color: var(--on-surface-variant);
   }
 
   .original-preview {
+    margin: 0;
     font-size: 0.9rem;
     line-height: 1.6;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .revised-meta {
     justify-content: space-between;
-    padding-inline: 0.25rem;
     font-size: 0.75rem;
-  }
-
-  .revised-count {
-    font-family: var(--font-mono);
-    color: var(--on-surface-variant);
   }
 
   .revised-warn {
     font-weight: 600;
-    color: var(--poto-amber);
-  }
-
-  .tuck-button {
-    color: var(--poto-on-plum);
-    background: var(--poto-plum);
-  }
-
-  @media (max-width: 640px) {
-    .compare-grid {
-      grid-template-columns: 1fr;
-    }
+    color: var(--warning);
   }
 </style>

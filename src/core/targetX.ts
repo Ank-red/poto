@@ -1,11 +1,11 @@
 import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
-import { validateImageDimensions } from "./mediaTypes";
+import { validateImageDimensions } from "./mediaTypes.ts";
 import type {
   PostPayload,
   PostTarget,
   TargetAdapter,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 /** X（t.co）における URL 1件あたりの固定換算文字数 */
 export const X_URL_WEIGHTED_LENGTH = 23;

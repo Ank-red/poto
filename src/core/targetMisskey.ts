@@ -8,7 +8,7 @@ import {
   extractTargetErrorMessage,
   readJsonSafe,
   validateTargetPostPayload,
-} from "./targetHttp";
+} from "./targetHttp.ts";
 import type {
   MisskeyMeta,
   MisskeyMiAuthResult,
@@ -18,7 +18,7 @@ import type {
   PostTarget,
   TargetAdapter,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 /** Misskey MiAuth で要求する権限一覧（ノート作成・ドライブ操作・アカウント確認） */
 const MISSKEY_MIAUTH_PERMISSIONS = [
@@ -316,9 +316,12 @@ export class MisskeyTargetService implements TargetAdapter {
    */
   async uploadFile(origin: string, token: string, file: File): Promise<string> {
     // AVIF再エンコード禁止: Canvas等での変換を行わず元の File をそのまま FormData へ詰める
+    // Fastify multipart の直列ストリーム処理で確実に反映されるよう、i と name を file より先に追加する
+    const safeName = file.name.trim() || "attachment";
     const formData = new FormData();
     formData.append("i", token);
-    formData.append("file", file, file.name);
+    formData.append("name", safeName);
+    formData.append("file", file, safeName);
 
     const response = await fetch(`${origin}/api/drive/files/create`, {
       method: "POST",

@@ -1,10 +1,13 @@
-import "beercss";
-import "material-dynamic-colors";
+/** アプリケーションのフォント・aquarim スタイル・テーマ初期化と `document.body` 直下マウント */
+import "@fontsource-variable/noto-sans-jp";
+import "@fontsource/monaspace-neon";
+import "@fontsource/monaspace-neon/700.css";
+import "aquarim/styles.css";
 import "./app.css";
 import { mount } from "svelte";
 import App from "./App.svelte";
-import { settingsService } from "./core/storageSettings";
-import { themeService } from "./core/themeService";
+import { settingsService } from "./core/storageSettings.ts";
+import { themeService } from "./core/themeService.ts";
 
 const initialSettings = settingsService.loadSettings();
 themeService.initialize(initialSettings.themePreference);

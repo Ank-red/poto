@@ -1,7 +1,6 @@
-import type { SendPayload } from "../core/appVmTypes";
-export type { SendPayload };
+import type { SendPayload } from "../core/appVmTypes.ts";
 
-/** 汎用入力コンポーネント (`Send.svelte`) が受け取る Props 定義。 */
+/** 汎用入力コンポーネント (`FieldSend.svelte`) が受け取る Props 定義。 */
 export interface SendProps {
   /** 最大添付可能件数（デフォルト: 20） */
   maxFiles?: number;
@@ -383,6 +382,9 @@ export class SendState {
 
     const reordered = [...this.items];
     const [moved] = reordered.splice(index, 1);
+    if (!moved) {
+      return;
+    }
     reordered.splice(nextIndex, 0, moved);
     this.items = reordered;
     this.emitDraftChange();
@@ -414,7 +416,10 @@ export class SendState {
     }
     const nextIndex =
       (currentIndex + delta + this.items.length) % this.items.length;
-    this.previewItemId = this.items[nextIndex].id;
+    const nextItem = this.items[nextIndex];
+    if (nextItem) {
+      this.previewItemId = nextItem.id;
+    }
   };
 
   /** すべての添付ファイルを解除し、生成済み Object URL を一括解放する。 */

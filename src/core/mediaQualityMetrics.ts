@@ -150,13 +150,13 @@ export function computeWeightedSsim(
         for (let px = bx; px < endX; px += 1) {
           const idx = (rowOffset + px) * 4;
 
-          const rA = ref[idx];
-          const gA = ref[idx + 1];
-          const bA = ref[idx + 2];
+          const rA = ref[idx] ?? 0;
+          const gA = ref[idx + 1] ?? 0;
+          const bA = ref[idx + 2] ?? 0;
 
-          const rB = dist[idx];
-          const gB = dist[idx + 1];
-          const bB = dist[idx + 2];
+          const rB = dist[idx] ?? 0;
+          const gB = dist[idx + 1] ?? 0;
+          const bB = dist[idx + 2] ?? 0;
 
           // BT.601 フルレンジ変換
           const yA = 0.299 * rA + 0.587 * gA + 0.114 * bA;
@@ -293,28 +293,28 @@ export function downscaleRgbaImage(
 
       const outIdx = (ty * targetWidth + tx) * 4;
       output[outIdx] = Math.round(
-        data[idx00] * w00 +
-          data[idx10] * w10 +
-          data[idx01] * w01 +
-          data[idx11] * w11,
+        data[idx00]! * w00 +
+          data[idx10]! * w10 +
+          data[idx01]! * w01 +
+          data[idx11]! * w11,
       );
       output[outIdx + 1] = Math.round(
-        data[idx00 + 1] * w00 +
-          data[idx10 + 1] * w10 +
-          data[idx01 + 1] * w01 +
-          data[idx11 + 1] * w11,
+        data[idx00 + 1]! * w00 +
+          data[idx10 + 1]! * w10 +
+          data[idx01 + 1]! * w01 +
+          data[idx11 + 1]! * w11,
       );
       output[outIdx + 2] = Math.round(
-        data[idx00 + 2] * w00 +
-          data[idx10 + 2] * w10 +
-          data[idx01 + 2] * w01 +
-          data[idx11 + 2] * w11,
+        data[idx00 + 2]! * w00 +
+          data[idx10 + 2]! * w10 +
+          data[idx01 + 2]! * w01 +
+          data[idx11 + 2]! * w11,
       );
       output[outIdx + 3] = Math.round(
-        data[idx00 + 3] * w00 +
-          data[idx10 + 3] * w10 +
-          data[idx01 + 3] * w01 +
-          data[idx11 + 3] * w11,
+        data[idx00 + 3]! * w00 +
+          data[idx10 + 3]! * w10 +
+          data[idx01 + 3]! * w01 +
+          data[idx11 + 3]! * w11,
       );
     }
   }

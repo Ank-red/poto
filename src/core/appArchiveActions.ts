@@ -1,7 +1,7 @@
-import type { ConfirmDialogState, NoticeBanner } from "./appVmTypes";
+import type { ConfirmDialogState, NoticeBanner } from "./appVmTypes.ts";
 /** 非公開ログ・投稿履歴のコピー・JSONL インポート/エクスポート・削除・Undo アクションヘルパー */
-import { storageService } from "./storageService";
-import type { PostHistoryRecord, PrivateLogRecord } from "./types";
+import { storageService } from "./storageService.ts";
+import type { PostHistoryRecord, PrivateLogRecord } from "./types.ts";
 
 /** ログ・履歴操作に必要な `AppState` 側の操作インタフェース */
 export interface ArchiveActionsHost {

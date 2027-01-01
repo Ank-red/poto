@@ -1,27 +1,40 @@
+/**
+ * WASM (`@jsquash/webp` / `@jsquash/avif`) + Web Worker を用いた送信前画像変換・ Exif
+ * 日時連動ファイル名差し替え・AVIF 互換フォールバック制御モジュール
+ */
 import {
-  isSvgFile,
-  MAX_IMAGE_DIMENSION,
-  MAX_IMAGE_PIXELS,
-  validateImageDimensions,
-} from "./mediaTypes";
+  dateToLocalDateTimeParts,
+  DEFAULT_MEDIA_FILENAME_TEMPLATE,
+  formatMediaFileName,
+  resolveMediaDateTimeParts,
+} from "./mediaExifDate.ts";
+import { isSvgFile, validateImageDimensions } from "./mediaTypes.ts";
 import type {
-  ImageConvertFormat,
   ImageConvertProgress,
-  ImageConvertSettings,
   ImageConvertSkipReason,
   PreparedMediaItem,
-} from "./mediaTypes";
-import type { PostTarget, TargetType } from "./types";
-
-export {
-  isSvgFile,
-  MAX_IMAGE_DIMENSION,
-  MAX_IMAGE_PIXELS,
-  validateImageDimensions,
-};
+} from "./mediaTypes.ts";
+import type {
+  ImageConvertFormat,
+  ImageConvertSettings,
+  PostTarget,
+  TargetType,
+} from "./types.ts";
 
 const VIDEO_EXT_PATTERN = /\.(mp4|webm|mov|mkv|m4v|avi)$/i;
 const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
+
+function hasGifHeader(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 14 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  );
+}
 
 /**
  * バイナリデータがアニメーション GIF（2フレーム以上）かどうかを GIF87a/89a 仕様に従って判定する。 静止画 GIF は
@@ -30,24 +43,11 @@ const IMAGE_EXT_PATTERN = /\.(avif|webp|png|jpe?g|gif|bmp|heic|heif|tiff?)$/i;
  * @param bytes GIF ファイルのバイト配列
  */
 export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
-  if (bytes.length < 14) {
+  if (!hasGifHeader(bytes)) {
     return false;
   }
 
-  // ヘッダ "GIF87a" または "GIF89a"
-  if (
-    bytes[0] !== 0x47 ||
-    bytes[1] !== 0x49 ||
-    bytes[2] !== 0x46 ||
-    bytes[3] !== 0x38 ||
-    (bytes[4] !== 0x37 && bytes[4] !== 0x39) ||
-    bytes[5] !== 0x61
-  ) {
-    return false;
-  }
-
-  // Logical Screen Descriptor (bytes 6..12)
-  const packed = bytes[10];
+  const packed = bytes[10] ?? 0;
   let offset = 13;
   if ((packed & 0x80) !== 0) {
     const colorTableSize = 3 * 2 ** ((packed & 0x07) + 1);
@@ -61,12 +61,10 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
     offset += 1;
 
     if (sentinel === 0x3b) {
-      // Trailer (終端)
       break;
     }
 
     if (sentinel === 0x2c) {
-      // Image Descriptor (1フレーム)
       frameCount += 1;
       if (frameCount >= 2) {
         return true;
@@ -74,13 +72,12 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
       if (offset + 9 > bytes.length) {
         break;
       }
-      const imgPacked = bytes[offset + 8];
+      const imgPacked = bytes[offset + 8] ?? 0;
       offset += 9;
       if ((imgPacked & 0x80) !== 0) {
         const localColorTableSize = 3 * 2 ** ((imgPacked & 0x07) + 1);
         offset += localColorTableSize;
       }
-      // LZW Minimum Code Size + Data Sub-blocks
       if (offset >= bytes.length) {
         break;
       }
@@ -90,7 +87,6 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
     }
 
     if (sentinel === 0x21) {
-      // Extension Block: Label (1byte) + Sub-blocks
       if (offset >= bytes.length) {
         break;
       }
@@ -99,7 +95,6 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
       continue;
     }
 
-    // 予期しないバイトに遭遇した場合は安全に走査を打ち切る
     break;
   }
 
@@ -109,7 +104,7 @@ export function isAnimatedGifBytes(bytes: Uint8Array): boolean {
 function skipGifSubBlocks(bytes: Uint8Array, startOffset: number): number {
   let offset = startOffset;
   while (offset < bytes.length) {
-    const blockSize = bytes[offset];
+    const blockSize = bytes[offset] ?? 0;
     offset += 1;
     if (blockSize === 0) {
       return offset;
@@ -119,7 +114,6 @@ function skipGifSubBlocks(bytes: Uint8Array, startOffset: number): number {
   return bytes.length;
 }
 
-/** ファイル名または MIME タイプから拡張子（ドットなし小文字）を推定する */
 function resolveFileExtension(file: { name: string; type: string }): string {
   const match = /\.([a-z0-9]+)$/i.exec(file.name.trim());
   if (match?.[1]) {
@@ -137,7 +131,6 @@ function resolveFileExtension(file: { name: string; type: string }): string {
   return "bin";
 }
 
-/** ファイルが動画かどうかを判定する */
 function isVideoFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase().startsWith("video/") ||
@@ -145,7 +138,6 @@ function isVideoFile(file: { name: string; type: string }): boolean {
   );
 }
 
-/** ファイルが AVIF 画像かどうかを判定する */
 function isAvifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/avif" ||
@@ -153,7 +145,6 @@ function isAvifFile(file: { name: string; type: string }): boolean {
   );
 }
 
-/** ファイルが GIF 画像かどうかを判定する */
 function isGifFile(file: { name: string; type: string }): boolean {
   return (
     file.type.toLowerCase() === "image/gif" ||
@@ -164,10 +155,6 @@ function isGifFile(file: { name: string; type: string }): boolean {
 /**
  * 対象ファイルを無変換保護すべきか判定する純粋関数。 動画・アニメーション GIF・AVIF 指定時の既
  * AVIF・非画像・無変換モードは変換をスキップする。
- *
- * @param file 判定対象ファイル（または `{ name, type }`）
- * @param format 指定された変換形式
- * @param gifBytes GIF ファイル時の先頭/全体バイナリ（アニメーション判定用）
  */
 export function detectImageSkipReason(
   file: { name: string; type: string },
@@ -177,11 +164,9 @@ export function detectImageSkipReason(
   if (format === "none") {
     return "none-mode";
   }
-
   if (isVideoFile(file)) {
     return "video";
   }
-
   if (isSvgFile(file)) {
     return "non-image";
   }
@@ -194,7 +179,6 @@ export function detectImageSkipReason(
   }
 
   if (isGifFile(file)) {
-    // バイナリ未提供または2フレーム以上ならアニメーション保護として無変換維持
     if (!gifBytes || isAnimatedGifBytes(gifBytes)) {
       return "animated-gif";
     }
@@ -209,38 +193,48 @@ export function detectImageSkipReason(
 
 /** 日時を `YYYYMMDD_HHmmss` 形式（ローカル時刻）へ整形する */
 export function formatDateStampForFileName(date: Date): string {
-  const pad = (n: number): string => String(n).padStart(2, "0");
-  return [
-    date.getFullYear(),
-    pad(date.getMonth() + 1),
-    pad(date.getDate()),
-    "_",
-    pad(date.getHours()),
-    pad(date.getMinutes()),
-    pad(date.getSeconds()),
-  ].join("");
+  const parts = dateToLocalDateTimeParts(date, "now");
+  return `${parts.year}${parts.month}${parts.day}_${parts.hours}${parts.minutes}${parts.seconds}`;
 }
 
-/**
- * SNS ターゲット種別・日時・連番・拡張子から標準出力ファイル名を生成する。
- *
- * - 単数枚: `{sns}_{YYYYMMDD_HHmmss}.{ext}`
- * - 複数枚: `{sns}_{YYYYMMDD_HHmmss}_{01}.{ext}`
- */
+/** SNS ターゲット種別・日時・連番・拡張子から標準日時ファイル名を生成する。 */
 export function buildTargetMediaFileName(
   targetType: TargetType,
   extension: string,
-  options: { timestamp: Date; index: number; totalCount: number },
+  options: {
+    timestamp: Date;
+    index: number;
+    totalCount: number;
+    includeMilliseconds?: boolean;
+  },
 ): string {
-  const { timestamp, index, totalCount } = options;
-  const cleanExt = extension.replace(/^\.+/, "").toLowerCase() || "bin";
-  const stamp = formatDateStampForFileName(timestamp);
-  if (totalCount <= 1) {
-    return `${targetType}_${stamp}.${cleanExt}`;
+  const dt = dateToLocalDateTimeParts(options.timestamp, "now");
+  if (options.includeMilliseconds) {
+    return formatMediaFileName({
+      mode: "template",
+      template: DEFAULT_MEDIA_FILENAME_TEMPLATE,
+      targetType,
+      extension,
+      originalName: "image",
+      dateTime: dt,
+      index: options.index,
+      totalCount: options.totalCount,
+    });
   }
-  const padWidth = Math.max(2, String(totalCount).length);
-  const seq = String(index + 1).padStart(padWidth, "0");
-  return `${targetType}_${stamp}_${seq}.${cleanExt}`;
+  const template =
+    options.totalCount <= 1
+      ? "{sns}_{YYYYMMDD}_{HHMMSS}"
+      : "{sns}_{YYYYMMDD}_{HHMMSS}_{seq}";
+  return formatMediaFileName({
+    mode: "template",
+    template,
+    targetType,
+    extension,
+    originalName: "image",
+    dateTime: dt,
+    index: options.index,
+    totalCount: options.totalCount,
+  });
 }
 
 /**
@@ -268,10 +262,7 @@ export function isImageConvertAbortError(error: unknown): boolean {
   if (error instanceof DOMException && error.name === "AbortError") {
     return true;
   }
-  if (error instanceof Error && error.name === "AbortError") {
-    return true;
-  }
-  return false;
+  return error instanceof Error && error.name === "AbortError";
 }
 
 type WorkerEncodeResponse =
@@ -371,9 +362,61 @@ async function decodeOnMainThread(
   }
 }
 
+function assertNoSvgInFiles(files: readonly File[]): void {
+  for (const file of files) {
+    if (isSvgFile(file)) {
+      throw new Error(
+        `SVG 画像「${file.name}」はセキュリティおよび画像変換非対応のため添付・処理できません。`,
+      );
+    }
+  }
+}
+
+async function prepareNoneModeBatch(
+  files: readonly File[],
+  options: {
+    signal?: AbortSignal;
+    needsDateTime: boolean;
+    fallbackNow: Date;
+  },
+): Promise<PreparedMediaItem[]> {
+  const items: PreparedMediaItem[] = [];
+  for (const file of files) {
+    if (options.signal?.aborted) {
+      throw new DOMException("画像変換をキャンセルしました。", "AbortError");
+    }
+    const dateTimeParts = options.needsDateTime
+      ? await resolveMediaDateTimeParts(file, options.fallbackNow)
+      : undefined;
+    items.push({
+      originalFile: file,
+      blob: file,
+      mimeType: file.type || "application/octet-stream",
+      extension: resolveFileExtension(file),
+      converted: false,
+      skippedReason: "none-mode",
+      dateTimeParts,
+    });
+  }
+  return items;
+}
+
+async function readOptionalGifBytes(
+  file: File,
+): Promise<Uint8Array | undefined> {
+  if (!isGifFile(file)) {
+    return undefined;
+  }
+  try {
+    return new Uint8Array(await file.arrayBuffer());
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * WASM (`@jsquash/webp` / `@jsquash/avif`) + ES Module Web Worker を用いた
- * 送信前画像変換・マルチ SNS バイナリ共有・出力ファイル名差し替えを担うサービスクラス。
+ * 送信前画像変換・Exif 日時抽出・マルチ SNS バイナリ共有・出力ファイル名差し替えを担うサービスクラス。
  */
 export class ImageConverterService {
   private worker: Worker | null = null;
@@ -385,12 +428,8 @@ export class ImageConverterService {
   }
 
   /**
-   * 添付ファイル配列を現在の画像変換設定に従って 1 回だけエンコードし、 複数 SNS 間で `Blob` を共有できる
-   * `PreparedMediaItem[]` を返す。
-   *
-   * @param files 送信対象の原本 File 配列
-   * @param settings 画像変換オプション設定
-   * @param options 進捗コールバックおよびキャンセル用 AbortSignal
+   * 添付ファイル配列を現在の画像変換設定に従って 1 回だけ準備（Exif 日時抽出および必要な場合のみ WASM エンコード）し、 複数 SNS 間で
+   * `Blob` を共有できる `PreparedMediaItem[]` を返す。
    */
   async prepareBatch(
     files: readonly File[],
@@ -398,6 +437,7 @@ export class ImageConverterService {
     options?: {
       onProgress?: (progress: ImageConvertProgress) => void;
       signal?: AbortSignal;
+      fallbackNow?: Date;
     },
   ): Promise<PreparedMediaItem[]> {
     const totalCount = files.length;
@@ -405,23 +445,17 @@ export class ImageConverterService {
       return [];
     }
 
-    for (const file of files) {
-      if (isSvgFile(file)) {
-        throw new Error(
-          `SVG 画像「${file.name}」はセキュリティおよび画像変換非対応のため添付・処理できません。`,
-        );
-      }
-    }
+    assertNoSvgInFiles(files);
+
+    const fallbackNow = options?.fallbackNow ?? new Date();
+    const needsDateTime = settings.fileNameMode === "template";
 
     if (settings.format === "none") {
-      return files.map((file) => ({
-        originalFile: file,
-        blob: file,
-        mimeType: file.type || "application/octet-stream",
-        extension: resolveFileExtension(file),
-        converted: false,
-        skippedReason: "none-mode",
-      }));
+      return prepareNoneModeBatch(files, {
+        signal: options?.signal,
+        needsDateTime,
+        fallbackNow,
+      });
     }
 
     const prepared: PreparedMediaItem[] = [];
@@ -432,6 +466,7 @@ export class ImageConverterService {
       }
 
       const file = files[i];
+      if (!file) continue;
       options?.onProgress?.({
         currentIndex: i + 1,
         totalCount,
@@ -439,42 +474,17 @@ export class ImageConverterService {
         percent: Math.round((i / totalCount) * 100),
       });
 
-      let gifBytes: Uint8Array | undefined;
-      if (isGifFile(file)) {
-        try {
-          gifBytes = new Uint8Array(await file.arrayBuffer());
-        } catch {
-          gifBytes = undefined;
-        }
-      }
-
-      const skipReason = detectImageSkipReason(file, settings.format, gifBytes);
-      if (skipReason) {
-        prepared.push({
-          originalFile: file,
-          blob: file,
-          mimeType: file.type || "application/octet-stream",
-          extension: resolveFileExtension(file),
-          converted: false,
-          skippedReason: skipReason,
-        });
-      } else {
-        const encoded = await this.encodeSingle(
-          file,
-          settings.format,
-          settings,
-          options?.signal,
-        );
-        prepared.push({
-          originalFile: file,
-          blob: encoded.blob,
-          mimeType: encoded.mimeType,
-          extension: encoded.extension,
-          converted: true,
-          selectedQuality: encoded.selectedQuality,
-          estimatedSsim: encoded.estimatedSsim,
-        });
-      }
+      const item = await this.prepareConvertItem(
+        file,
+        settings.format,
+        settings,
+        {
+          signal: options?.signal,
+          needsDateTime,
+          fallbackNow,
+        },
+      );
+      prepared.push(item);
 
       options?.onProgress?.({
         currentIndex: i + 1,
@@ -487,11 +497,57 @@ export class ImageConverterService {
     return prepared;
   }
 
+  private async prepareConvertItem(
+    file: File,
+    format: "webp" | "avif",
+    settings: ImageConvertSettings,
+    options: {
+      signal?: AbortSignal;
+      needsDateTime: boolean;
+      fallbackNow: Date;
+    },
+  ): Promise<PreparedMediaItem> {
+    const dateTimeParts = options.needsDateTime
+      ? await resolveMediaDateTimeParts(file, options.fallbackNow)
+      : undefined;
+    const gifBytes = await readOptionalGifBytes(file);
+    const skipReason = detectImageSkipReason(file, format, gifBytes);
+    if (skipReason) {
+      return {
+        originalFile: file,
+        blob: file,
+        mimeType: file.type || "application/octet-stream",
+        extension: resolveFileExtension(file),
+        converted: false,
+        skippedReason: skipReason,
+        dateTimeParts,
+      };
+    }
+
+    const encoded = await this.encodeSingle(
+      file,
+      format,
+      settings,
+      options.signal,
+    );
+    return {
+      originalFile: file,
+      blob: encoded.blob,
+      mimeType: encoded.mimeType,
+      extension: encoded.extension,
+      converted: true,
+      selectedQuality: encoded.selectedQuality,
+      estimatedSsim: encoded.estimatedSsim,
+      dateTimeParts,
+    };
+  }
+
   /**
-   * 事前エンコード済み `PreparedMediaItem[]` から、特定 SNS ターゲット用の `File[]` を組み立てる。
+   * 事前準備済み `PreparedMediaItem[]` から、特定 SNS ターゲット用の `File[]` を組み立てる。
    *
-   * - WASM エンコード済みの `Blob` を再エンコードせずそのまま再利用し、送信直前にファイル名のみ差し替える。
-   * - X API 等 AVIF 非対応ターゲット宛てに AVIF が含まれる場合は、互換形式（WebP / JPEG）へ自動フォールバックする。
+   * - WASM エンコード済みの `Blob`（または無変換原本
+   *   `File`）を再エンコードせずそのまま再利用し、送信直前に設定に従ってファイル名を解決する。
+   * - AVIF 非対応ターゲット宛てに AVIF が含まれる場合は、互換形式（WebP / JPEG）へ自動フォールバックする。
    */
   async materializeFilesForTarget(
     preparedItems: readonly PreparedMediaItem[],
@@ -510,14 +566,22 @@ export class ImageConverterService {
     const sliced = preparedItems.slice(0, target.maxFiles);
     const totalCount = sliced.length;
     const needsAvifFallback = targetRequiresAvifFallback(target);
-    const renameEnabled = settings.format !== "none";
-
+    const usedNames = new Set<string>();
     const result: File[] = [];
 
     for (let i = 0; i < sliced.length; i += 1) {
       const item = sliced[i];
+      if (!item) continue;
 
-      // AVIF 非対応ターゲット向け自動互換フォールバック（WebP → 失敗時 JPEG）
+      const resolvedDateTime =
+        item.dateTimeParts ??
+        (item.originalFile.lastModified > 0
+          ? dateToLocalDateTimeParts(
+              new Date(item.originalFile.lastModified),
+              "lastModified",
+            )
+          : dateToLocalDateTimeParts(timestamp, "now"));
+
       if (
         needsAvifFallback &&
         (item.mimeType.toLowerCase() === "image/avif" ||
@@ -529,13 +593,17 @@ export class ImageConverterService {
           fallbackCache?.set(item, compat);
         }
 
-        const fileName = renameEnabled
-          ? buildTargetMediaFileName(target.type, compat.extension, {
-              timestamp,
-              index: i,
-              totalCount,
-            })
-          : `${item.originalFile.name.replace(/\.avif$/i, "")}.${compat.extension}`;
+        const fileName = formatMediaFileName({
+          mode: settings.fileNameMode,
+          template: settings.fileNameTemplate,
+          targetType: target.type,
+          extension: compat.extension,
+          originalName: item.originalFile.name,
+          dateTime: resolvedDateTime,
+          index: i,
+          totalCount,
+          usedNames,
+        });
 
         result.push(
           new File([compat.blob], fileName, {
@@ -546,23 +614,30 @@ export class ImageConverterService {
         continue;
       }
 
-      // 無変換モード時は元の File をそのまま返す（原本バイナリ・原本ファイル名完全維持）
-      if (!renameEnabled) {
-        result.push(item.originalFile);
-        continue;
+      if (
+        settings.format === "none" &&
+        settings.fileNameMode === "original" &&
+        item.originalFile.name.trim().length > 0
+      ) {
+        const lowerName = item.originalFile.name.trim().toLowerCase();
+        if (!usedNames.has(lowerName)) {
+          usedNames.add(lowerName);
+          result.push(item.originalFile);
+          continue;
+        }
       }
 
-      // 変換対象（または既AVIF等の画像）は `{sns}_{YYYYMMDD_HHmmss}.{ext}` へファイル名差し替え
-      // 動画・アニメGIF等の保護メディアは元のファイル名を維持する
-      const shouldRename =
-        item.converted || item.skippedReason === "already-avif";
-      const fileName = shouldRename
-        ? buildTargetMediaFileName(target.type, item.extension, {
-            timestamp,
-            index: i,
-            totalCount,
-          })
-        : item.originalFile.name;
+      const fileName = formatMediaFileName({
+        mode: settings.fileNameMode,
+        template: settings.fileNameTemplate,
+        targetType: target.type,
+        extension: item.extension,
+        originalName: item.originalFile.name,
+        dateTime: resolvedDateTime,
+        index: i,
+        totalCount,
+        usedNames,
+      });
 
       result.push(
         new File([item.blob], fileName, {
@@ -604,7 +679,6 @@ export class ImageConverterService {
         webpQuality: Math.max(80, settings.webpQuality),
       });
     } catch {
-      // WebP WASM が利用できない環境（テスト等）は Canvas JPEG 変換または原本へフォールバック
       const jpeg = await encodeViaCanvasJpeg(sourceFile);
       if (jpeg) {
         return jpeg;
@@ -647,7 +721,6 @@ export class ImageConverterService {
       throw new DOMException("画像変換をキャンセルしました。", "AbortError");
     }
 
-    // OffscreenCanvas 非対応ブラウザのみメインスレッドで RGBA デコードして渡す
     let decodedPayload:
       { rgbaBuffer: ArrayBuffer; width: number; height: number } | undefined;
     if (typeof OffscreenCanvas === "undefined") {

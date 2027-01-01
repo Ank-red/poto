@@ -1,14 +1,6 @@
-import type {
-  ImageConvertFormat,
-  ImageConvertQualityMode,
-  ImageConvertSettings,
-} from "./types";
-
-export type {
-  ImageConvertFormat,
-  ImageConvertQualityMode,
-  ImageConvertSettings,
-};
+/** 画像変換・解像度上限検証・中間メディア表現の型および定数定義 */
+import type { LocalDateTimeParts } from "./mediaExifDate.ts";
+import type { ImageConvertFormat } from "./types.ts";
 
 /** 画像デコード時の単辺最大許容ピクセル数（Decompression Bomb / OOM 対策） */
 export const MAX_IMAGE_DIMENSION = 16_384;
@@ -73,7 +65,7 @@ export const IMAGE_FORMAT_OPTIONS: readonly ImageFormatOptionMeta[] = [
     format: "none",
     label: "無変換（原本のまま）",
     description:
-      "元の画像をそのまま送信します。最速で画質劣化がありません（既に軽量な画像やAVIF原本向け）。",
+      "元の画像を再エンコードせずそのまま送信します。最速で画質劣化がありません（既に軽量な画像やAVIF原本向け）。",
     traits: "変換時間: 0秒 / 画質: 劣化なし / 互換性: 元ファイルに依存",
   },
   {
@@ -106,8 +98,8 @@ export interface ImageConvertProgress {
 }
 
 /**
- * 1回の WASM エンコード結果を複数 SNS ターゲット間で再利用するための中間表現。 送信直前にターゲット別のファイル名
- * `{sns}_{YYYYMMDD_HHmmss}.{ext}` のみ差し替えて `File` 化する。
+ * 1回の WASM エンコードおよび Exif 日時解析結果を複数 SNS ターゲット間で再利用するための中間表現。
+ * 送信直前にターゲット別の出力ファイル名のみ差し替えて `File` 化する。
  */
 export interface PreparedMediaItem {
   /** 元の File オブジェクト（再送信・フォールバック・メタ情報維持用） */
@@ -126,4 +118,6 @@ export interface PreparedMediaItem {
   selectedQuality?: number;
   /** 自動品質探索プロキシで計測された SSIM（取得できた場合） */
   estimatedSsim?: number;
+  /** Exif 撮影日時またはファイル更新日時から抽出したローカル日時パーツ */
+  dateTimeParts?: LocalDateTimeParts;
 }

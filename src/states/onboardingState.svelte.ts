@@ -1,37 +1,38 @@
-/** 初回セットアップウィザードのステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス */
-import { geminiFilterService } from "../core/aiGeminiFilter";
-import type { OnboardingStepId } from "../core/appVmTypes";
-import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+/** 初回セットアップウィザード（5ステップ・AIなし）のステップ進行・接続テスト・OAuth/MiAuth 遷移を管理する状態クラス */
+import type { OnboardingStepId } from "../core/appVmTypes.ts";
+import { DEFAULT_MEDIA_FILENAME_TEMPLATE } from "../core/mediaExifDate.ts";
+import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes.ts";
 import {
   createAuthSessionId,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
   savePendingAuthSession,
-} from "../core/pendingAuthSession";
+} from "../core/pendingAuthSession.ts";
 import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
-} from "../core/pendingAuthSession";
-import { settingsService } from "../core/storageSettings";
-import { mastodonTargetService } from "../core/targetMastodon";
-import { misskeyTargetService } from "../core/targetMisskey";
+} from "../core/pendingAuthSession.ts";
+import {
+  createDefaultSettings,
+  createMastodonTarget,
+  createMisskeyTarget,
+  createXTarget,
+  resolveMastodonVisibility,
+  resolveMisskeyVisibility,
+  sanitizeSettings,
+} from "../core/storageSettings.ts";
+import { mastodonTargetService } from "../core/targetMastodon.ts";
+import { misskeyTargetService } from "../core/targetMisskey.ts";
 import type {
-  AiFilterStrictness,
-  AiProviderId,
-  AiThinkingLevel,
   AppSettings,
   CachedNgWordList,
   ImageConvertFormat,
   ImageConvertQualityMode,
+  ImageFileNameMode,
   MastodonVisibility,
   PostTarget,
-} from "../core/types";
-import {
-  AiConfigController,
-  NgWordConfigController,
-} from "./featureConfigState.svelte.ts";
-
-export { type OnboardingStepId };
+} from "../core/types.ts";
+import { NgWordConfigController } from "./featureConfigState.svelte.ts";
 
 /** 接続テスト・検証処理の表示状態 */
 export interface CheckStatus {
@@ -56,18 +57,11 @@ export interface OnboardingStepDef {
 }
 
 /**
- * 初回セットアップウィザードのステップ一覧定義。
+ * 初回セットアップウィザードのステップ一覧定義（全5ステップ）。
  *
- * 1. AI フィルタ選択 → 2. 共有 NG ワード辞書 → 3. Misskey → 4. Mastodon → 5. X → 6. 画像変換 ＆
- *    完了サマリー
+ * 1. 共有 NG ワード辞書 → 2. Misskey → 3. Mastodon → 4. X → 5. 画像変換・ファイル名 ＆ 完了
  */
 const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
-  {
-    id: "ai",
-    shortLabel: "AIフィルタ",
-    label: "AI文面フィルタ選択",
-    skippable: true,
-  },
   {
     id: "ngwords",
     shortLabel: "NGワード",
@@ -89,8 +83,8 @@ const ONBOARDING_STEPS: readonly OnboardingStepDef[] = [
   { id: "x", shortLabel: "X", label: "X連携", skippable: true },
   {
     id: "media",
-    shortLabel: "画像変換・完了",
-    label: "画像変換オプション ＆ 完了",
+    shortLabel: "画像・完了",
+    label: "画像変換・ファイル名 ＆ 完了",
     skippable: false,
   },
 ];
@@ -103,21 +97,18 @@ function formatOnboardingTargetCredentialSuffix(target: PostTarget): string {
 }
 
 /**
- * 初回セットアップ画面 (`OnboardingView.svelte`) のステップ進行・遷移方向制御、 各項目の接続テスト、MiAuth /
- * Mastodon OAuth 2.0 PKCE / X OAuth 遷移、および完了保存を管理する状態クラス。
+ * 初回セットアップ画面 (`Onboarding.svelte`) のステップ進行・遷移方向制御、 各 SNS の接続テスト、MiAuth /
+ * Mastodon OAuth 2.0 PKCE 遷移、および完了保存を管理する状態クラス。
  */
 export class OnboardingState {
   /** 現在表示中のステップ識別子 */
-  step = $state<OnboardingStepId>("ai");
+  step = $state<OnboardingStepId>("ngwords");
 
   /** ステップ遷移のスライド方向（`1`: 進む / `-1`: 戻る） */
   transitionDirection = $state<1 | -1>(1);
 
   /** セットアップ中の設定ドラフト */
-  draft = $state<AppSettings>(settingsService.createDefaultSettings());
-
-  /** Gemini APIキー平文表示フラグ */
-  showGeminiKey = $state<boolean>(false);
+  draft = $state<AppSettings>(createDefaultSettings());
 
   /** Misskey 手動トークン欄を展開するか */
   showMisskeyManualToken = $state<boolean>(false);
@@ -134,17 +125,11 @@ export class OnboardingState {
   /** Mastodon OAuth 開始処理中フラグ */
   mastodonOAuthLoading = $state<boolean>(false);
 
-  /** Gemini APIキーの接続確認状態 */
-  geminiCheck = $state<CheckStatus>({ loading: false });
-
   /** Misskey の接続確認状態 */
   misskeyCheck = $state<CheckStatus>({ loading: false });
 
   /** Mastodon の接続確認状態 */
   mastodonCheck = $state<CheckStatus>({ loading: false });
-
-  /** AI プロバイダ可用性診断・モデルダウンロード制御 */
-  readonly aiConfig = new AiConfigController();
 
   /** 共有 NG ワード辞書キャッシュ・購読管理制御 */
   readonly ngConfig: NgWordConfigController;
@@ -174,7 +159,9 @@ export class OnboardingState {
 
   /** 次のステップ定義（最終ステップ時は null） */
   readonly nextStepDef = $derived<OnboardingStepDef | null>(
-    this.canGoNext ? ONBOARDING_STEPS[this.currentStepIndex + 1] : null,
+    this.canGoNext
+      ? (ONBOARDING_STEPS[this.currentStepIndex + 1] ?? null)
+      : null,
   );
 
   /** 編集対象の Misskey ターゲット（無ければ null） */
@@ -194,28 +181,6 @@ export class OnboardingState {
     () => this.draft.targets.find((target) => target.type === "x") ?? null,
   );
 
-  /** 完了サマリー用の AI フィルタ表示文字列 */
-  readonly aiSummaryLabel = $derived.by<string>(() => {
-    if (!this.draft.enableAiFilter || this.draft.aiProvider === "none") {
-      return "OFF（AIフィルタなしで投稿）";
-    }
-    if (this.draft.aiProvider === "browser-builtin") {
-      const status = this.aiConfig.availabilities["browser-builtin"].status;
-      return status === "available"
-        ? "ブラウザ組み込み AI（利用可能）"
-        : "ブラウザ組み込み AI（モデル要ダウンロード）";
-    }
-    if (this.draft.aiProvider === "local-gemma") {
-      const status = this.aiConfig.availabilities["local-gemma"].status;
-      return status === "available"
-        ? "ローカル LLM: Gemma 4 E2B（準備済み）"
-        : "ローカル LLM: Gemma 4 E2B（要ダウンロード）";
-    }
-    return this.draft.geminiApiKey.trim()
-      ? "Gemini API（APIキー入力済み）"
-      : "Gemini API（APIキー未入力・後から設定可能）";
-  });
-
   /** 完了サマリー用の NG ワード辞書表示文字列 */
   readonly ngWordSummaryLabel = $derived.by<string>(() => {
     if (!this.draft.ngWords.enabled) {
@@ -228,10 +193,15 @@ export class OnboardingState {
     return `ON（公開辞書 ${enabledSubs} 件・カスタム ${customCount} 語）`;
   });
 
-  /** 完了サマリー用の画像変換設定表示文字列 */
+  /** 完了サマリー用の画像変換・ファイル名設定表示文字列 */
   readonly imageConvertSummaryLabel = $derived.by<string>(() => {
     const ic = this.draft.imageConvert;
     const meta = IMAGE_FORMAT_OPTIONS.find((opt) => opt.format === ic.format);
+    const nameNote =
+      ic.fileNameMode === "template"
+        ? ` / ファイル名: ${ic.fileNameTemplate || DEFAULT_MEDIA_FILENAME_TEMPLATE}`
+        : " / ファイル名: 元の名前を維持";
+
     if (ic.format === "webp" || ic.format === "avif") {
       if (
         ic.qualityMode === "auto" &&
@@ -239,17 +209,17 @@ export class OnboardingState {
       ) {
         const sizeNote =
           ic.maxFileSizeKb > 0 ? ` / 上限 ${ic.maxFileSizeKb}KB` : "";
-        return `${meta?.label ?? ic.format.toUpperCase()}（自動探索: 目標SSIM ${ic.targetSsim.toFixed(2)}${sizeNote}）`;
+        return `${meta?.label ?? ic.format.toUpperCase()}（自動探索: 目標SSIM ${ic.targetSsim.toFixed(2)}${sizeNote}）${nameNote}`;
       }
     }
     if (ic.format === "webp") {
       const detail = ic.webpLossless ? "ロスレス" : `品質 ${ic.webpQuality}`;
-      return `${meta?.label ?? "WebP"}（${detail}）`;
+      return `${meta?.label ?? "WebP"}（${detail}）${nameNote}`;
     }
     if (ic.format === "avif") {
-      return `${meta?.label ?? "AVIF"}（品質 ${ic.avifQuality} / 速度 ${ic.avifSpeed}）`;
+      return `${meta?.label ?? "AVIF"}（品質 ${ic.avifQuality} / 速度 ${ic.avifSpeed}）${nameNote}`;
     }
-    return meta?.label ?? "無変換（原本のまま）";
+    return `${meta?.label ?? "無変換（原本のまま）"}${nameNote}`;
   });
 
   /** 完了サマリー用の有効ターゲット名一覧 */
@@ -260,7 +230,6 @@ export class OnboardingState {
         if (target.type === "misskey" || target.type === "mastodon") {
           return `${target.name}${formatOnboardingTargetCredentialSuffix(target)}`;
         }
-
         return `${target.name}（共有メニュー・投稿画面）`;
       }),
   );
@@ -280,24 +249,20 @@ export class OnboardingState {
     });
   }
 
-  /** ウィザード破棄時に進行中のモデルダウンロード等を中断する */
-  destroy = (): void => {
-    this.aiConfig.dispose();
-  };
-
   /**
-   * 現在の設定と X OAuth セッション状態からセットアップ画面を初期化する。
+   * 現在の設定からセットアップ画面を初期化する。
    *
    * @param source 現在のアプリ設定
    * @param initialStep 初期表示するステップ識別子
    */
-  loadFrom(source: AppSettings, initialStep: OnboardingStepId = "ai"): void {
+  loadFrom(
+    source: AppSettings,
+    initialStep: OnboardingStepId = "ngwords",
+  ): void {
     const cloned = structuredClone($state.snapshot(source));
 
     if (!cloned.targets.some((target) => target.type === "misskey")) {
-      cloned.targets.unshift(
-        settingsService.createMisskeyTarget({ id: "misskey-default" }),
-      );
+      cloned.targets.unshift(createMisskeyTarget({ id: "misskey-default" }));
     }
     if (!cloned.targets.some((target) => target.type === "mastodon")) {
       const misskeyIndex = cloned.targets.findIndex(
@@ -306,11 +271,11 @@ export class OnboardingState {
       cloned.targets.splice(
         misskeyIndex + 1,
         0,
-        settingsService.createMastodonTarget({ id: "mastodon-default" }),
+        createMastodonTarget({ id: "mastodon-default" }),
       );
     }
     if (!cloned.targets.some((target) => target.type === "x")) {
-      cloned.targets.push(settingsService.createXTarget({ id: "x-default" }));
+      cloned.targets.push(createXTarget({ id: "x-default" }));
     }
 
     cloned.targets = cloned.targets.map((target) => ({
@@ -321,7 +286,7 @@ export class OnboardingState {
       accountHandle: target.accountHandle ?? "",
       misskeyVisibility:
         target.type === "misskey"
-          ? settingsService.resolveMisskeyVisibility(target)
+          ? resolveMisskeyVisibility(target)
           : undefined,
       misskeyLocalOnly:
         target.type === "misskey"
@@ -329,14 +294,15 @@ export class OnboardingState {
           : undefined,
       mastodonVisibility:
         target.type === "mastodon"
-          ? settingsService.resolveMastodonVisibility(target)
+          ? resolveMastodonVisibility(target)
           : undefined,
     }));
 
     this.draft = cloned;
-    this.step = initialStep;
+    this.step = ONBOARDING_STEPS.some((s) => s.id === initialStep)
+      ? initialStep
+      : "ngwords";
     this.transitionDirection = 1;
-    this.geminiCheck = { loading: false };
     this.misskeyCheck = { loading: false };
     this.mastodonCheck = { loading: false };
     this.mastodonOAuthLoading = false;
@@ -348,48 +314,14 @@ export class OnboardingState {
     );
 
     void this.ngConfig.loadCaches();
-    void this.aiConfig.refreshAvailability().then((availabilities) => {
-      // 初回未設定時のみ、ブラウザ組み込み AI が利用可能ならデフォルト推奨として優先選択する
-      if (
-        !source.setupCompleted &&
-        !this.draft.geminiApiKey.trim() &&
-        this.draft.aiProvider === "gemini"
-      ) {
-        const recommended =
-          availabilities["browser-builtin"].status === "available" ||
-          availabilities["browser-builtin"].status === "downloadable"
-            ? "browser-builtin"
-            : "gemini";
-        if (recommended === "browser-builtin") {
-          this.draft.aiProvider = "browser-builtin";
-          this.draft.enableAiFilter = true;
-        }
-      }
-    });
   }
 
-  /** AI プロバイダを選択し、`enableAiFilter` との整合を維持する。 */
-  selectAiProvider = (provider: AiProviderId): void => {
-    this.draft.aiProvider = provider;
-    this.draft.enableAiFilter = provider !== "none";
-  };
-
-  /** AI 判定厳格度プリセットを切り替える。 */
-  setAiStrictness = (strictness: AiFilterStrictness): void => {
-    this.draft.aiFilterStrictness = strictness;
-  };
-
-  /** Gemini 推論レベルを切り替える。 */
-  setAiThinkingLevel = (level: AiThinkingLevel): void => {
-    this.draft.aiThinkingLevel = level;
-  };
-
-  /** 送信前の画像変換フォーマットを切り替える。 */
+  /** 送信前の画像変換フォーマットを切り替える */
   selectImageConvertFormat = (format: ImageConvertFormat): void => {
     this.draft.imageConvert.format = format;
   };
 
-  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える。 */
+  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える */
   selectImageQualityMode = (mode: ImageConvertQualityMode): void => {
     this.draft.imageConvert.qualityMode = mode;
     if (mode === "auto") {
@@ -397,7 +329,12 @@ export class OnboardingState {
     }
   };
 
-  /** 指定ステップへ移動し、移動方向を記録する。 */
+  /** 送信時のファイル名生成モードを切り替える */
+  selectImageFileNameMode = (mode: ImageFileNameMode): void => {
+    this.draft.imageConvert.fileNameMode = mode;
+  };
+
+  /** 指定ステップへ移動し、移動方向を記録する */
   goToStep = (nextStep: OnboardingStepId): void => {
     if (nextStep === this.step) {
       return;
@@ -413,50 +350,47 @@ export class OnboardingState {
     this.step = nextStep;
   };
 
-  /** 次のステップへ進む。 */
+  /** 次のステップへ進む */
   nextStep = (): void => {
-    if (!this.canGoNext) {
+    const next = ONBOARDING_STEPS[this.currentStepIndex + 1];
+    if (!this.canGoNext || !next) {
       return;
     }
     this.transitionDirection = 1;
-    this.step = ONBOARDING_STEPS[this.currentStepIndex + 1].id;
+    this.step = next.id;
   };
 
-  /** 前のステップへ戻る。 */
+  /** 前のステップへ戻る */
   prevStep = (): void => {
-    if (!this.canGoPrev) {
+    const prev = ONBOARDING_STEPS[this.currentStepIndex - 1];
+    if (!this.canGoPrev || !prev) {
       return;
     }
     this.transitionDirection = -1;
-    this.step = ONBOARDING_STEPS[this.currentStepIndex - 1].id;
+    this.step = prev.id;
   };
 
-  /** Gemini APIキー表示を切り替える。 */
-  toggleGeminiKeyVisibility = (): void => {
-    this.showGeminiKey = !this.showGeminiKey;
-  };
-
-  /** Misskey 手動トークン入力欄の開閉を切り替える。 */
+  /** Misskey 手動トークン入力欄の開閉を切り替える */
   toggleMisskeyManualToken = (): void => {
     this.showMisskeyManualToken = !this.showMisskeyManualToken;
   };
 
-  /** Misskey トークン表示を切り替える。 */
+  /** Misskey トークン表示を切り替える */
   toggleMisskeyTokenVisibility = (): void => {
     this.showMisskeyToken = !this.showMisskeyToken;
   };
 
-  /** Mastodon 手動トークン入力欄の開閉を切り替える。 */
+  /** Mastodon 手動トークン入力欄の開閉を切り替える */
   toggleMastodonManualToken = (): void => {
     this.showMastodonManualToken = !this.showMastodonManualToken;
   };
 
-  /** Mastodon トークン表示を切り替える。 */
+  /** Mastodon トークン表示を切り替える */
   toggleMastodonTokenVisibility = (): void => {
     this.showMastodonToken = !this.showMastodonToken;
   };
 
-  /** Mastodon の公開範囲を切り替える。 */
+  /** Mastodon の公開範囲を切り替える */
   setMastodonVisibility = (visibility: MastodonVisibility): void => {
     const target = this.mastodonTarget;
     if (!target) {
@@ -465,39 +399,7 @@ export class OnboardingState {
     target.mastodonVisibility = visibility;
   };
 
-  /** Gemini APIキーの有効性をトークン消費なしで疎通テストする。 */
-  verifyGeminiKey = async (): Promise<void> => {
-    const key = this.draft.geminiApiKey.trim();
-    if (!key) {
-      this.geminiCheck = {
-        loading: false,
-        message: "先に Gemini APIキーを入力してください。",
-        isError: true,
-      };
-      return;
-    }
-
-    this.geminiCheck = { loading: true };
-    try {
-      const info = await geminiFilterService.verifyApiKey(key);
-      this.geminiCheck = {
-        loading: false,
-        message: `接続OK: ${info.displayName || info.model} の利用を確認しました。`,
-        isError: false,
-      };
-    } catch (error: unknown) {
-      this.geminiCheck = {
-        loading: false,
-        message:
-          error instanceof Error
-            ? `接続エラー: ${error.message}`
-            : "Gemini APIキーの接続確認に失敗しました。",
-        isError: true,
-      };
-    }
-  };
-
-  /** 現在のドラフトを保存した上で Misskey MiAuth 認可ページへ遷移する。 */
+  /** 現在のドラフトを保存した上で Misskey MiAuth 認可ページへ遷移する */
   startMisskeyMiAuth = (): void => {
     const target = this.misskeyTarget;
     if (!target) {
@@ -519,7 +421,6 @@ export class OnboardingState {
         returnTo: "onboarding",
       };
 
-      // リダイレクト前に途中入力を保持しておく
       this.persistDraftWithoutCompleting();
       savePendingAuthSession(PENDING_MIAUTH_KEY, pending, "MiAuth");
 
@@ -540,7 +441,7 @@ export class OnboardingState {
     }
   };
 
-  /** Misskey の `/api/meta` と任意トークンの接続確認を実行し、上限文字数を反映する。 */
+  /** Misskey の `/api/meta` と任意トークンの接続確認を実行し、上限文字数を反映する */
   verifyMisskeyConnection = async (): Promise<void> => {
     const target = this.misskeyTarget;
     if (!target) {
@@ -586,7 +487,7 @@ export class OnboardingState {
     }
   };
 
-  /** Misskey ステップを個別スキップする（未連携なら OFF にして次へ進む）。 */
+  /** Misskey ステップを個別スキップする（未連携なら OFF にして次へ進む） */
   skipMisskeyStep = (): void => {
     const target = this.misskeyTarget;
     if (target && !target.token?.trim()) {
@@ -595,7 +496,7 @@ export class OnboardingState {
     this.nextStep();
   };
 
-  /** 動的アプリ登録 (`POST /api/v1/apps`) を行い、Mastodon OAuth 2.0 PKCE 認可ページへ遷移する。 */
+  /** 動的アプリ登録 (`POST /api/v1/apps`) を行い、Mastodon OAuth 2.0 PKCE 認可ページへ遷移する */
   startMastodonOAuth = async (): Promise<void> => {
     const target = this.mastodonTarget;
     if (!target || this.mastodonOAuthLoading) {
@@ -660,7 +561,7 @@ export class OnboardingState {
     }
   };
 
-  /** Mastodon のインスタンス情報取得と任意トークンの接続確認を実行し、上限文字数・添付枚数を反映する。 */
+  /** Mastodon のインスタンス情報取得と任意トークンの接続確認を実行し、上限文字数・添付枚数を反映する */
   verifyMastodonConnection = async (): Promise<void> => {
     const target = this.mastodonTarget;
     if (!target) {
@@ -708,7 +609,7 @@ export class OnboardingState {
     }
   };
 
-  /** Mastodon ステップを個別スキップする（未連携なら OFF にして次へ進む）。 */
+  /** Mastodon ステップを個別スキップする（未連携なら OFF にして次へ進む） */
   skipMastodonStep = (): void => {
     const target = this.mastodonTarget;
     if (target && !target.token?.trim()) {
@@ -717,7 +618,7 @@ export class OnboardingState {
     this.nextStep();
   };
 
-  /** X ステップを個別スキップする（OFF にして完了サマリーへ進む）。 */
+  /** X ステップを個別スキップする（OFF にして完了サマリーへ進む） */
   skipXStep = (): void => {
     const target = this.xTarget;
     if (target) {
@@ -726,25 +627,25 @@ export class OnboardingState {
     this.nextStep();
   };
 
-  /** セットアップ内容を保存して通常の投稿画面へ移行する。 */
+  /** セットアップ内容を保存して通常の投稿画面へ移行する */
   finishSetup = (): void => {
     const snapshot = structuredClone($state.snapshot(this.draft));
     snapshot.setupCompleted = true;
-    const sanitized = settingsService.sanitizeSettings(snapshot);
+    const sanitized = sanitizeSettings(snapshot);
     this.onComplete(sanitized);
   };
 
-  /** 細かな設定をスキップし、とりあえずアプリを使い始める。 */
+  /** 細かな設定をスキップし、とりあえずアプリを使い始める */
   skipAllAndStart = (): void => {
     const snapshot = structuredClone($state.snapshot(this.draft));
     snapshot.setupCompleted = true;
-    const sanitized = settingsService.sanitizeSettings(snapshot);
+    const sanitized = sanitizeSettings(snapshot);
     this.onComplete(sanitized);
   };
 
   private persistDraftWithoutCompleting(): void {
     const snapshot = structuredClone($state.snapshot(this.draft));
-    const sanitized = settingsService.sanitizeSettings(snapshot);
+    const sanitized = sanitizeSettings(snapshot);
     this.onPersistDraft(sanitized);
   }
 }

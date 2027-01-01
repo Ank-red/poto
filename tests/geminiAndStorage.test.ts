@@ -1,21 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import {
-  GeminiFilterService,
   isFilterAbortError,
-} from "../src/core/aiGeminiFilter";
+  parseFilterDecisionJson,
+} from "../src/core/aiPromptBuilder.ts";
 import {
+  clearBrowserCaches,
+  estimateStorageUsage,
+  formatPrivateLogsAsJsonl,
   formatStorageBytes,
   isProtectedBrowserCacheKey,
-  StorageService,
-} from "../src/core/storageService";
-import type { PrivateLogRecord } from "../src/core/types";
+  parsePrivateLogsFromJsonl,
+} from "../src/core/storageService.ts";
+import type { PrivateLogRecord } from "../src/core/types.ts";
 
-describe("GeminiFilterService.parseDecision", () => {
-  const service = new GeminiFilterService();
-
+describe("parseFilterDecisionJson / isFilterAbortError", () => {
   test("pass / revise / drop の構造化JSONを正しく解析する", () => {
     expect(
-      service.parseDecision(
+      parseFilterDecisionJson(
         JSON.stringify({
           status: "pass",
           reason: "制作の進み具合を共有したい。",
@@ -29,7 +30,7 @@ describe("GeminiFilterService.parseDecision", () => {
     });
 
     expect(
-      service.parseDecision(
+      parseFilterDecisionJson(
         JSON.stringify({
           status: "revise",
           reason: "少し表現を柔らかくすると伝わりやすいです。",
@@ -45,7 +46,7 @@ describe("GeminiFilterService.parseDecision", () => {
 
     // revisedText が空なら原文へフォールバックする
     expect(
-      service.parseDecision(
+      parseFilterDecisionJson(
         JSON.stringify({
           status: "revise",
           reason: "要確認",
@@ -56,7 +57,7 @@ describe("GeminiFilterService.parseDecision", () => {
     ).toBe("原文フォールバック");
 
     expect(
-      service.parseDecision(
+      parseFilterDecisionJson(
         JSON.stringify({
           status: "drop",
           reason: "衝動的な愚痴のため非公開ログ推奨です。",
@@ -70,9 +71,9 @@ describe("GeminiFilterService.parseDecision", () => {
   });
 
   test("不正JSONや未知ステータスでエラーを送出し、AbortErrorを識別する", () => {
-    expect(() => service.parseDecision("{broken", "原文")).toThrow();
+    expect(() => parseFilterDecisionJson("{broken", "原文")).toThrow();
     expect(() =>
-      service.parseDecision(JSON.stringify({ status: "unknown" }), "原文"),
+      parseFilterDecisionJson(JSON.stringify({ status: "unknown" }), "原文"),
     ).toThrow();
     expect(isFilterAbortError(new DOMException("aborted", "AbortError"))).toBe(
       true,
@@ -81,9 +82,7 @@ describe("GeminiFilterService.parseDecision", () => {
   });
 });
 
-describe("StorageService JSONL シリアライズ／パース", () => {
-  const storage = new StorageService();
-
+describe("storageService JSONL シリアライズ／パース", () => {
   test("JSONL の出力と解析が往復一致し、不正行や空行を安全に扱う", () => {
     const sampleLogs: PrivateLogRecord[] = [
       {
@@ -104,18 +103,16 @@ describe("StorageService JSONL シリアライズ／パース", () => {
       },
     ];
 
-    const jsonl = storage.formatPrivateLogsAsJsonl(sampleLogs);
+    const jsonl = formatPrivateLogsAsJsonl(sampleLogs);
     const mixed = `${jsonl}\r\n\r\n{invalid json}\n{"text":""}\n`;
-    const parsed = storage.parsePrivateLogsFromJsonl(mixed);
+    const parsed = parsePrivateLogsFromJsonl(mixed);
 
     expect(parsed.records).toEqual(sampleLogs);
     expect(parsed.invalidLines).toBe(2);
   });
 });
 
-describe("StorageService ストレージ使用量計測・キャッシュクリア", () => {
-  const storage = new StorageService();
-
+describe("storageService ストレージ使用量計測・キャッシュクリア", () => {
   test("formatStorageBytes が B / KB / MB / GB を読みやすく整形する", () => {
     expect(formatStorageBytes(0)).toBe("0 B");
     expect(formatStorageBytes(512)).toBe("512 B");
@@ -125,7 +122,7 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
   });
 
   test("estimateStorageUsage が対応環境・非対応環境・例外環境を安全に処理する", async () => {
-    const okEstimate = await storage.estimateStorageUsage({
+    const okEstimate = await estimateStorageUsage({
       async estimate() {
         return {
           usage: 12_582_912,
@@ -145,12 +142,12 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
       cachesBytes: 10_485_760,
     });
 
-    expect(await storage.estimateStorageUsage(undefined)).toEqual({
+    expect(await estimateStorageUsage(undefined)).toEqual({
       supported: false,
     });
 
     expect(
-      await storage.estimateStorageUsage({
+      await estimateStorageUsage({
         async estimate() {
           throw new Error("Quota API disabled");
         },
@@ -160,7 +157,7 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
 
   test("clearBrowserCaches が workbox-precache* を保護しつつモデル等の再取得可能キャッシュのみ削除する", async () => {
     const deleted: string[] = [];
-    const count = await storage.clearBrowserCaches({
+    const count = await clearBrowserCaches({
       async keys() {
         return [
           "workbox-precache",
@@ -179,6 +176,6 @@ describe("StorageService ストレージ使用量計測・キャッシュクリ�
     expect(isProtectedBrowserCacheKey("transformers-cache")).toBe(false);
     expect(count).toBe(2);
     expect(deleted).toEqual(["transformers-cache", "custom-runtime-cache"]);
-    expect(await storage.clearBrowserCaches(undefined)).toBe(0);
+    expect(await clearBrowserCaches(undefined)).toBe(0);
   });
 });

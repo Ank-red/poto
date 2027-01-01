@@ -8,7 +8,7 @@ import {
   extractTargetErrorMessage,
   readJsonSafe,
   validateTargetPostPayload,
-} from "./targetHttp";
+} from "./targetHttp.ts";
 import type {
   MastodonAppRegistration,
   MastodonInstanceInfo,
@@ -19,7 +19,7 @@ import type {
   PostTarget,
   TargetAdapter,
   TargetPostResult,
-} from "./types";
+} from "./types.ts";
 
 /** Mastodon OAuth 2.0 で要求するスコープ一覧（アカウント確認・メディア投稿・ステータス投稿） */
 const MASTODON_OAUTH_SCOPES = "read:accounts write:media write:statuses";

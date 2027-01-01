@@ -44,6 +44,61 @@ type WorkerOutboundMessage =
 
 let generatorInstance: TextGenerationPipeline | null = null;
 let loadingPromise: Promise<TextGenerationPipeline> | null = null;
+let localOnnxWasmBufferPromise: Promise<ArrayBuffer> | null = null;
+
+const LOCAL_ORT_MJS_PATH = "/ort/ort-wasm-simd-threaded.asyncify.mjs";
+const LOCAL_ORT_WASM_BIN_PATH = "/ort/ort-wasm-simd-threaded.asyncify.wasm.bin";
+
+interface OnnxWasmEnvLike {
+  useWasmCache?: boolean;
+  backends?: {
+    onnx?: {
+      wasm?: {
+        wasmBinary?: ArrayBuffer;
+        wasmPaths?: { mjs?: string; wasm?: string } | string;
+      };
+    };
+  };
+}
+
+async function loadLocalDecompressedOnnxWasm(): Promise<ArrayBuffer> {
+  if (!localOnnxWasmBufferPromise) {
+    localOnnxWasmBufferPromise = (async () => {
+      const origin = self.location?.origin ?? "";
+      const response = await fetch(`${origin}${LOCAL_ORT_WASM_BIN_PATH}`);
+      if (!response.ok || !response.body) {
+        throw new Error(
+          `ローカル ONNX Runtime WASM の読み込みに失敗しました (HTTP ${response.status})。`,
+        );
+      }
+      const decompressedStream = response.body.pipeThrough(
+        new DecompressionStream("gzip"),
+      );
+      return new Response(decompressedStream).arrayBuffer();
+    })().catch((err: unknown) => {
+      localOnnxWasmBufferPromise = null;
+      throw err;
+    });
+  }
+  return localOnnxWasmBufferPromise;
+}
+
+async function configureLocalOnnxWasmRuntime(
+  transformersEnv: OnnxWasmEnvLike,
+): Promise<void> {
+  if (typeof self === "undefined" || !self.location?.origin) {
+    return;
+  }
+  const wasmEnv = transformersEnv.backends?.onnx?.wasm;
+  if (!wasmEnv) {
+    return;
+  }
+  transformersEnv.useWasmCache = false;
+  wasmEnv.wasmBinary = await loadLocalDecompressedOnnxWasm();
+  wasmEnv.wasmPaths = {
+    mjs: `${self.location.origin}${LOCAL_ORT_MJS_PATH}`,
+  };
+}
 
 function postOutbound(message: WorkerOutboundMessage): void {
   self.postMessage(message);
@@ -119,8 +174,9 @@ async function ensureGenerator(
         statusText: "Transformers.js ランタイムを読み込み中…",
       });
 
-      // バンドル肥大化を防ぐため Web Worker 内で動的 import する
-      const { pipeline } = await import("@huggingface/transformers");
+      // バンドル肥大化を防ぐため Web Worker 内で動的 import し、同一オリジン同梱の ONNX WASM を適用する
+      const { env, pipeline } = await import("@huggingface/transformers");
+      await configureLocalOnnxWasmRuntime(env as unknown as OnnxWasmEnvLike);
 
       try {
         const loaded = await pipeline("text-generation", LOCAL_GEMMA_MODEL_ID, {

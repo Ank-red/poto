@@ -3,14 +3,14 @@ import {
   buildFilterUserPrompt,
   FILTER_RESPONSE_JSON_SCHEMA,
   parseFilterDecisionJson,
-} from "./aiPromptBuilder";
+} from "./aiPromptBuilder.ts";
 import type {
   AiEvaluateRequest,
   AiFilterProvider,
   AiPrepareProgress,
   AiProviderAvailability,
-} from "./aiTypes";
-import type { FilterDecision } from "./types";
+} from "./aiTypes.ts";
+import type { FilterDecision } from "./types.ts";
 
 /** ブラウザ組み込み AI のダウンロード進捗イベント（Chrome Prompt API 準拠） */
 export interface BrowserAiDownloadProgressEvent {
@@ -77,9 +77,9 @@ function isLanguageModelNamespace(candidate: unknown): candidate is {
     return false;
   }
   return (
-    typeof candidate.create === "function" &&
-    (typeof candidate.availability === "function" ||
-      typeof candidate.capabilities === "function")
+    typeof candidate["create"] === "function" &&
+    (typeof candidate["availability"] === "function" ||
+      typeof candidate["capabilities"] === "function")
   );
 }
 
@@ -87,7 +87,7 @@ function isLanguageModelNamespace(candidate: unknown): candidate is {
 const chromePromptApiDetector: BrowserLanguageModelDetector = (
   targetGlobal,
 ) => {
-  const api = targetGlobal.LanguageModel;
+  const api = targetGlobal["LanguageModel"];
   if (!isLanguageModelNamespace(api)) {
     return null;
   }

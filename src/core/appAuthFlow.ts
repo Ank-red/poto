@@ -1,21 +1,21 @@
-import { cleanCurrentUrlQuery } from "./appViewModels";
-import type { NoticeBanner, OnboardingStepId } from "./appVmTypes";
+import { cleanCurrentUrlQuery } from "./appViewModels.ts";
+import type { NoticeBanner, OnboardingStepId } from "./appVmTypes.ts";
 /** MiAuth / Mastodon OAuth 2.0 PKCE コールバック復帰フローを処理するヘルパー */
 import {
   consumePendingAuthSession,
   PENDING_MASTODON_OAUTH_KEY,
   PENDING_MIAUTH_KEY,
-} from "./pendingAuthSession";
+} from "./pendingAuthSession.ts";
 import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
-} from "./pendingAuthSession";
-import { mastodonTargetService } from "./targetMastodon";
+} from "./pendingAuthSession.ts";
+import { mastodonTargetService } from "./targetMastodon.ts";
 import {
   misskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "./targetMisskey";
-import type { AppSettings } from "./types";
+} from "./targetMisskey.ts";
+import type { AppSettings } from "./types.ts";
 
 /** OAuth コールバック完了時の復帰先・通知・設定更新コールバック群 */
 export interface AuthRedirectHost {

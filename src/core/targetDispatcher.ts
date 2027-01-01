@@ -1,17 +1,18 @@
-import { imageConverterService } from "./mediaConverter";
-import type { ImageConverterService } from "./mediaConverter";
-import type { ImageConvertSettings, PreparedMediaItem } from "./mediaTypes";
-import { mastodonTargetService } from "./targetMastodon";
-import { misskeyTargetService } from "./targetMisskey";
-import { xTargetService } from "./targetX";
+import { imageConverterService } from "./mediaConverter.ts";
+import type { ImageConverterService } from "./mediaConverter.ts";
+import type { PreparedMediaItem } from "./mediaTypes.ts";
+import { mastodonTargetService } from "./targetMastodon.ts";
+import { misskeyTargetService } from "./targetMisskey.ts";
+import { xTargetService } from "./targetX.ts";
 import type {
   FileLimitConfirmContent,
+  ImageConvertSettings,
   PostPayload,
   PostTarget,
   TargetAdapter,
   TargetPostResult,
   TargetType,
-} from "./types";
+} from "./types.ts";
 
 /**
  * 複数SNSターゲットへの枚数上限チェックおよび並列投稿を統括するサービスクラス。 `Promise.allSettled`
@@ -69,7 +70,7 @@ export class PostDispatcherService {
     attachedCount: number,
   ): FileLimitConfirmContent {
     if (overLimitTargets.length === 1) {
-      const target = overLimitTargets[0];
+      const target = overLimitTargets[0]!;
       return {
         title: this.singleLimitTitle,
         message: `「${target.name}」は画像上限（${target.maxFiles}枚）を超えています。先頭 ${target.maxFiles} 枚だけ添付して投稿しますか？`,
@@ -141,7 +142,7 @@ export class PostDispatcherService {
     );
 
     return settled.map((entry, index): TargetPostResult => {
-      const target = selectedTargets[index];
+      const target = selectedTargets[index]!;
 
       if (entry.status === "fulfilled") {
         return entry.value;
@@ -221,7 +222,7 @@ export class PostDispatcherService {
     );
 
     return settled.map((entry, index): TargetPostResult => {
-      const target = selectedTargets[index];
+      const target = selectedTargets[index]!;
 
       if (entry.status === "fulfilled") {
         return entry.value;

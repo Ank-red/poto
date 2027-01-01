@@ -1,12 +1,12 @@
-<!-- 初回セットアップ（6ステップ・個別スキップ対応オンボーディング）画面 -->
+<!-- 初回セットアップ（5ステップ・個別スキップ対応オンボーディング）画面 -->
 <script lang="ts">
-  import { onDestroy } from "svelte";
-  import AiFilterSettingsSection from "../components/FieldAiFilterSettings.svelte";
-  import ImageConvertSettingsSection from "../components/FieldImageConvertSettings.svelte";
-  import NgWordSettingsSection from "../components/FieldNgWordSettings.svelte";
+  import { Badge, Button, Card, SegmentedButton, Switch } from "aquarim/svelte";
+  import type { SegmentedItem } from "aquarim/svelte";
+  import FieldImageConvertSettings from "../components/FieldImageConvertSettings.svelte";
+  import FieldNgWordSettings from "../components/FieldNgWordSettings.svelte";
+  import type { OnboardingStepId } from "../core/appVmTypes.ts";
   import type { AppState } from "../states/appState.svelte.ts";
   import { OnboardingState } from "../states/onboardingState.svelte.ts";
-  import type { OnboardingStepId } from "../states/onboardingState.svelte.ts";
   import OnboardingTargetSteps from "./OnboardingTargetSteps.svelte";
 
   interface OnboardingViewProps {
@@ -14,7 +14,7 @@
     initialStep?: OnboardingStepId;
   }
 
-  let { app, initialStep = "ai" }: OnboardingViewProps = $props();
+  let { app, initialStep = "ngwords" }: OnboardingViewProps = $props();
 
   const onboarding = new OnboardingState({
     onPersistDraft: (draft) => app.handlePersistSettingsSilently(draft),
@@ -25,271 +25,219 @@
   // svelte-ignore state_referenced_locally
   onboarding.loadFrom(app.settings, initialStep);
 
-  onDestroy(onboarding.destroy);
+  const stepOptions = $derived<readonly SegmentedItem[]>(
+    onboarding.steps.map((stepDef, idx) => ({
+      value: stepDef.id,
+      label: `${idx + 1}. ${stepDef.shortLabel}`,
+    })),
+  );
 </script>
 
-<!-- 初回セットアップ（6ステップ・個別スキップ対応オンボーディング）画面 -->
-<section
-  class="onboarding-shell poto-stack"
-  aria-label="初回セットアップガイド"
->
-  <!-- 導入ヘッダー -->
-  <article class="border intro-card poto-stack">
-    <div class="row wrap intro-head">
-      <div class="max header-text poto-stack">
-        <h5>poto へようこそ</h5>
-        <p class="intro-sub">
-          使い始める前に、AI文面フィルタ・共有NGワード辞書・投稿先（Misskey /
-          Mastodon /
-          X）・画像変換を設定しましょう。各ステップは個別にスキップして後から設定できます。
-        </p>
+<section class="aq-stack aq-gap-4" aria-label="初回セットアップガイド">
+  <Card as="article" variant="outlined">
+    <div class="aq-stack aq-gap-3">
+      <div class="aq-cluster intro-head">
+        <div class="aq-stack aq-gap-1 header-text">
+          <h1 class="welcome-heading">poto へようこそ</h1>
+          <p class="aq-muted intro-sub">
+            使い始める前に、共有NGワード辞書・投稿先（Misskey / Mastodon /
+            X）・画像変換とファイル名を設定しましょう。各ステップは個別にスキップして後から設定できます。
+          </p>
+        </div>
+        <Button variant="text" size="sm" onClick={onboarding.skipAllAndStart}>
+          あとで設定する
+        </Button>
       </div>
-      <button
-        type="button"
-        class="transparent small"
-        onclick={onboarding.skipAllAndStart}
-      >
-        あとで設定する
-      </button>
+
+      <SegmentedButton
+        value={onboarding.step}
+        options={stepOptions}
+        size="sm"
+        ariaLabel="セットアップ手順"
+        onChange={(v) => onboarding.goToStep(v as OnboardingStepId)}
+      />
     </div>
+  </Card>
 
-    <!-- ステップインジケータ（配列定義から動的生成） -->
-    <nav class="group connected step-nav" aria-label="セットアップ手順">
-      {#each onboarding.steps as stepDef, idx (stepDef.id)}
-        <button
-          type="button"
-          class="small"
-          class:active={onboarding.step === stepDef.id}
-          aria-pressed={onboarding.step === stepDef.id}
-          aria-current={onboarding.step === stepDef.id ? "step" : undefined}
-          onclick={() => onboarding.goToStep(stepDef.id)}
-        >
-          <span>{idx + 1}. {stepDef.shortLabel}</span>
-        </button>
-      {/each}
-    </nav>
-  </article>
-
-  <!-- ステップ遷移アニメーションコンテナ -->
   <div class="wizard-stage">
     {#key onboarding.step}
       <div
-        class="wizard-step-motion"
-        class:is-forward={onboarding.transitionDirection === 1}
-        class:is-backward={onboarding.transitionDirection === -1}
-        class:is-reduced-motion={onboarding.draft.reduceMotion}
+        class={[
+          "wizard-step-motion",
+          onboarding.transitionDirection === 1 && "is-forward",
+          onboarding.transitionDirection === -1 && "is-backward",
+          onboarding.draft.reduceMotion && "is-reduced-motion",
+        ]}
       >
-        <!-- Step 1: AI文面フィルタのプロバイダ選択 -->
-        {#if onboarding.step === "ai"}
-          <article class="border step-card poto-stack">
-            <div class="step-title-block poto-stack">
-              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>AI文面フィルタの選択</h6>
-              <p class="guide-text">
-                投稿前に、書いた内容の要点を1〜2文でまとめて表示します。愚痴や不満は止めずにそのまま投稿し、特定の相手への誹謗中傷や個人情報の晒しなど、よほど攻撃的・危険な場合だけ<strong
-                  >revise（元の口調のまま攻撃部分を丸めた案）</strong
-                >や<strong>drop（非公開ログへ退避）</strong
-                >を提案します。まず利用する AI
-                方式を選んでください（ブラウザ組み込み AI
-                対応端末ではAPIキー不要で利用できます）。
-              </p>
-            </div>
-
-            <AiFilterSettingsSection
-              draft={onboarding.draft}
-              aiConfig={onboarding.aiConfig}
-              showGeminiKey={onboarding.showGeminiKey}
-              geminiCheck={onboarding.geminiCheck}
-              idPrefix="onb-ai"
-              onSelectProvider={onboarding.selectAiProvider}
-              onSelectStrictness={onboarding.setAiStrictness}
-              onSelectThinkingLevel={onboarding.setAiThinkingLevel}
-              onToggleGeminiKeyVisibility={onboarding.toggleGeminiKeyVisibility}
-              onVerifyGeminiKey={() => void onboarding.verifyGeminiKey()}
-            />
-
-            <nav class="wrap step-footer">
-              <button
-                type="button"
-                class="transparent small"
-                onclick={onboarding.nextStep}
-              >
-                スキップして次へ
-              </button>
-              <button type="button" class="small" onclick={onboarding.nextStep}>
-                <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                <i aria-hidden="true">arrow_forward</i>
-              </button>
-            </nav>
-          </article>
-        {/if}
-
-        <!-- Step 2: 前段ローカル共有 NG ワード辞書 -->
         {#if onboarding.step === "ngwords"}
-          <article class="border step-card poto-stack">
-            <div class="step-title-block poto-stack">
-              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>共有 NG ワード辞書（AI判定の前段・オフライン動作）</h6>
-              <p class="guide-text">
-                AI
-                判定より前に端末内で即時照合し、不適切表現や避けたい語句のうっかり投稿を防ぎます。既定の公開辞書（MIT
-                / Unlicense）はデフォルト ON で IndexedDB にキャッシュされます。
-              </p>
-            </div>
-
-            <NgWordSettingsSection
-              ngWords={onboarding.draft.ngWords}
-              ngConfig={onboarding.ngConfig}
-              idPrefix="onb-ng"
-              compact={true}
-            />
-
-            <nav class="wrap step-footer">
-              <button
-                type="button"
-                class="transparent small"
-                onclick={onboarding.prevStep}
-              >
-                <i aria-hidden="true">arrow_back</i>
-                <span>戻る</span>
-              </button>
-              <div class="row wrap tiny-space">
-                <button
-                  type="button"
-                  class="transparent small"
-                  onclick={onboarding.nextStep}
-                >
-                  スキップして次へ
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  onclick={onboarding.nextStep}
-                >
-                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i aria-hidden="true">arrow_forward</i>
-                </button>
+          <Card as="article" variant="outlined">
+            <div class="aq-stack aq-gap-4">
+              <div class="aq-stack aq-gap-2">
+                <div>
+                  <Badge value={onboarding.stepBadgeLabel} tone="primary" />
+                </div>
+                <h2 class="step-heading">
+                  共有 NG ワード辞書（オフライン即時照合）
+                </h2>
+                <p class="aq-muted guide-text">
+                  送信前に端末内で即時照合し、不適切表現や避けたい語句のうっかり投稿を防ぎます。既定の公開辞書（MIT
+                  / Unlicense）はデフォルト ON で IndexedDB
+                  にキャッシュされます。
+                </p>
               </div>
-            </nav>
-          </article>
+
+              <FieldNgWordSettings
+                bind:ngWords={onboarding.draft.ngWords}
+                ngConfig={onboarding.ngConfig}
+                idPrefix="onb-ng"
+                compact={true}
+              />
+
+              <nav class="aq-cluster step-footer" aria-label="ステップ移動">
+                <Button variant="text" size="sm" onClick={onboarding.nextStep}>
+                  スキップして次へ
+                </Button>
+                <Button
+                  variant="filled"
+                  size="sm"
+                  trailingIcon="arrow_forward"
+                  onClick={onboarding.nextStep}
+                >
+                  次へ（{onboarding.nextStepDef?.shortLabel}）
+                </Button>
+              </nav>
+            </div>
+          </Card>
         {/if}
 
-        <!-- Step 3 & 4: Misskey / Mastodon 連携設定 -->
         {#if onboarding.step === "misskey" || onboarding.step === "mastodon"}
           <OnboardingTargetSteps {onboarding} />
         {/if}
 
-        <!-- Step 4: X連携（任意・3モード選択） -->
         {#if onboarding.step === "x" && onboarding.xTarget}
-          {@const xt = onboarding.xTarget}
-          <article class="border step-card poto-stack">
-            <div class="step-title-block poto-stack">
-              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>X（旧Twitter）への共有（任意・後回しOK）</h6>
-              <p class="guide-text">
-                X へはログインや API 連携をせず、送信後に表示される「X
-                で共有」から端末の共有メニューで本文と画像を渡します。共有メニューで画像を渡せない端末（多くの
-                PC）では X
-                の投稿画面を開き、画像を保存・コピーして添付できます。添付上限は
-                4 枚・日本語は約 140 文字（280
-                ウェイト）です。使わない場合はスキップできます。
-              </p>
-            </div>
-
-            <label class="switch poto-switch">
-              <input type="checkbox" bind:checked={xt.enabled} />
-              <span>X を投稿先として有効にする</span>
-            </label>
-
-            <nav class="wrap step-footer">
-              <button
-                type="button"
-                class="transparent small"
-                onclick={onboarding.prevStep}
-              >
-                <i aria-hidden="true">arrow_back</i>
-                <span>戻る</span>
-              </button>
-              <div class="row wrap tiny-space">
-                <button
-                  type="button"
-                  class="transparent small"
-                  onclick={onboarding.skipXStep}
-                >
-                  Xをスキップ
-                </button>
-                <button
-                  type="button"
-                  class="small"
-                  onclick={onboarding.nextStep}
-                >
-                  <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-                  <i aria-hidden="true">arrow_forward</i>
-                </button>
+          <Card as="article" variant="outlined">
+            <div class="aq-stack aq-gap-4">
+              <div class="aq-stack aq-gap-2">
+                <div>
+                  <Badge value={onboarding.stepBadgeLabel} tone="primary" />
+                </div>
+                <h2 class="step-heading">
+                  X（旧Twitter）への共有（任意・後回しOK）
+                </h2>
+                <p class="aq-muted guide-text">
+                  X へはログインや API 連携をせず、送信後に表示される「X
+                  で共有」から端末の共有メニューで本文と画像を渡します。共有メニューで画像を渡せない端末（多くの
+                  PC）では X
+                  の投稿画面を開き、画像を保存・コピーして添付できます。添付上限は
+                  4 枚・日本語は約 140 文字（280
+                  ウェイト）です。使わない場合はスキップできます。
+                </p>
               </div>
-            </nav>
-          </article>
+
+              <Switch
+                bind:checked={onboarding.xTarget.enabled}
+                label="X を投稿先として有効にする"
+              />
+
+              <nav class="aq-cluster step-footer" aria-label="ステップ移動">
+                <Button
+                  variant="text"
+                  size="sm"
+                  icon="arrow_back"
+                  onClick={onboarding.prevStep}
+                >
+                  戻る
+                </Button>
+                <div class="aq-cluster aq-gap-2">
+                  <Button
+                    variant="text"
+                    size="sm"
+                    onClick={onboarding.skipXStep}
+                  >
+                    Xをスキップ
+                  </Button>
+                  <Button
+                    variant="filled"
+                    size="sm"
+                    trailingIcon="arrow_forward"
+                    onClick={onboarding.nextStep}
+                  >
+                    次へ（{onboarding.nextStepDef?.shortLabel}）
+                  </Button>
+                </div>
+              </nav>
+            </div>
+          </Card>
         {/if}
 
-        <!-- Step 6: 画像変換オプション ＆ 完了サマリー -->
         {#if onboarding.step === "media"}
-          <article class="border step-card poto-stack">
-            <div class="step-title-block poto-stack">
-              <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-              <h6>画像変換オプション ＆ セットアップ完了</h6>
-              <p class="guide-text">
-                送信前の画像変換（無変換 / WebP /
-                AVIF）を選択し、設定内容を確認して poto
-                を開始します。すべて後から「設定」モーダルで変更できます。
-              </p>
-            </div>
+          <Card as="article" variant="outlined">
+            <div class="aq-stack aq-gap-4">
+              <div class="aq-stack aq-gap-2">
+                <div>
+                  <Badge value={onboarding.stepBadgeLabel} tone="primary" />
+                </div>
+                <h2 class="step-heading">
+                  画像変換・送信ファイル名 ＆ セットアップ完了
+                </h2>
+                <p class="aq-muted guide-text">
+                  送信前の画像変換（無変換 / WebP /
+                  AVIF）と送信ファイル名ルールを選択し、設定内容を確認して poto
+                  を開始します。すべて後から「設定」で変更できます。
+                </p>
+              </div>
 
-            <ImageConvertSettingsSection
-              imageConvert={onboarding.draft.imageConvert}
-              idPrefix="onb-media"
-              onSelectFormat={onboarding.selectImageConvertFormat}
-              onSelectQualityMode={onboarding.selectImageQualityMode}
-            />
-
-            <div class="summary-box poto-stack">
-              <strong>現在のセットアップ内容</strong>
-              <ul class="poto-stack">
-                <li>AI文面フィルタ: {onboarding.aiSummaryLabel}</li>
-                <li>共有 NG ワード辞書: {onboarding.ngWordSummaryLabel}</li>
-                <li>画像変換: {onboarding.imageConvertSummaryLabel}</li>
-                <li>
-                  有効な投稿先:
-                  {onboarding.enabledTargetSummaries.length > 0
-                    ? onboarding.enabledTargetSummaries.join(" / ")
-                    : "なし（後からターゲットバーや設定でONにできます）"}
-                </li>
-              </ul>
-            </div>
-
-            <label class="switch poto-switch">
-              <input
-                type="checkbox"
-                bind:checked={onboarding.draft.reduceMotion}
+              <FieldImageConvertSettings
+                bind:imageConvert={onboarding.draft.imageConvert}
+                idPrefix="onb-media"
+                onSelectFormat={onboarding.selectImageConvertFormat}
+                onSelectQualityMode={onboarding.selectImageQualityMode}
+                onSelectFileNameMode={onboarding.selectImageFileNameMode}
               />
-              <span>画面遷移アニメーションを抑える（設定画面からも変更可）</span
-              >
-            </label>
 
-            <nav class="wrap step-footer">
-              <button
-                type="button"
-                class="transparent small"
-                onclick={onboarding.prevStep}
+              <Card
+                title="現在のセットアップ内容"
+                variant="filled"
+                headingLevel={3}
               >
-                <i aria-hidden="true">arrow_back</i>
-                <span>戻る</span>
-              </button>
-              <button type="button" onclick={onboarding.finishSetup}>
-                <i aria-hidden="true">check</i>
-                <span>セットアップを完了して使い始める</span>
-              </button>
-            </nav>
-          </article>
+                <ul class="summary-list aq-stack aq-gap-1">
+                  <li>共有 NG ワード辞書: {onboarding.ngWordSummaryLabel}</li>
+                  <li>
+                    画像・ファイル名: {onboarding.imageConvertSummaryLabel}
+                  </li>
+                  <li>
+                    有効な投稿先:
+                    {onboarding.enabledTargetSummaries.length > 0
+                      ? onboarding.enabledTargetSummaries.join(" / ")
+                      : "なし（後からターゲットバーや設定でONにできます）"}
+                  </li>
+                </ul>
+              </Card>
+
+              <Switch
+                bind:checked={onboarding.draft.reduceMotion}
+                label="画面遷移アニメーションを抑える（設定画面からも変更可）"
+              />
+
+              <nav class="aq-cluster step-footer" aria-label="ステップ完了操作">
+                <Button
+                  variant="text"
+                  size="sm"
+                  icon="arrow_back"
+                  onClick={onboarding.prevStep}
+                >
+                  戻る
+                </Button>
+                <Button
+                  variant="filled"
+                  icon="check"
+                  onClick={onboarding.finishSetup}
+                >
+                  セットアップを完了して使い始める
+                </Button>
+              </nav>
+            </div>
+          </Card>
         {/if}
       </div>
     {/key}
@@ -297,61 +245,26 @@
 </section>
 
 <style>
-  .onboarding-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-  }
-
-  .intro-card,
-  .step-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.95rem;
-    padding: 1.15rem 1.25rem;
-    border-radius: 1rem;
-  }
-
   .intro-head {
+    justify-content: space-between;
     align-items: flex-start;
-    gap: 0.65rem;
   }
 
   .header-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
+    flex: 1 1 16rem;
+    min-inline-size: 0;
   }
 
-  .header-text h5 {
-    font-size: 1.18rem;
+  .welcome-heading {
+    margin: 0;
+    font-size: 1.2rem;
     font-weight: 700;
   }
 
   .intro-sub {
+    margin: 0;
     font-size: 0.86rem;
     line-height: 1.55;
-    color: var(--on-surface-variant);
-  }
-
-  .step-nav {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0.2rem;
-    inline-size: 100%;
-  }
-
-  .step-nav > button {
-    min-width: 0;
-    padding-inline: 0.35rem;
-    font-size: 0.8rem;
-  }
-
-  .step-nav > button > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .wizard-stage {
@@ -359,11 +272,11 @@
   }
 
   .wizard-step-motion.is-forward {
-    animation: wizard-slide-forward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: wizard-slide-forward 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .wizard-step-motion.is-backward {
-    animation: wizard-slide-backward 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: wizard-slide-backward 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
   .wizard-step-motion.is-reduced-motion {
@@ -373,7 +286,7 @@
   @keyframes wizard-slide-forward {
     from {
       opacity: 0;
-      transform: translateX(20px);
+      transform: translateX(18px);
     }
     to {
       opacity: 1;
@@ -384,7 +297,7 @@
   @keyframes wizard-slide-backward {
     from {
       opacity: 0;
-      transform: translateX(-20px);
+      transform: translateX(-18px);
     }
     to {
       opacity: 1;
@@ -392,83 +305,29 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .wizard-step-motion.is-forward,
-    .wizard-step-motion.is-backward {
-      animation: none !important;
-    }
-  }
-
-  .step-title-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .step-badge {
-    align-self: flex-start;
-    padding: 0.16rem 0.55rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-    border-radius: 999px;
-  }
-
-  .step-title-block h6 {
-    font-size: 1.02rem;
+  .step-heading {
+    margin: 0;
+    font-size: 1.05rem;
     font-weight: 700;
   }
 
   .guide-text {
+    margin: 0;
     font-size: 0.88rem;
     line-height: 1.6;
-    color: var(--on-surface-variant);
   }
 
-  .summary-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.85rem 1rem;
+  .summary-list {
+    margin: 0;
+    padding-inline-start: 1.2rem;
     font-size: 0.85rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.75rem;
-  }
-
-  .summary-box ul {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    padding-left: 1.2rem;
     color: var(--on-surface-variant);
   }
 
   .step-footer {
     justify-content: space-between;
-    gap: 0.5rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--outline-variant);
-    border-radius: 0;
-  }
-
-  @media (max-width: 600px) {
-    .intro-card,
-    .step-card {
-      padding: 0.95rem;
-    }
-
-    .step-nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.25rem;
-    }
-
-    .step-nav > button {
-      flex: 1 1 auto;
-      padding-inline: 0.5rem;
-    }
+    align-items: center;
+    padding-block-start: var(--aq-space-3);
+    border-block-start: 1px solid var(--outline-variant);
   }
 </style>

@@ -1,376 +1,283 @@
 <script lang="ts">
-  import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes";
+  import {
+    Card,
+    Chip,
+    NumberInput,
+    RadioGroup,
+    SegmentedButton,
+    Slider,
+    Switch,
+    TextInput,
+  } from "aquarim/svelte";
+  import type { RadioOption, SegmentedItem } from "aquarim/svelte";
+  import {
+    DEFAULT_MEDIA_FILENAME_TEMPLATE,
+    formatMediaFileName,
+    MEDIA_FILENAME_PRESETS,
+  } from "../core/mediaExifDate.ts";
+  import type { LocalDateTimeParts } from "../core/mediaExifDate.ts";
+  import { IMAGE_FORMAT_OPTIONS } from "../core/mediaTypes.ts";
   import type {
     ImageConvertFormat,
     ImageConvertQualityMode,
     ImageConvertSettings,
-  } from "../core/types";
+    ImageFileNameMode,
+  } from "../core/types.ts";
 
   interface ImageConvertSettingsSectionProps {
     imageConvert: ImageConvertSettings;
     idPrefix?: string;
     onSelectFormat: (format: ImageConvertFormat) => void;
     onSelectQualityMode?: (mode: ImageConvertQualityMode) => void;
+    onSelectFileNameMode?: (mode: ImageFileNameMode) => void;
   }
 
   let {
-    imageConvert,
-    idPrefix = "media",
+    imageConvert = $bindable(),
+    idPrefix: _idPrefix = "media",
     onSelectFormat,
     onSelectQualityMode,
+    onSelectFileNameMode,
   }: ImageConvertSettingsSectionProps = $props();
 
-  function selectQualityMode(mode: ImageConvertQualityMode): void {
+  const FORMAT_BADGES: Readonly<Record<ImageConvertFormat, string>> = {
+    none: "最速",
+    webp: "バランス",
+    avif: "最小サイズ",
+  };
+
+  const formatOptions: readonly RadioOption[] = IMAGE_FORMAT_OPTIONS.map(
+    (opt) => ({
+      value: opt.format,
+      label: opt.label,
+      description: `${opt.description}（${opt.traits}）`,
+      badge: FORMAT_BADGES[opt.format],
+    }),
+  );
+
+  const qualityModeOptions: readonly SegmentedItem[] = [
+    { value: "manual", label: "手動品質指定" },
+    { value: "auto", label: "自動最適化（SSIM 探索）" },
+  ];
+
+  const fileNameModeOptions: readonly SegmentedItem[] = [
+    { value: "original", label: "元のファイル名通り" },
+    { value: "template", label: "Exif日時・任意の形式" },
+  ];
+
+  const SAMPLE_DATETIME: LocalDateTimeParts = {
+    year: "2027",
+    month: "01",
+    day: "02",
+    hours: "14",
+    minutes: "35",
+    seconds: "09",
+    subSec3: "482",
+    source: "exif",
+  };
+
+  const previewExt = $derived(
+    imageConvert.format === "none" ? "avif" : imageConvert.format,
+  );
+
+  const fileNamePreview = $derived(
+    formatMediaFileName({
+      mode: imageConvert.fileNameMode,
+      template: imageConvert.fileNameTemplate,
+      targetType: "misskey",
+      extension: previewExt,
+      originalName: "DSC_0042.avif",
+      dateTime: SAMPLE_DATETIME,
+      index: 0,
+      totalCount: 2,
+    }),
+  );
+
+  function handleFormatChange(val: string): void {
+    if (val === "none" || val === "webp" || val === "avif") {
+      onSelectFormat(val);
+    }
+  }
+
+  function selectQualityMode(val: string): void {
+    if (val !== "manual" && val !== "auto") return;
     if (onSelectQualityMode) {
-      onSelectQualityMode(mode);
+      onSelectQualityMode(val);
       return;
     }
-    imageConvert.qualityMode = mode;
-    if (mode === "auto") {
+    imageConvert.qualityMode = val;
+    if (val === "auto") {
       imageConvert.webpLossless = false;
     }
   }
+
+  function selectFileNameMode(val: string): void {
+    if (val !== "original" && val !== "template") return;
+    if (onSelectFileNameMode) {
+      onSelectFileNameMode(val);
+      return;
+    }
+    imageConvert.fileNameMode = val;
+  }
 </script>
 
-<!-- 画像変換オプション選択（無変換 / WebP / AVIF） -->
-<div class="media-settings poto-stack">
-  <div class="format-cards" role="radiogroup" aria-label="画像変換形式の選択">
-    {#each IMAGE_FORMAT_OPTIONS as opt (opt.format)}
-      {@const selected = imageConvert.format === opt.format}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={selected}
-        class="format-card poto-stack"
-        class:is-selected={selected}
-        onclick={() => onSelectFormat(opt.format)}
-      >
-        <div class="row tiny-space card-top">
-          <i class="radio-icon" aria-hidden="true">
-            {selected ? "radio_button_checked" : "radio_button_unchecked"}
-          </i>
-          <strong class="max">{opt.label}</strong>
-          {#if opt.format === "none"}
-            <span class="badge-tag">最速</span>
-          {:else if opt.format === "webp"}
-            <span class="badge-tag">バランス</span>
-          {:else}
-            <span class="badge-tag">最小サイズ</span>
-          {/if}
-        </div>
-        <p class="card-desc">{opt.description}</p>
-        <span class="card-traits">{opt.traits}</span>
-      </button>
-    {/each}
-  </div>
+<div class="aq-stack aq-gap-4">
+  <RadioGroup
+    value={imageConvert.format}
+    options={formatOptions}
+    variant="card"
+    label="画像変換形式"
+    onChange={handleFormatChange}
+  />
 
-  <!-- WebP / AVIF 品質決定方式（手動固定 / ab-av1 方式 SSIM 自動探索） -->
   {#if imageConvert.format === "webp" || imageConvert.format === "avif"}
-    <div class="param-box poto-stack">
-      <div class="slider-block poto-stack">
-        <span class="mini-label">品質最適化モード</span>
-        <nav class="group connected mode-nav" aria-label="画像品質モード">
-          <button
-            type="button"
-            class="small"
-            class:active={imageConvert.qualityMode !== "auto"}
-            aria-pressed={imageConvert.qualityMode !== "auto"}
-            onclick={() => selectQualityMode("manual")}
-          >
-            手動品質指定
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={imageConvert.qualityMode === "auto"}
-            aria-pressed={imageConvert.qualityMode === "auto"}
-            onclick={() => selectQualityMode("auto")}
-          >
-            自動最適化（SSIM 探索）
-          </button>
-        </nav>
-      </div>
+    <Card title="画質・圧縮パラメータ" headingLevel={4}>
+      <div class="aq-stack aq-gap-4">
+        <SegmentedButton
+          value={imageConvert.qualityMode === "auto" ? "auto" : "manual"}
+          options={qualityModeOptions}
+          label="品質最適化モード"
+          onChange={selectQualityMode}
+        />
 
-      {#if imageConvert.qualityMode === "auto"}
-        <div class="slider-block poto-stack">
-          <div class="row slider-head">
-            <label for={`${idPrefix}-target-ssim`} class="max mini-label">
-              目標 SSIM（YCbCr 重み付き構造類似度・0.75〜0.99）
-            </label>
-            <span class="mono-val">{imageConvert.targetSsim.toFixed(2)}</span>
-          </div>
-          <input
-            id={`${idPrefix}-target-ssim`}
-            type="range"
+        {#if imageConvert.qualityMode === "auto"}
+          <Slider
+            bind:value={imageConvert.targetSsim}
             min={0.75}
             max={0.99}
             step={0.01}
-            bind:value={imageConvert.targetSsim}
+            label="目標 SSIM（YCbCr 重み付き構造類似度・0.75〜0.99）"
+            description="推奨: 0.95。縮小プロキシ（長辺 1024px）で二分探索を行い、目標画質を保てる最小品質を自動選定します。"
           />
-          <span class="field-hint">
-            推奨: 0.95。縮小プロキシ（長辺 1024px{imageConvert.format === "avif"
-              ? "・speed 8 高速探索"
-              : ""}）で 3〜4
-            段階の二分探索を行い、目標画質を保てる最小品質を自動選定します。
-          </span>
-        </div>
 
-        <div class="field label border">
-          <input
-            id={`${idPrefix}-max-size-kb`}
-            class="active"
-            type="number"
+          <NumberInput
+            bind:value={imageConvert.maxFileSizeKb}
             min={0}
             max={51200}
             step={64}
-            bind:value={imageConvert.maxFileSizeKb}
-            placeholder="0（無制限）"
+            unit="KB"
+            label="最大ファイルサイズ上限（0 で無制限）"
+            description="例: 4096 (4MB)。フル解像度エンコードが上限を超えた場合のみ品質を減衰して再エンコード（最大2回）します。"
           />
-          <label class="active" for={`${idPrefix}-max-size-kb`}>
-            最大ファイルサイズ上限 (KB・0 で無制限)
-          </label>
-        </div>
-        <span class="field-hint">
-          例: 4096 (4MB) や 5120
-          (5MB)。本番フル解像度エンコードが上限を超えた場合のみ品質を減衰して再エンコード（最大
-          2 回）します。
-        </span>
 
-        {#if imageConvert.format === "avif"}
-          <div class="slider-block poto-stack">
-            <div class="row slider-head">
-              <label for={`${idPrefix}-avif-speed`} class="max mini-label">
-                本番エンコード速度（0: 高圧縮/低速 〜 10: 最速）
-              </label>
-              <span class="mono-val">{imageConvert.avifSpeed}</span>
-            </div>
-            <input
-              id={`${idPrefix}-avif-speed`}
-              type="range"
+          {#if imageConvert.format === "avif"}
+            <Slider
+              bind:value={imageConvert.avifSpeed}
               min={0}
               max={10}
               step={1}
-              bind:value={imageConvert.avifSpeed}
+              label="本番エンコード速度（0: 高圧縮/低速 〜 10: 最速）"
+              description="推奨: 6。品質探索時のみ高速プリセット (speed 8) を使い、本番エンコードにはこの速度を適用します。"
             />
-            <span class="field-hint">
-              推奨: 6。品質探索時のみ高速プリセット (speed 8)
-              を使い、本番エンコードにはこの速度を適用します。
-            </span>
-          </div>
-        {/if}
-      {:else if imageConvert.format === "webp"}
-        <label class="switch poto-switch">
-          <input type="checkbox" bind:checked={imageConvert.webpLossless} />
-          <span>ロスレス圧縮（画質劣化ゼロ・容量はやや大きめ）</span>
-        </label>
+          {/if}
+        {:else if imageConvert.format === "webp"}
+          <Switch
+            bind:checked={imageConvert.webpLossless}
+            label="ロスレス圧縮（画質劣化ゼロ・容量はやや大きめ）"
+          />
 
-        <div class="slider-block poto-stack">
-          <div class="row slider-head">
-            <label for={`${idPrefix}-webp-quality`} class="max mini-label">
-              WebP 品質（1〜100）
-            </label>
-            <span class="mono-val">
-              {imageConvert.webpLossless
-                ? "ロスレス"
-                : `${imageConvert.webpQuality}`}
-            </span>
-          </div>
-          <input
-            id={`${idPrefix}-webp-quality`}
-            type="range"
+          <Slider
+            bind:value={imageConvert.webpQuality}
             min={1}
             max={100}
             step={1}
             disabled={imageConvert.webpLossless}
-            bind:value={imageConvert.webpQuality}
+            label="WebP 品質（1〜100）"
+            description="推奨: 80〜85。ロスレス OFF 時は数値を下げるほど軽くなります。"
           />
-          <span class="field-hint">
-            推奨: 80〜85。ロスレス OFF 時は数値を下げるほど軽くなります。
-          </span>
-        </div>
-      {:else}
-        <div class="slider-block poto-stack">
-          <div class="row slider-head">
-            <label for={`${idPrefix}-avif-quality`} class="max mini-label">
-              AVIF 品質（1〜100）
-            </label>
-            <span class="mono-val">{imageConvert.avifQuality}</span>
-          </div>
-          <input
-            id={`${idPrefix}-avif-quality`}
-            type="range"
+        {:else}
+          <Slider
+            bind:value={imageConvert.avifQuality}
             min={1}
             max={100}
             step={1}
-            bind:value={imageConvert.avifQuality}
+            label="AVIF 品質（1〜100）"
+            description="推奨: 60〜75。AVIF は 65 前後でも高画質かつ大幅に軽量化されます。"
           />
-          <span class="field-hint">
-            推奨: 60〜75。AVIF は 65 前後でも高画質かつ大幅に軽量化されます。
-          </span>
-        </div>
 
-        <div class="slider-block poto-stack">
-          <div class="row slider-head">
-            <label for={`${idPrefix}-avif-speed`} class="max mini-label">
-              エンコード速度（0: 高圧縮/低速 〜 10: 最速）
-            </label>
-            <span class="mono-val">{imageConvert.avifSpeed}</span>
-          </div>
-          <input
-            id={`${idPrefix}-avif-speed`}
-            type="range"
+          <Slider
+            bind:value={imageConvert.avifSpeed}
             min={0}
             max={10}
             step={1}
-            bind:value={imageConvert.avifSpeed}
+            label="エンコード速度（0: 高圧縮/低速 〜 10: 最速）"
+            description="推奨: 6。値を大きくすると変換時間が短くなり、小さくするとさらにファイルサイズを抑えます。"
           />
-          <span class="field-hint">
-            推奨:
-            6。値を大きくすると変換時間が短くなり、小さくするとさらにファイルサイズを抑えます。
-          </span>
-        </div>
-      {/if}
-    </div>
+        {/if}
+      </div>
+    </Card>
   {/if}
 
-  <p class="field-hint">
-    {#if imageConvert.format === "none"}
-      添付された元のファイル名とバイナリをそのまま送信します（Misskey では AVIF
-      を無変換維持）。
-    {:else}
-      変換後の出力ファイル名は <code
-        >{"{sns}_YYYYMMDD_HHmmss."}{imageConvert.format}</code
-      >（複数枚時は連番）になり、複数 SNS 同時投稿でも WASM
-      変換は1回だけ実行して共有します。動画・アニメーション GIF・既に
-      AVIF（AVIF指定時）は自動で無変換保護されます。
-    {/if}
-  </p>
+  <Card
+    title="送信時のファイル名"
+    subtitle="元のファイル名維持、または Exif ローカル撮影日時からの自動生成を選べます（無変換送信時も有効）"
+    headingLevel={4}
+  >
+    <div class="aq-stack aq-gap-3">
+      <SegmentedButton
+        value={imageConvert.fileNameMode}
+        options={fileNameModeOptions}
+        label="ファイル名の付け方"
+        onChange={selectFileNameMode}
+      />
+
+      {#if imageConvert.fileNameMode === "template"}
+        <div class="aq-stack aq-gap-2">
+          <span class="preset-caption aq-muted">プリセットから選択:</span>
+          <div class="aq-cluster aq-gap-2">
+            {#each MEDIA_FILENAME_PRESETS as preset (preset.id)}
+              <Chip
+                label={preset.label}
+                selected={imageConvert.fileNameTemplate.trim() ===
+                  preset.template}
+                title={preset.example}
+                onClick={() => {
+                  imageConvert.fileNameTemplate = preset.template;
+                }}
+              />
+            {/each}
+          </div>
+        </div>
+
+        <TextInput
+          bind:value={imageConvert.fileNameTemplate}
+          label="ファイル名テンプレート（拡張子は自動付与）"
+          placeholder={DEFAULT_MEDIA_FILENAME_TEMPLATE}
+          description="利用可能: {'{sns}'} (小文字SNS名) / {'{SNS}'} (大文字SNS名) / {'{YYYYMMDD}'} / {'{HHMMSS}'} / {'{3f}'} (ミリ秒3桁) / {'{YYYY}'}, {'{MM}'}, {'{DD}'}, {'{HH}'}, {'{mm}'}, {'{ss}'} / {'{seq}'} (連番01..) / {'{orig}'} (元の名前)。画像の Exif 撮影日時（ローカル時刻）を最優先で読み取り、Exif が無い場合はファイルの更新日時を使用します。"
+          clearable
+        />
+      {/if}
+
+      <div class="preview-box aq-cluster aq-gap-2">
+        <span class="aq-muted preview-label">Misskey 送信時の出力例:</span>
+        <code class="aq-mono preview-code">{fileNamePreview}</code>
+      </div>
+    </div>
+  </Card>
 </div>
 
 <style>
-  .media-settings {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    min-width: 0;
-  }
-
-  .format-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-  }
-
-  .format-card {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.32rem;
-    inline-size: 100%;
-    block-size: auto;
-    min-block-size: 0;
-    margin: 0;
-    padding: 0.75rem 0.9rem;
-    text-align: left;
-    white-space: normal;
-    color: var(--on-surface);
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
-  }
-
-  .format-card:active {
-    border-radius: 0.85rem !important;
-  }
-
-  .format-card.is-selected {
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 32%,
-      var(--surface-container)
-    );
-    border-color: var(--primary);
-  }
-
-  .card-top {
-    align-items: center;
-    font-size: 0.9rem;
-  }
-
-  .radio-icon {
-    font-size: 1.15rem;
-    color: var(--primary);
-  }
-
-  .badge-tag {
-    padding: 0.1rem 0.45rem;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
-  .card-desc {
-    font-size: 0.81rem;
-    line-height: 1.5;
-    color: var(--on-surface-variant);
-  }
-
-  .card-traits {
-    font-size: 0.73rem;
-    color: var(--on-surface-variant);
-    opacity: 0.9;
-  }
-
-  .param-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 0.8rem 0.95rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
-  }
-
-  .slider-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-  }
-
-  .slider-head {
-    align-items: center;
-  }
-
-  .mini-label {
+  .preset-caption {
     font-size: 0.78rem;
     font-weight: 600;
-    color: var(--on-surface-variant);
   }
 
-  .mono-val {
-    font-family: var(--font-mono);
+  .preview-box {
+    align-items: center;
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-sm);
+  }
+
+  .preview-label {
+    font-size: 0.8rem;
+  }
+
+  .preview-code {
     font-size: 0.82rem;
     font-weight: 700;
+    overflow-wrap: anywhere;
     color: var(--primary);
-  }
-
-  .slider-block input[type="range"] {
-    inline-size: 100%;
-    accent-color: var(--primary);
-  }
-
-  .mode-nav {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .field-hint {
-    font-size: 0.76rem;
-    line-height: 1.5;
-    white-space: normal;
-    color: var(--on-surface-variant);
   }
 </style>

@@ -1,15 +1,93 @@
 <script lang="ts">
-  import { BarTitle } from "@ankred/toolkit-ui/svelte";
+  import { isEditableTarget, isImeComposing } from "aquarim";
+  import { BarTitle, TectPane, TectShell, ToastRegion } from "aquarim/svelte";
+  import type { TitlebarAction, TitlebarBadge } from "aquarim/svelte";
   import { onDestroy, onMount } from "svelte";
   import BarTarget from "./components/BarTarget.svelte";
   import DialogConfirm from "./components/DialogConfirm.svelte";
   import DialogSettings from "./components/DialogSettings.svelte";
+  import { preferenceToThemeMode } from "./core/themeService.ts";
   import { AppState } from "./states/appState.svelte.ts";
   import Compose from "./views/Compose.svelte";
   import Onboarding from "./views/Onboarding.svelte";
   import PrivateLogs from "./views/PrivateLogs.svelte";
 
   const app = new AppState();
+
+  const resolvedThemeMode = $derived(
+    preferenceToThemeMode(app.settings.themePreference),
+  );
+
+  // AI プロバイダを明示選択している利用者のみタイトルバーにワンクリック切替バッジを表示する（既定 OFF 時は非表示）
+  const titlebarBadges = $derived<readonly TitlebarBadge[]>(
+    app.settings.aiProvider === "none"
+      ? []
+      : [
+          {
+            id: "ai-filter-toggle",
+            label: app.isAiFilterEffectivelyEnabled ? "AI ON" : "AI OFF",
+            icon: app.isAiFilterEffectivelyEnabled ? "auto_awesome" : "block",
+            tone: app.isAiFilterEffectivelyEnabled ? "primary" : "neutral",
+            title: app.isAiFilterEffectivelyEnabled
+              ? "AIフィルタ ON（クリックでOFFに切替）"
+              : "AIフィルタ OFF（クリックでONに切替）",
+            ariaLabel: app.isAiFilterEffectivelyEnabled
+              ? "AIフィルタを OFF に切り替える"
+              : "AIフィルタを ON に切り替える",
+            onClick: app.handleToggleAiFilter,
+          },
+        ],
+  );
+
+  const titlebarActions = $derived<readonly TitlebarAction[]>([
+    {
+      id: "open-settings",
+      icon: "settings",
+      label: "設定",
+      variant: "chip",
+      title: "設定を開く (Ctrl+,)",
+      ariaLabel: "設定を開く",
+      active: app.settingsOpen,
+      onClick: () => app.openSettings(),
+    },
+  ]);
+
+  function handleGlobalKeyDown(event: KeyboardEvent): void {
+    if (event.defaultPrevented || isImeComposing(event)) {
+      return;
+    }
+
+    if ((event.ctrlKey || event.metaKey) && event.key === ",") {
+      if (app.confirmDialog !== null) return;
+      event.preventDefault();
+      if (app.settingsOpen) {
+        app.closeSettings();
+      } else {
+        app.openSettings();
+      }
+      return;
+    }
+
+    if (
+      event.key === "/" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !app.settingsOpen &&
+      app.confirmDialog === null &&
+      !isEditableTarget(event.target)
+    ) {
+      if (app.activeView === "private_logs") {
+        const searchInput = document.querySelector<HTMLInputElement>(
+          'input[type="search"]',
+        );
+        if (searchInput) {
+          event.preventDefault();
+          searchInput.focus();
+        }
+      }
+    }
+  }
 
   onMount(() => {
     void app.initialize();
@@ -18,95 +96,80 @@
   onDestroy(app.destroy);
 </script>
 
-<!-- インストール版 PWA（Window Controls Overlay 有効時）向け共通アプリタイトルバー -->
-<BarTitle
-  title={__APP_TITLE__}
-  version={__APP_VERSION__}
-  icon="send"
-  titleAlign="left"
-  visibility="auto"
-/>
+<svelte:window onkeydown={handleGlobalKeyDown} />
 
-<!-- アプリケーション全体レイアウト -->
-<div
-  class="app-shell poto-stack"
-  inert={app.settingsOpen || app.confirmDialog !== null}
->
-  <!-- ヘッダーおよび投稿先ターゲットバー -->
-  <BarTarget
-    chips={app.targetChips}
-    activeView={app.activeView}
-    privateLogCount={app.privateLogCount}
-    enableAiFilter={app.isAiFilterEffectivelyEnabled}
-    themeIcon={app.themeIcon}
-    themeLabel={app.themeLabel}
-    onToggleChip={app.handleToggleChip}
-    onToggleAiFilter={app.handleToggleAiFilter}
-    onCycleTheme={app.handleCycleTheme}
-    onChangeView={app.handleChangeView}
-    onOpenSettings={app.openSettings}
-  />
+<TectShell skipToId="poto-main">
+  {#snippet titlebar()}
+    <BarTitle
+      title={__APP_TITLE__}
+      subtitle="Poto Or Tuck Off"
+      version={__APP_VERSION__}
+      icon="send"
+      titleAlign="left"
+      visibility="always"
+      position="flow"
+      badges={titlebarBadges}
+      actions={titlebarActions}
+      showThemeToggle={true}
+      themeMode={resolvedThemeMode}
+      onToggleTheme={app.handleCycleTheme}
+    />
+  {/snippet}
 
-  <!-- メインコンテンツ領域 -->
-  <main class="main-content poto-stack">
-    <!-- 通知バナー -->
-    {#if app.noticeBanner}
-      <article
-        class="border row wrap tiny-space notice-banner"
-        class:is-warning={app.noticeBanner.tone === "warning"}
-        class:is-success={app.noticeBanner.tone === "success"}
-        role="status"
-      >
-        <span class="max notice-text">{app.noticeBanner.text}</span>
-        {#if app.noticeBanner.actionLabel && app.noticeBanner.onAction}
-          <button
-            type="button"
-            class="border small notice-action"
-            onclick={app.noticeBanner.onAction}
-          >
-            <i aria-hidden="true">undo</i>
-            <span>{app.noticeBanner.actionLabel}</span>
-          </button>
-        {/if}
-        <button
-          type="button"
-          class="circle transparent small"
-          aria-label="通知を閉じる"
-          onclick={app.handleDismissNotice}
-        >
-          <i aria-hidden="true">close</i>
-        </button>
-      </article>
-    {/if}
+  <TectPane id="poto-main" as="main" maxWidth="standard">
+    <div class="poto-workspace aq-stack aq-gap-4">
+      {#if app.activeView !== "onboarding"}
+        <BarTarget
+          chips={app.targetChips}
+          activeView={app.activeView}
+          privateLogCount={app.privateLogCount}
+          onToggleChip={app.handleToggleChip}
+          onChangeView={app.handleChangeView}
+          onOpenSettings={() => app.openSettings("targets")}
+        />
+      {/if}
 
-    <!-- 画面ビュー切替 -->
-    {#if app.activeView === "onboarding"}
-      {#key app.onboardingKey}
-        <Onboarding {app} initialStep={app.onboardingInitialStep} />
-      {/key}
-    {:else if app.activeView === "compose"}
-      <Compose {app} />
-    {:else}
-      <PrivateLogs {app} />
-    {/if}
-  </main>
-</div>
+      {#if app.activeView === "onboarding"}
+        {#key app.onboardingKey}
+          <Onboarding {app} initialStep={app.onboardingInitialStep} />
+        {/key}
+      {:else if app.activeView === "compose"}
+        <Compose {app} />
+      {:else}
+        <PrivateLogs {app} />
+      {/if}
+    </div>
+  </TectPane>
+</TectShell>
 
-<!-- 設定モーダル -->
 <DialogSettings
-  open={app.settingsOpen}
+  bind:open={app.settingsOpen}
+  bind:activeCategoryId={app.settingsCategoryId}
   suspendEscape={app.confirmDialog !== null}
   settings={app.settings}
   storagePersisted={app.storagePersisted}
   onSave={app.handleSaveSettings}
   onPersistSilently={app.handlePersistSettingsSilently}
   onNgWordCachesUpdated={app.handleNgWordCachesUpdated}
-  onOpenOnboarding={() => app.openOnboarding("ai")}
-  onRequestClose={app.requestCloseSettings}
+  onOpenOnboarding={() => app.openOnboarding("ngwords")}
+  onRequestDiscardConfirm={(onDiscard, onKeepEditing) => {
+    app.confirmDialog = {
+      title: "未保存の設定変更を破棄しますか？",
+      message:
+        "設定ダイアログ内に保存されていない変更があります。このまま閉じると編集内容は失われます。",
+      details: [],
+      confirmLabel: "変更を破棄して閉じる",
+      tone: "warning",
+      onConfirm: () => {
+        app.confirmDialog = null;
+        onDiscard();
+      },
+    };
+    onKeepEditing();
+  }}
   onClose={app.closeSettings}
 />
 
-<!-- 枚数上限超過・全削除の確認ダイアログ -->
 <DialogConfirm
   open={app.confirmDialog !== null}
   title={app.confirmDialog?.title ?? ""}
@@ -118,70 +181,17 @@
   onCancel={app.handleCancelDialog}
 />
 
+<ToastRegion store={app.toasts} />
+
 <style>
-  .app-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
+  .poto-workspace {
     inline-size: 100%;
-    max-inline-size: 780px;
-    min-width: 0;
-    min-block-size: 100dvh;
-    margin: 0 auto;
-    /* ノッチ・ステータスバーと、ウィンドウ操作部を重ねた PWA 表示（Window Controls Overlay）のタイトルバー領域を避ける */
-    padding-block-start: max(
-      1rem,
-      env(safe-area-inset-top),
-      calc(var(--ank-titlebar-height, 0px) + 0.5rem),
-      env(titlebar-area-height, 0px)
-    );
-    padding-block-end: max(2rem, env(safe-area-inset-bottom));
-    padding-inline-start: max(1rem, env(safe-area-inset-left));
-    padding-inline-end: max(1rem, env(safe-area-inset-right));
-    overflow-x: clip;
-  }
-
-  .main-content {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    min-width: 0;
-    padding: 0;
-    overflow: visible;
-  }
-
-  .notice-banner {
-    padding: 0.55rem 0.75rem 0.55rem 0.95rem;
-    font-size: 0.86rem;
-    color: var(--on-surface-variant);
-    border-radius: 0.85rem;
-  }
-
-  .notice-text {
-    min-width: 0;
-  }
-
-  .notice-action {
-    flex-shrink: 0;
-  }
-
-  .notice-banner.is-success {
-    color: var(--on-surface);
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 32%,
-      var(--surface-container-low)
-    );
-    border-color: var(--primary);
-  }
-
-  .notice-banner.is-warning {
-    color: var(--poto-amber);
-    background: color-mix(
-      in srgb,
-      var(--poto-amber) 12%,
-      var(--surface-container-low)
-    );
-    border-color: var(--poto-amber);
+    min-inline-size: 0;
+    max-inline-size: 48rem;
+    margin-inline: auto;
+    padding-block: var(--aq-space-3)
+      max(var(--aq-space-8), env(safe-area-inset-bottom, 0px));
+    padding-inline: max(var(--aq-space-3), env(safe-area-inset-left, 0px))
+      max(var(--aq-space-3), env(safe-area-inset-right, 0px));
   }
 </style>

@@ -10,14 +10,14 @@
 
 ## 2. プロジェクト概要とディレクトリ構成
 
-**poto**（_Poto Or Tuck Off_）は、SNS 投稿前のローカル NG ワード辞書＋AI 文面フィルタリングと、AVIF 維持・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA です（Svelte 5 + TypeScript + Vite + Bun + Cloudflare Workers、ライセンス: `GPL-3.0-only`）。
+**poto**（_Poto Or Tuck Off_）は、SNS 投稿前のローカル NG ワード辞書＋任意の AI 文面フィルタリング（既定 OFF）と、AVIF 維持・Exif 日時ファイル名設定・SSIM 自動品質最適化対応のマルチポスト（Misskey / Mastodon / X）を行う個人向け PWA です（Svelte 5 + TypeScript + `aquarim` + Vite + Bun + Cloudflare Workers、ライセンス: `GPL-3.0-only`）。
 
 - `README.md`: 利用者向け概要・使い方（アプリ内蔵表示の正本）
 - `README/USAGE.md`: 利用マニュアル（各連携セットアップ・トラブルシューティング）
-- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB / LocalStorage 永続化（`storage*.ts`）、AI フィルタプロバイダ抽象化（`ai*.ts`）、Aho-Corasick 前段 NG ワード辞書（`filter*.ts`）、WASM 画像変換・YCbCr SSIM 自動品質探索（`media*.ts`）、各 SNS 投稿アダプタ（`target*.ts`）
+- `src/core/`: ドメイン型定義（`types.ts`）、IndexedDB / LocalStorage 永続化・宣言的スキーマ正規化（`storage*.ts`）、AI フィルタプロバイダ抽象化（`ai*.ts`）、Aho-Corasick 前段 NG ワード辞書（`filter*.ts`）、WASM 画像変換・Exif ローカル日時抽出・YCbCr SSIM 自動品質探索（`media*.ts`）、各 SNS 投稿アダプタ（`target*.ts`）、`aquarim` テーマ・カスタムアイコン管理（`themeService.ts`）
 - `src/states/`: Svelte 5 Runes 状態管理（`appState.svelte.ts`, `settingsState.svelte.ts`, `onboardingState.svelte.ts`, `featureConfigState.svelte.ts`, `sendState.svelte.ts`）
-- `src/components/`: 汎用 UI 部品（`BarTarget.svelte`, `DialogConfirm.svelte`, `DialogSettings.svelte`, `DialogSettingsGuide.svelte`, `FieldSend.svelte`, `FieldAiFilterSettings.svelte`, `FieldImageConvertSettings.svelte`, `FieldNgWordSettings.svelte`）
-- `src/views/`: 画面単位コンポーネント（`Compose.svelte`, `Compose*.svelte`, `PrivateLogs.svelte`, `Onboarding.svelte`）
+- `src/components/`: 汎用 UI 部品（`BarTarget.svelte`, `DialogConfirm.svelte`, `DialogSettings.svelte`, `DialogSettingsGuide.svelte`, `FieldSend.svelte`, `FieldSendLightbox.svelte`, `FieldTargetSettings.svelte`, `FieldAiFilterSettings.svelte`, `FieldImageConvertSettings.svelte`, `FieldNgWordSettings.svelte`）
+- `src/views/`: 画面単位コンポーネント（`Compose.svelte`, `Compose*.svelte`, `PrivateLogs.svelte`, `Onboarding.svelte`, `OnboardingTargetSteps.svelte`）
 
 ---
 

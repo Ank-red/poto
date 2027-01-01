@@ -4,15 +4,18 @@ import {
   installMockLocalStorage,
   mockFetchSequence,
 } from "@ankred/toolkit-dev/testing";
-import { DraftSyncController } from "../src/core/storageDraftSync";
-import { SettingsService } from "../src/core/storageSettings";
-import { MastodonTargetService } from "../src/core/targetMastodon";
+import { DraftSyncController } from "../src/core/storageDraftSync.ts";
+import {
+  createDefaultSettings,
+  SettingsService,
+} from "../src/core/storageSettings.ts";
+import { MastodonTargetService } from "../src/core/targetMastodon.ts";
 import {
   MisskeyTargetService,
   resolveValidatedMiAuthSessionId,
-} from "../src/core/targetMisskey";
-import { XTargetService } from "../src/core/targetX";
-import type { PostTarget } from "../src/core/types";
+} from "../src/core/targetMisskey.ts";
+import { XTargetService } from "../src/core/targetX.ts";
+import type { PostTarget } from "../src/core/types.ts";
 
 let fetchMock: ReturnType<typeof mockFetchSequence> | null = null;
 let storageMock: ReturnType<typeof installMockLocalStorage> | null = null;
@@ -138,7 +141,7 @@ describe("[PT-07] リモート SNS URL の https 強制・SSRF 拒否・localSto
     };
 
     const service = new SettingsService();
-    const defaults = service.createDefaultSettings();
+    const defaults = createDefaultSettings();
     expect(service.saveSettings(defaults)).toBe(false);
   });
 });
@@ -207,7 +210,7 @@ describe("[PT-04] DraftSyncController 下書き永続化・タブ切替維持・
     expect(controller.hasPendingSave()).toBe(false);
     expect(controller.getSnapshot().text).toBe("執筆中のテキスト");
     expect(controller.getSnapshot().files).toHaveLength(1);
-    expect(controller.getSnapshot().files[0].name).toBe("photo.avif");
+    expect(controller.getSnapshot().files[0]?.name).toBe("photo.avif");
     expect(savedEvents).toEqual([
       { text: "執筆中のテキスト", fileNames: ["photo.avif"] },
     ]);
@@ -236,7 +239,7 @@ describe("[PT-04] DraftSyncController 下書き永続化・タブ切替維持・
     expect(controller.getSnapshot()).toEqual({ text: "", files: [] });
 
     // デバウンス時間を過ぎても古い saveDraft は発火しない
-    await new Promise((resolve) => setTimeout(resolve, 70));
+    await Bun.sleep(70);
     await controller.waitForIdle();
 
     expect(operations).toEqual(["clear"]);
@@ -244,17 +247,17 @@ describe("[PT-04] DraftSyncController 下書き永続化・タブ切替維持・
 
   test("非同期 saveDraft の進行中に clear を呼んでも最終的に clearDraft が勝つ", async () => {
     const operations: string[] = [];
-    let markSaveStarted: (() => void) | null = null;
+    let markSaveStarted = (): void => {};
     const saveStarted = new Promise<void>((resolve) => {
       markSaveStarted = resolve;
     });
-    let releaseFirstSave: (() => void) | null = null;
+    let releaseFirstSave = (): void => {};
 
     const controller = new DraftSyncController(
       {
         async saveDraft(text) {
           operations.push(`save-start:${text}`);
-          markSaveStarted?.();
+          markSaveStarted();
           await new Promise<void>((resolve) => {
             releaseFirstSave = resolve;
           });
@@ -272,7 +275,7 @@ describe("[PT-04] DraftSyncController 下書き永続化・タブ切替維持・
     await saveStarted;
     const clearPromise = controller.clear();
 
-    releaseFirstSave?.();
+    releaseFirstSave();
     await Promise.all([flushPromise, clearPromise]);
 
     expect(operations).toEqual([

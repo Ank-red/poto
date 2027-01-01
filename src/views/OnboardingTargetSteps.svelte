@@ -1,5 +1,16 @@
 <!-- 初回セットアップウィザードの Misskey / Mastodon 連携ステップ部品 -->
 <script lang="ts">
+  import {
+    Badge,
+    Button,
+    Callout,
+    Card,
+    NumberInput,
+    SegmentedButton,
+    Switch,
+    TextInput,
+  } from "aquarim/svelte";
+  import type { SegmentedItem } from "aquarim/svelte";
   import type { OnboardingState } from "../states/onboardingState.svelte.ts";
 
   interface Props {
@@ -7,489 +18,359 @@
   }
 
   let { onboarding }: Props = $props();
+
+  const mastodonVisibilityOptions: readonly SegmentedItem[] = [
+    { value: "public", label: "パブリック" },
+    { value: "unlisted", label: "未収載" },
+    { value: "private", label: "フォロワー" },
+    { value: "direct", label: "ダイレクト" },
+  ];
 </script>
 
 {#if onboarding.step === "misskey" && onboarding.misskeyTarget}
-  {@const mk = onboarding.misskeyTarget}
-  <article class="border step-card poto-stack">
-    <div class="step-title-block poto-stack">
-      <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-      <h6>Misskey の連携（AVIF画像そのまま投稿対応）</h6>
-      <p class="guide-text">
-        利用中の Misskey インスタンスURLを入力し、<strong>MiAuth ボタン</strong
-        >を押すだけで必要な権限（ドライブ操作・ノート作成・アカウント確認）付きで自動連携できます。
-      </p>
-    </div>
-
-    <label class="switch poto-switch">
-      <input type="checkbox" bind:checked={mk.enabled} />
-      <span>Misskey を投稿先として有効にする</span>
-    </label>
-
-    <div class="row wrap tiny-space input-action-row">
-      <div class="field label border input-grow">
-        <input
-          id="onb-mk-url"
-          class="active"
-          type="url"
-          placeholder="https://misskey.io"
-          bind:value={mk.endpoint}
-        />
-        <label class="active" for="onb-mk-url"> Misskey インスタンスURL </label>
+  <Card as="article" variant="outlined">
+    <div class="aq-stack aq-gap-4">
+      <div class="aq-stack aq-gap-2">
+        <div>
+          <Badge value={onboarding.stepBadgeLabel} tone="primary" />
+        </div>
+        <h2 class="step-heading">Misskey の連携（AVIF画像そのまま投稿対応）</h2>
+        <p class="aq-muted guide-text">
+          利用中の Misskey インスタンスURLを入力し、<strong
+            >MiAuth ボタン</strong
+          >を押すだけで必要な権限（ドライブ操作・ノート作成・アカウント確認）付きで自動連携できます。
+        </p>
       </div>
-      <button
-        type="button"
-        class="border small"
-        disabled={onboarding.misskeyCheck.loading}
-        onclick={() => void onboarding.verifyMisskeyConnection()}
-      >
-        <i aria-hidden="true">refresh</i>
-        <span>
-          {onboarding.misskeyCheck.loading ? "確認中…" : "接続確認 / 上限取得"}
-        </span>
-      </button>
-    </div>
 
-    {#if mk.accountHandle || mk.token?.trim()}
-      <div class="linked-banner">
-        <i aria-hidden="true">verified</i>
-        <span>
+      <Switch
+        bind:checked={onboarding.misskeyTarget.enabled}
+        label="Misskey を投稿先として有効にする"
+      />
+
+      <div class="input-action-row">
+        <div class="input-grow">
+          <TextInput
+            type="url"
+            bind:value={onboarding.misskeyTarget.endpoint}
+            label="Misskey インスタンスURL"
+            placeholder="https://misskey.io"
+          />
+        </div>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="refresh"
+          loading={onboarding.misskeyCheck.loading}
+          onClick={() => void onboarding.verifyMisskeyConnection()}
+        >
+          接続確認 / 上限取得
+        </Button>
+      </div>
+
+      {#if onboarding.misskeyTarget.accountHandle || onboarding.misskeyTarget.token?.trim()}
+        <Callout tone="success" icon="verified">
           連携済み:
           <strong>
-            {mk.accountHandle ? `@${mk.accountHandle}` : "トークン設定済み"}
+            {onboarding.misskeyTarget.accountHandle
+              ? `@${onboarding.misskeyTarget.accountHandle}`
+              : "トークン設定済み"}
           </strong>
-          （上限 {mk.maxTextLength} 文字 / 最大 {mk.maxFiles} 枚）
-        </span>
-      </div>
-    {/if}
+          （上限 {onboarding.misskeyTarget.maxTextLength} 文字 / 最大 {onboarding
+            .misskeyTarget.maxFiles} 枚）
+        </Callout>
+      {/if}
 
-    <div class="row wrap tiny-space">
-      <button
-        type="button"
-        class="small"
-        onclick={onboarding.startMisskeyMiAuth}
-      >
-        <i aria-hidden="true">login</i>
-        <span>Misskeyでログインして連携（MiAuth・おすすめ）</span>
-      </button>
-      <button
-        type="button"
-        class="transparent small"
-        onclick={onboarding.toggleMisskeyManualToken}
-      >
-        <span>
+      <div class="aq-cluster aq-gap-2">
+        <Button
+          variant="filled"
+          size="sm"
+          icon="login"
+          onClick={onboarding.startMisskeyMiAuth}
+        >
+          Misskeyでログインして連携（MiAuth・おすすめ）
+        </Button>
+        <Button
+          variant="text"
+          size="sm"
+          onClick={onboarding.toggleMisskeyManualToken}
+        >
           {onboarding.showMisskeyManualToken
             ? "手動トークン入力を閉じる"
             : "手動でAPIトークンを入力する"}
-        </span>
-      </button>
-    </div>
-
-    {#if onboarding.showMisskeyManualToken}
-      <div class="guide-box">
-        Misskey の「設定 → API → アクセストークンの発行」で、<strong
-          >ドライブを操作する</strong
-        >・<strong>ノートを作成・削除する</strong>（確認表示用に任意で<strong
-          >アカウントの情報を見る</strong
-        >）を許可して発行したトークンを貼り付けてください。
+        </Button>
       </div>
 
-      <div class="row wrap tiny-space input-action-row">
-        <div class="field label border input-grow">
-          <input
-            id="onb-mk-token"
-            class="active"
-            type={onboarding.showMisskeyToken ? "text" : "password"}
-            autocomplete="off"
-            placeholder="Misskey APIトークン"
-            bind:value={mk.token}
-          />
-          <label class="active" for="onb-mk-token"> Misskey APIトークン </label>
+      {#if onboarding.showMisskeyManualToken}
+        <div class="aq-stack aq-gap-2">
+          <Callout tone="info">
+            Misskey の「設定 → API → アクセストークンの発行」で、<strong
+              >ドライブを操作する</strong
+            >・<strong>ノートを作成・削除する</strong>（任意で<strong
+              >アカウントの情報を見る</strong
+            >）を許可して発行したトークンを貼り付けてください。
+          </Callout>
+
+          <div class="input-action-row">
+            <div class="input-grow">
+              <TextInput
+                type={onboarding.showMisskeyToken ? "text" : "password"}
+                autocomplete="off"
+                bind:value={onboarding.misskeyTarget.token}
+                label="Misskey APIトークン"
+                placeholder="Misskey APIトークン"
+              />
+            </div>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon={onboarding.showMisskeyToken
+                ? "visibility_off"
+                : "visibility"}
+              onClick={onboarding.toggleMisskeyTokenVisibility}
+            >
+              {onboarding.showMisskeyToken ? "隠す" : "表示"}
+            </Button>
+          </div>
         </div>
-        <button
-          type="button"
-          class="border small"
-          onclick={onboarding.toggleMisskeyTokenVisibility}
-        >
-          <i aria-hidden="true">
-            {onboarding.showMisskeyToken ? "visibility_off" : "visibility"}
-          </i>
-          <span>{onboarding.showMisskeyToken ? "隠す" : "表示"}</span>
-        </button>
-      </div>
-    {/if}
+      {/if}
 
-    {#if onboarding.misskeyCheck.message}
-      <p
-        class="status-msg"
-        class:is-error={onboarding.misskeyCheck.isError}
-        class:is-ok={!onboarding.misskeyCheck.isError}
-      >
-        {onboarding.misskeyCheck.message}
-      </p>
-    {/if}
+      {#if onboarding.misskeyCheck.message}
+        <Callout tone={onboarding.misskeyCheck.isError ? "error" : "success"}>
+          {onboarding.misskeyCheck.message}
+        </Callout>
+      {/if}
 
-    <div class="numeric-inline">
-      <div class="field label border">
-        <input
-          id="onb-mk-maxfiles"
-          class="active"
-          type="number"
+      <div class="numeric-inline">
+        <NumberInput
+          bind:value={onboarding.misskeyTarget.maxFiles}
           min={1}
           max={20}
-          bind:value={mk.maxFiles}
+          unit="枚"
+          label="最大添付枚数（既定 16）"
         />
-        <label class="active" for="onb-mk-maxfiles">
-          最大添付枚数（既定 16）
-        </label>
       </div>
-    </div>
 
-    <nav class="wrap step-footer">
-      <button
-        type="button"
-        class="transparent small"
-        onclick={onboarding.prevStep}
-      >
-        <i aria-hidden="true">arrow_back</i>
-        <span>戻る</span>
-      </button>
-      <div class="row wrap tiny-space">
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.skipMisskeyStep}
+      <nav class="aq-cluster step-footer" aria-label="ステップ移動">
+        <Button
+          variant="text"
+          size="sm"
+          icon="arrow_back"
+          onClick={onboarding.prevStep}
         >
-          Misskeyをスキップ
-        </button>
-        <button type="button" class="small" onclick={onboarding.nextStep}>
-          <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-          <i aria-hidden="true">arrow_forward</i>
-        </button>
-      </div>
-    </nav>
-  </article>
+          戻る
+        </Button>
+        <div class="aq-cluster aq-gap-2">
+          <Button variant="text" size="sm" onClick={onboarding.skipMisskeyStep}>
+            Misskeyをスキップ
+          </Button>
+          <Button
+            variant="filled"
+            size="sm"
+            trailingIcon="arrow_forward"
+            onClick={onboarding.nextStep}
+          >
+            次へ（{onboarding.nextStepDef?.shortLabel}）
+          </Button>
+        </div>
+      </nav>
+    </div>
+  </Card>
 {:else if onboarding.step === "mastodon" && onboarding.mastodonTarget}
-  {@const md = onboarding.mastodonTarget}
-  <article class="border step-card poto-stack">
-    <div class="step-title-block poto-stack">
-      <span class="step-badge">{onboarding.stepBadgeLabel}</span>
-      <h6>Mastodon の連携（ブラウザ完結 OAuth 2.0 PKCE）</h6>
-      <p class="guide-text">
-        利用中の Mastodon インスタンスURLを入力し、<strong
-          >OAuth 2.0 ログインボタン</strong
-        >を押すと動的アプリ登録によりブラウザ単体で安全に連携できます。使わない場合はスキップできます。
-      </p>
-    </div>
-
-    <label class="switch poto-switch">
-      <input type="checkbox" bind:checked={md.enabled} />
-      <span>Mastodon を投稿先として有効にする</span>
-    </label>
-
-    <div class="row wrap tiny-space input-action-row">
-      <div class="field label border input-grow">
-        <input
-          id="onb-md-url"
-          class="active"
-          type="url"
-          placeholder="https://mastodon.social"
-          bind:value={md.endpoint}
-        />
-        <label class="active" for="onb-md-url">
-          Mastodon インスタンスURL
-        </label>
+  <Card as="article" variant="outlined">
+    <div class="aq-stack aq-gap-4">
+      <div class="aq-stack aq-gap-2">
+        <div>
+          <Badge value={onboarding.stepBadgeLabel} tone="primary" />
+        </div>
+        <h2 class="step-heading">
+          Mastodon の連携（ブラウザ完結 OAuth 2.0 PKCE）
+        </h2>
+        <p class="aq-muted guide-text">
+          利用中の Mastodon インスタンスURLを入力し、<strong
+            >OAuth 2.0 ログインボタン</strong
+          >を押すと動的アプリ登録によりブラウザ単体で安全に連携できます。使わない場合はスキップできます。
+        </p>
       </div>
-      <button
-        type="button"
-        class="border small"
-        disabled={onboarding.mastodonCheck.loading}
-        onclick={() => void onboarding.verifyMastodonConnection()}
-      >
-        <i aria-hidden="true">refresh</i>
-        <span>
-          {onboarding.mastodonCheck.loading ? "確認中…" : "接続確認 / 上限取得"}
-        </span>
-      </button>
-    </div>
 
-    {#if md.accountHandle || md.token?.trim()}
-      <div class="linked-banner">
-        <i aria-hidden="true">verified</i>
-        <span>
+      <Switch
+        bind:checked={onboarding.mastodonTarget.enabled}
+        label="Mastodon を投稿先として有効にする"
+      />
+
+      <div class="input-action-row">
+        <div class="input-grow">
+          <TextInput
+            type="url"
+            bind:value={onboarding.mastodonTarget.endpoint}
+            label="Mastodon インスタンスURL"
+            placeholder="https://mastodon.social"
+          />
+        </div>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="refresh"
+          loading={onboarding.mastodonCheck.loading}
+          onClick={() => void onboarding.verifyMastodonConnection()}
+        >
+          接続確認 / 上限取得
+        </Button>
+      </div>
+
+      {#if onboarding.mastodonTarget.accountHandle || onboarding.mastodonTarget.token?.trim()}
+        <Callout tone="success" icon="verified">
           連携済み:
           <strong>
-            {md.accountHandle ? `@${md.accountHandle}` : "トークン設定済み"}
+            {onboarding.mastodonTarget.accountHandle
+              ? `@${onboarding.mastodonTarget.accountHandle}`
+              : "トークン設定済み"}
           </strong>
-          （上限 {md.maxTextLength} 文字 / 最大 {md.maxFiles} 枚）
-        </span>
-      </div>
-    {/if}
+          （上限 {onboarding.mastodonTarget.maxTextLength} 文字 / 最大 {onboarding
+            .mastodonTarget.maxFiles} 枚）
+        </Callout>
+      {/if}
 
-    <div class="row wrap tiny-space">
-      <button
-        type="button"
-        class="small"
-        disabled={onboarding.mastodonOAuthLoading}
-        onclick={() => void onboarding.startMastodonOAuth()}
-      >
-        <i aria-hidden="true">login</i>
-        <span>
-          {onboarding.mastodonOAuthLoading
-            ? "OAuth 準備中…"
-            : "Mastodonでログインして連携（PKCE・おすすめ）"}
-        </span>
-      </button>
-      <button
-        type="button"
-        class="transparent small"
-        onclick={onboarding.toggleMastodonManualToken}
-      >
-        <span>
+      <div class="aq-cluster aq-gap-2">
+        <Button
+          variant="filled"
+          size="sm"
+          icon="login"
+          loading={onboarding.mastodonOAuthLoading}
+          onClick={() => void onboarding.startMastodonOAuth()}
+        >
+          Mastodonでログインして連携（PKCE・おすすめ）
+        </Button>
+        <Button
+          variant="text"
+          size="sm"
+          onClick={onboarding.toggleMastodonManualToken}
+        >
           {onboarding.showMastodonManualToken
             ? "手動トークン入力を閉じる"
             : "手動でアクセストークンを入力する"}
-        </span>
-      </button>
-    </div>
-
-    {#if onboarding.showMastodonManualToken}
-      <div class="guide-box">
-        Mastodon の「ユーザー設定 → 開発 → 新規アプリ」で
-        <code>write:statuses</code>・<code>write:media</code
-        >（確認表示用に任意で
-        <code>read:accounts</code
-        >）を付与して発行したアクセストークンを入力してください。
+        </Button>
       </div>
 
-      <div class="row wrap tiny-space input-action-row">
-        <div class="field label border input-grow">
-          <input
-            id="onb-md-token"
-            class="active"
-            type={onboarding.showMastodonToken ? "text" : "password"}
-            autocomplete="off"
-            placeholder="Mastodon アクセストークン"
-            bind:value={md.token}
-          />
-          <label class="active" for="onb-md-token">
-            Mastodon アクセストークン
-          </label>
+      {#if onboarding.showMastodonManualToken}
+        <div class="aq-stack aq-gap-2">
+          <Callout tone="info">
+            Mastodon の「ユーザー設定 → 開発 → 新規アプリ」で
+            <code>write:statuses</code>・<code>write:media</code>（任意で
+            <code>read:accounts</code
+            >）を付与して発行したアクセストークンを入力してください。
+          </Callout>
+
+          <div class="input-action-row">
+            <div class="input-grow">
+              <TextInput
+                type={onboarding.showMastodonToken ? "text" : "password"}
+                autocomplete="off"
+                bind:value={onboarding.mastodonTarget.token}
+                label="Mastodon アクセストークン"
+                placeholder="Mastodon アクセストークン"
+              />
+            </div>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon={onboarding.showMastodonToken
+                ? "visibility_off"
+                : "visibility"}
+              onClick={onboarding.toggleMastodonTokenVisibility}
+            >
+              {onboarding.showMastodonToken ? "隠す" : "表示"}
+            </Button>
+          </div>
         </div>
-        <button
-          type="button"
-          class="border small"
-          onclick={onboarding.toggleMastodonTokenVisibility}
-        >
-          <i aria-hidden="true">
-            {onboarding.showMastodonToken ? "visibility_off" : "visibility"}
-          </i>
-          <span>{onboarding.showMastodonToken ? "隠す" : "表示"}</span>
-        </button>
-      </div>
-    {/if}
+      {/if}
 
-    {#if onboarding.mastodonCheck.message}
-      <p
-        class="status-msg"
-        class:is-error={onboarding.mastodonCheck.isError}
-        class:is-ok={!onboarding.mastodonCheck.isError}
-      >
-        {onboarding.mastodonCheck.message}
-      </p>
-    {/if}
+      {#if onboarding.mastodonCheck.message}
+        <Callout tone={onboarding.mastodonCheck.isError ? "error" : "success"}>
+          {onboarding.mastodonCheck.message}
+        </Callout>
+      {/if}
 
-    <div class="visibility-block poto-stack">
-      <span class="mini-label">既定の公開範囲</span>
-      <nav class="group connected mode-nav" aria-label="Mastodon公開範囲">
-        <button
-          type="button"
-          class="small"
-          class:active={(md.mastodonVisibility ?? "public") === "public"}
-          aria-pressed={(md.mastodonVisibility ?? "public") === "public"}
-          onclick={() => onboarding.setMastodonVisibility("public")}
+      <SegmentedButton
+        value={onboarding.mastodonTarget.mastodonVisibility ?? "public"}
+        options={mastodonVisibilityOptions}
+        size="sm"
+        label="既定の公開範囲"
+        onChange={(v) => {
+          if (
+            v === "public" ||
+            v === "unlisted" ||
+            v === "private" ||
+            v === "direct"
+          ) {
+            onboarding.setMastodonVisibility(v);
+          }
+        }}
+      />
+
+      <nav class="aq-cluster step-footer" aria-label="ステップ移動">
+        <Button
+          variant="text"
+          size="sm"
+          icon="arrow_back"
+          onClick={onboarding.prevStep}
         >
-          パブリック
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={md.mastodonVisibility === "unlisted"}
-          aria-pressed={md.mastodonVisibility === "unlisted"}
-          onclick={() => onboarding.setMastodonVisibility("unlisted")}
-        >
-          未収載
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={md.mastodonVisibility === "private"}
-          aria-pressed={md.mastodonVisibility === "private"}
-          onclick={() => onboarding.setMastodonVisibility("private")}
-        >
-          フォロワー
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={md.mastodonVisibility === "direct"}
-          aria-pressed={md.mastodonVisibility === "direct"}
-          onclick={() => onboarding.setMastodonVisibility("direct")}
-        >
-          ダイレクト
-        </button>
+          戻る
+        </Button>
+        <div class="aq-cluster aq-gap-2">
+          <Button
+            variant="text"
+            size="sm"
+            onClick={onboarding.skipMastodonStep}
+          >
+            Mastodonをスキップ
+          </Button>
+          <Button
+            variant="filled"
+            size="sm"
+            trailingIcon="arrow_forward"
+            onClick={onboarding.nextStep}
+          >
+            次へ（{onboarding.nextStepDef?.shortLabel}）
+          </Button>
+        </div>
       </nav>
     </div>
-
-    <nav class="wrap step-footer">
-      <button
-        type="button"
-        class="transparent small"
-        onclick={onboarding.prevStep}
-      >
-        <i aria-hidden="true">arrow_back</i>
-        <span>戻る</span>
-      </button>
-      <div class="row wrap tiny-space">
-        <button
-          type="button"
-          class="transparent small"
-          onclick={onboarding.skipMastodonStep}
-        >
-          Mastodonをスキップ
-        </button>
-        <button type="button" class="small" onclick={onboarding.nextStep}>
-          <span>次へ（{onboarding.nextStepDef?.shortLabel}）</span>
-          <i aria-hidden="true">arrow_forward</i>
-        </button>
-      </div>
-    </nav>
-  </article>
+  </Card>
 {/if}
 
 <style>
-  .step-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.95rem;
-    padding: 1.15rem 1.25rem;
-    border-radius: 1rem;
-  }
-
-  .step-title-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-
-  .step-badge {
-    align-self: flex-start;
-    padding: 0.16rem 0.55rem;
-    font-family: var(--font-mono);
-    font-size: 0.7rem;
-    font-weight: 700;
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-    border-radius: 999px;
-  }
-
-  .step-title-block h6 {
-    font-size: 1.02rem;
+  .step-heading {
+    margin: 0;
+    font-size: 1.05rem;
     font-weight: 700;
   }
 
   .guide-text {
+    margin: 0;
     font-size: 0.88rem;
     line-height: 1.6;
-    color: var(--on-surface-variant);
-  }
-
-  .guide-box {
-    padding: 0.75rem 0.9rem;
-    font-size: 0.83rem;
-    line-height: 1.55;
-    color: var(--on-surface-variant);
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.75rem;
-  }
-
-  .visibility-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-
-  .mini-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
-  }
-
-  .mode-nav {
-    display: flex;
-    flex-wrap: wrap;
   }
 
   .input-action-row {
-    align-items: center;
-    gap: 0.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--aq-space-2);
   }
 
   .input-grow {
-    flex: 1 1 240px;
-    inline-size: 100%;
-    min-width: 0;
-  }
-
-  .linked-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.65rem 0.85rem;
-    font-size: 0.85rem;
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 40%,
-      var(--surface-container)
-    );
-    border: 1px solid var(--primary);
-    border-radius: 0.75rem;
-  }
-
-  .status-msg {
-    font-size: 0.8rem;
-    line-height: 1.5;
-  }
-
-  .status-msg.is-ok {
-    color: var(--primary);
-  }
-
-  .status-msg.is-error {
-    color: var(--error);
+    flex: 1 1 15rem;
+    min-inline-size: 0;
   }
 
   .numeric-inline {
-    max-inline-size: 240px;
+    max-inline-size: 15rem;
   }
 
   .step-footer {
     justify-content: space-between;
-    gap: 0.5rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--outline-variant);
-    border-radius: 0;
-  }
-
-  @media (max-width: 600px) {
-    .step-card {
-      padding: 0.95rem;
-    }
-
-    .input-grow {
-      flex-basis: 100%;
-    }
+    align-items: center;
+    padding-block-start: var(--aq-space-3);
+    border-block-start: 1px solid var(--outline-variant);
   }
 </style>

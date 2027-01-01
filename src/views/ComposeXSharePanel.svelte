@@ -1,7 +1,8 @@
 <script lang="ts">
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
+  import { Button, Callout, Icon } from "aquarim/svelte";
   import { onDestroy } from "svelte";
-  import { shareToX } from "../core/targetX";
+  import { shareToX } from "../core/targetX.ts";
 
   interface XSharePanelProps {
     /** 共有する本文 */
@@ -50,9 +51,7 @@
   }
 
   async function handleShare(): Promise<void> {
-    if (busy) {
-      return;
-    }
+    if (busy) return;
     busy = true;
     status = "";
     try {
@@ -65,7 +64,6 @@
         status = "共有を取りやめました。";
         return;
       }
-      // 共有メニューで画像を渡せない端末では、投稿画面を開いて画像の保存・コピーを案内する
       openIntent();
       if (files.length > 0) {
         openAssist();
@@ -110,7 +108,6 @@
       if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
         throw new Error("unsupported");
       }
-      // クリップボードへ画像を書き込めるのは PNG のみの環境が多いため PNG に揃える
       const png = await toPngBlob(item.file);
       await navigator.clipboard.write([
         new ClipboardItem({ "image/png": png }),
@@ -134,60 +131,119 @@
   onDestroy(revokeAssistItems);
 </script>
 
-<div class="x-share poto-stack">
-  <nav class="wrap tiny-space">
-    <button type="button" class="small" disabled={busy} onclick={handleShare}>
-      <i aria-hidden="true">share</i>
-      <span>X で共有</span>
-    </button>
+<div class="aq-stack aq-gap-2">
+  <nav class="aq-cluster aq-gap-2" aria-label="X 共有操作">
+    <Button
+      variant="filled"
+      size="sm"
+      icon="share"
+      loading={busy}
+      onClick={() => void handleShare()}
+    >
+      X で共有
+    </Button>
     {#if safeIntentUrl}
-      <button type="button" class="border small" onclick={openIntent}>
-        <i aria-hidden="true">open_in_new</i>
-        <span>投稿画面を開く</span>
-      </button>
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="open_in_new"
+        onClick={openIntent}
+      >
+        投稿画面を開く
+      </Button>
     {/if}
     {#if text.trim().length > 0}
-      <button type="button" class="transparent small" onclick={copyText}>
-        <i aria-hidden="true">content_copy</i>
-        <span>本文をコピー</span>
-      </button>
+      <Button
+        variant="text"
+        size="sm"
+        icon="content_copy"
+        onClick={() => void copyText()}
+      >
+        本文をコピー
+      </Button>
     {/if}
     {#if files.length > 0 && !showAssist}
-      <button type="button" class="transparent small" onclick={openAssist}>
-        <i aria-hidden="true">image</i>
-        <span>画像を保存・コピー</span>
-      </button>
+      <Button variant="text" size="sm" icon="image" onClick={openAssist}>
+        画像を保存・コピー
+      </Button>
     {/if}
   </nav>
 
   {#if status}
-    <p class="result-note" role="status">{status}</p>
+    <Callout tone="info">{status}</Callout>
   {/if}
 
   {#if showAssist && assistItems.length > 0}
-    <ul class="list border" aria-label="X に添付する画像">
+    <ul class="assist-list aq-stack aq-gap-2" aria-label="X に添付する画像">
       {#each assistItems as item (item.url)}
-        <li>
-          <img class="small-width small-height" src={item.url} alt="" />
-          <div class="max">{item.file.name}</div>
-          <a
-            class="button transparent small"
-            href={item.url}
-            download={item.file.name}
-          >
-            <i aria-hidden="true">download</i>
-            <span>保存</span>
-          </a>
-          <button
-            type="button"
-            class="transparent small"
-            onclick={() => copyImage(item)}
-          >
-            <i aria-hidden="true">content_copy</i>
-            <span>コピー</span>
-          </button>
+        <li class="assist-row aq-cluster aq-gap-2">
+          <img class="assist-thumb" src={item.url} alt="" />
+          <span class="assist-name aq-truncate aq-mono">{item.file.name}</span>
+          <div class="aq-cluster aq-gap-1">
+            <a class="save-link" href={item.url} download={item.file.name}>
+              <Icon name="download" size="1rem" />
+              <span>保存</span>
+            </a>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="content_copy"
+              onClick={() => void copyImage(item)}
+            >
+              コピー
+            </Button>
+          </div>
         </li>
       {/each}
     </ul>
   {/if}
 </div>
+
+<style>
+  .assist-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .assist-row {
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--aq-space-2);
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-sm);
+  }
+
+  .assist-thumb {
+    flex-shrink: 0;
+    inline-size: 2.5rem;
+    block-size: 2.5rem;
+    object-fit: cover;
+    border-radius: var(--aq-radius-xs);
+  }
+
+  .assist-name {
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+    font-size: 0.78rem;
+  }
+
+  .save-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--on-surface);
+    background-color: var(--surface);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-full);
+  }
+
+  .save-link:hover {
+    background-color: var(--surface-container-high);
+  }
+</style>

@@ -41,19 +41,23 @@ export function buildNormalizedIndexMap(original: string): NormalizedWithMap {
   let idx = 0;
 
   while (idx < chars.length) {
-    let chunk = chars[idx];
-    let chunkByteLen = chars[idx].length;
+    let chunk = chars[idx]!;
+    let chunkByteLen = chunk.length;
     idx += 1;
 
-    while (idx < chars.length && COMBINING_OR_HALFWIDTH_MARK.test(chars[idx])) {
-      chunk += chars[idx];
-      chunkByteLen += chars[idx].length;
+    while (
+      idx < chars.length &&
+      COMBINING_OR_HALFWIDTH_MARK.test(chars[idx]!)
+    ) {
+      const nextChar = chars[idx]!;
+      chunk += nextChar;
+      chunkByteLen += nextChar.length;
       idx += 1;
     }
 
     const norm = chunk.normalize("NFKC").toLowerCase();
     for (let i = 0; i < norm.length; i += 1) {
-      normalized += norm[i];
+      normalized += norm[i]!;
       origStart.push(offset);
       origEnd.push(offset + chunkByteLen);
     }
@@ -131,7 +135,7 @@ export class AhoCorasickAutomaton<T = undefined> {
 
     const existingIdx = this.patternIndexByKey.get(normalized);
     if (existingIdx !== undefined) {
-      this.patterns[existingIdx].payload = payload;
+      this.patterns[existingIdx]!.payload = payload;
       return true;
     }
 
@@ -142,10 +146,10 @@ export class AhoCorasickAutomaton<T = undefined> {
     let node = 0;
     for (let i = 0; i < normalized.length; i += 1) {
       const code = normalized.charCodeAt(i);
-      let nextNode = this.transitions[node].get(code);
+      let nextNode = this.transitions[node]!.get(code);
       if (nextNode === undefined) {
         nextNode = this.transitions.length;
-        this.transitions[node].set(code, nextNode);
+        this.transitions[node]!.set(code, nextNode);
         this.transitions.push(new Map());
         this.nodePatternIndex.push(-1);
       }
@@ -173,7 +177,7 @@ export class AhoCorasickAutomaton<T = undefined> {
 
     // Array.shift() の O(N) 退化を避けるため先頭ポインタでキューを走査する
     const queue: number[] = [];
-    for (const childNode of this.transitions[0].values()) {
+    for (const childNode of this.transitions[0]!.values()) {
       fail[childNode] = 0;
       dictLink[childNode] = -1;
       queue.push(childNode);
@@ -181,20 +185,20 @@ export class AhoCorasickAutomaton<T = undefined> {
 
     let head = 0;
     while (head < queue.length) {
-      const current = queue[head];
+      const current = queue[head]!;
       head += 1;
 
-      for (const [code, child] of this.transitions[current]) {
-        let fallback = fail[current];
-        while (fallback !== 0 && !this.transitions[fallback].has(code)) {
-          fallback = fail[fallback];
+      for (const [code, child] of this.transitions[current]!) {
+        let fallback = fail[current]!;
+        while (fallback !== 0 && !this.transitions[fallback]!.has(code)) {
+          fallback = fail[fallback]!;
         }
-        const targetFail = this.transitions[fallback].get(code) ?? 0;
+        const targetFail = this.transitions[fallback]!.get(code) ?? 0;
         fail[child] = targetFail;
         dictLink[child] =
           this.nodePatternIndex[targetFail] !== -1
             ? targetFail
-            : dictLink[targetFail];
+            : dictLink[targetFail]!;
         queue.push(child);
       }
     }
@@ -223,15 +227,15 @@ export class AhoCorasickAutomaton<T = undefined> {
 
     for (let i = 0; i < normalizedText.length; i += 1) {
       const code = normalizedText.charCodeAt(i);
-      while (state !== 0 && !this.transitions[state].has(code)) {
-        state = this.fail[state];
+      while (state !== 0 && !this.transitions[state]!.has(code)) {
+        state = this.fail[state]!;
       }
-      state = this.transitions[state].get(code) ?? 0;
+      state = this.transitions[state]!.get(code) ?? 0;
 
       const end = i + 1;
-      const directIdx = this.nodePatternIndex[state];
+      const directIdx = this.nodePatternIndex[state]!;
       if (directIdx !== -1) {
-        const entry = this.patterns[directIdx];
+        const entry = this.patterns[directIdx]!;
         matches.push({
           pattern: entry.pattern,
           start: end - entry.length,
@@ -240,11 +244,11 @@ export class AhoCorasickAutomaton<T = undefined> {
         });
       }
 
-      let dictNode = this.dictLink[state];
+      let dictNode = this.dictLink[state]!;
       while (dictNode !== -1) {
-        const idx = this.nodePatternIndex[dictNode];
+        const idx = this.nodePatternIndex[dictNode]!;
         if (idx !== -1) {
-          const entry = this.patterns[idx];
+          const entry = this.patterns[idx]!;
           matches.push({
             pattern: entry.pattern,
             start: end - entry.length,
@@ -252,7 +256,7 @@ export class AhoCorasickAutomaton<T = undefined> {
             payload: entry.payload,
           });
         }
-        dictNode = this.dictLink[dictNode];
+        dictNode = this.dictLink[dictNode]!;
       }
     }
 
@@ -274,8 +278,8 @@ export class AhoCorasickAutomaton<T = undefined> {
     const rawMatches = this.searchNormalized(normalized);
 
     return rawMatches.map((match) => {
-      const start = origStart[match.start];
-      const end = origEnd[match.end - 1];
+      const start = origStart[match.start] ?? 0;
+      const end = origEnd[match.end - 1] ?? start;
       return {
         pattern: match.pattern,
         matchedText: originalText.slice(start, end),
