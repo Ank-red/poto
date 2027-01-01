@@ -1,6 +1,6 @@
 {
   "name": "poto",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
   "description": "Poto Or Tuck Off — AI文面フィルタリングとAVIF維持マルチポスト対応PWA",
   "homepage": "https://poto.ank.red",
