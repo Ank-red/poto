@@ -16,6 +16,12 @@ import type { CachedNgWordList, NgWordSettings } from "../src/core/types.ts";
 
 const originalFetch = globalThis.fetch;
 
+function setMockFetch(
+  handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): void {
+  globalThis.fetch = handler as unknown as typeof fetch;
+}
+
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
@@ -86,8 +92,8 @@ describe("NgWordService", () => {
     expect(result.hit).toBe(true);
     expect(result.matchedWords).toEqual(["fuck", "ガチギレ"]);
     expect(result.matches).toHaveLength(2);
-    expect(result.matches[0].matchedText).toBe("ＦＵＣＫ");
-    expect(result.matches[1].matchedText).toBe("ｶﾞﾁｷﾞﾚ");
+    expect(result.matches[0]?.matchedText).toBe("ＦＵＣＫ");
+    expect(result.matches[1]?.matchedText).toBe("ｶﾞﾁｷﾞﾚ");
 
     // セグメントを結合すると原文と完全一致する
     expect(result.segments.map((s) => s.text).join("")).toBe(text);
@@ -131,21 +137,20 @@ describe("NgWordService", () => {
   });
 
   test("fetchSubscription が ETag 付き条件付きリクエストと 304 キャッシュ維持を処理する", async () => {
-    let sentIfNoneMatch: string | null = null;
-    globalThis.fetch = async (
-      _input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    const etagState: { sentIfNoneMatch: string | null } = {
+      sentIfNoneMatch: null,
+    };
+    setMockFetch(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const headers = new Headers(init?.headers);
-      sentIfNoneMatch = headers.get("If-None-Match");
-      if (sentIfNoneMatch === '"etag-v1"') {
+      etagState.sentIfNoneMatch = headers.get("If-None-Match");
+      if (etagState.sentIfNoneMatch === '"etag-v1"') {
         return new Response(null, { status: 304 });
       }
       return new Response("ワード1\nワード2\n", {
         status: 200,
         headers: { ETag: '"etag-v1"' },
       });
-    };
+    });
 
     const sub = {
       id: "sub-test",
@@ -161,7 +166,7 @@ describe("NgWordService", () => {
     expect(first.cached?.etag).toBe('"etag-v1"');
 
     const second = await service.fetchSubscription(sub, first.cached);
-    expect(sentIfNoneMatch).toBe('"etag-v1"');
+    expect(etagState.sentIfNoneMatch).toBe('"etag-v1"');
     expect(second.ok).toBe(true);
     expect(second.notModified).toBe(true);
     expect(second.wordCount).toBe(2);
@@ -291,16 +296,13 @@ describe("NgWordService", () => {
 
     // 1. タイムアウト用 AbortSignal が渡されること + Content-Length 2MB 超拒否
     let receivedSignal: AbortSignal | undefined;
-    globalThis.fetch = async (
-      _input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
+    setMockFetch(async (_input: RequestInfo | URL, init?: RequestInit) => {
       receivedSignal = init?.signal ?? undefined;
       return new Response("ok", {
         status: 200,
         headers: { "Content-Length": String(MAX_SUBSCRIPTION_BYTES + 1) },
       });
-    };
+    });
 
     const tooLargeHeaderRes = await service.fetchSubscription(sub, null);
     expect(receivedSignal).toBeInstanceOf(AbortSignal);
@@ -309,7 +311,7 @@ describe("NgWordService", () => {
 
     // 2. Content-Length 無しでストリームが 2MB を超えたら読み取り途中で打ち切り拒否
     let cancelled = false;
-    globalThis.fetch = async () => {
+    setMockFetch(async () => {
       const chunk = new Uint8Array(600 * 1024).fill(0x61); // 600KB
       let sentChunks = 0;
       const stream = new ReadableStream<Uint8Array>({
@@ -326,7 +328,7 @@ describe("NgWordService", () => {
         },
       });
       return new Response(stream, { status: 200 });
-    };
+    });
 
     const streamOverRes = await service.fetchSubscription(sub, null);
     expect(streamOverRes.ok).toBe(false);
@@ -339,13 +341,13 @@ describe("NgWordService", () => {
       "https://[64:ff9b::169.254.169.254]/meta",
       "http://example.com/downgrade.txt",
     ]) {
-      globalThis.fetch = async () => {
+      setMockFetch(async () => {
         const res = new Response("secret", { status: 200 });
         Object.defineProperty(res, "url", {
           value: badRedirect,
         });
         return res;
-      };
+      });
 
       const redirectSsrfRes = await service.fetchSubscription(sub, null);
       expect(redirectSsrfRes.ok).toBe(false);

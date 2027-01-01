@@ -1,9 +1,10 @@
+/** Vite ビルド・PWA・ローカル ONNX WASM 同梱・aquarim プラグイン構成 */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { createAppDefines, readmeAssetsPlugin } from "@ankred/toolkit-dev/vite";
-import { beerCssFontSanitizerPlugin } from "@ankred/toolkit-ui/vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
+import { aquarimVitePlugin } from "aquarim/vite";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -132,10 +133,7 @@ export default defineConfig({
           if (id.includes("node_modules/@google/genai")) {
             return "genai";
           }
-          if (
-            id.includes("node_modules/beercss") ||
-            id.includes("node_modules/material-dynamic-colors")
-          ) {
+          if (id.includes("node_modules/aquarim")) {
             return "ui";
           }
           return undefined;
@@ -144,15 +142,9 @@ export default defineConfig({
     },
   },
   plugins: [
+    aquarimVitePlugin({ seedTheme: "#3f7f5f" }),
     readmeAssetsPlugin({ rootDir: import.meta.dirname }),
-    beerCssFontSanitizerPlugin(),
-    svelte({
-      compilerOptions: {
-        warningFilter: (w) =>
-          w.code !== "class_directive_deprecated" &&
-          w.code !== "const_tag_deprecated",
-      },
-    }),
+    svelte(),
     bundleLocalOnnxRuntimeWasm(),
     VitePWA({
       registerType: "autoUpdate",
@@ -163,9 +155,9 @@ export default defineConfig({
         name: "poto (Poto Or Tuck Off)",
         short_name: "poto",
         description:
-          "SNS投稿前のAI文面フィルタリングと、AVIF画像を維持したままのマルチポストPWA",
+          "ローカルNGワード辞書・AVIF維持マルチポスト対応PWA（Misskey / Mastodon / X）",
         lang: "ja",
-        theme_color: "#1b1d22",
+        theme_color: "#14161a",
         background_color: "#14161a",
         display: "standalone",
         display_override: ["window-controls-overlay", "standalone"],
@@ -204,10 +196,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,ico,woff2}"],
-        // BeerCSS の未使用フォントと、動的 import される巨大 WASM / ONNX / Worker チャンクを precache から除外する
+        // 動的 import される巨大 WASM / ONNX / Worker チャンクを precache から除外する
         globIgnores: [
-          "**/material-symbols-sharp-*.woff2",
-          "**/material-symbols-rounded-*.woff2",
           "**/ort/**",
           "**/*.wasm",
           "**/*.onnx",

@@ -66,7 +66,7 @@ describe("AI プロンプト構築と JSON パーサ", () => {
     const designComplaint = prompt
       .split("\n")
       .findIndex((line) => line.includes("ゴミ設計"));
-    expect(prompt.split("\n")[designComplaint + 1]).toContain(
+    expect(prompt.split("\n")[designComplaint + 1] ?? "").toContain(
       '"status":"pass"',
     );
   });
@@ -228,7 +228,10 @@ describe("ブラウザ組み込み AI の機能検出とプロバイダ動作", 
 
     // 将来の互換 API ディテクタ拡張テスト
     const customDetector: BrowserLanguageModelDetector = (g) => {
-      if (typeof g.FutureFirefoxAi === "object" && g.FutureFirefoxAi !== null) {
+      if (
+        typeof g["FutureFirefoxAi"] === "object" &&
+        g["FutureFirefoxAi"] !== null
+      ) {
         return {
           engineName: "Firefox Prompt API",
           availability: async () => "available",
@@ -394,19 +397,19 @@ describe("ローカル LLM (Gemma 4 E2B WebGPU) の非対応端末切り捨て�
       postMessage(payload: Record<string, unknown>) {
         sentMessages.push(payload);
         queueMicrotask(() => {
-          if (payload.type === "prepare") {
+          if (payload["type"] === "prepare") {
             for (const cb of listeners) {
               cb({
-                data: { type: "ready", requestId: payload.requestId },
+                data: { type: "ready", requestId: payload["requestId"] },
               } as MessageEvent);
             }
-          } else if (payload.type === "evaluate") {
+          } else if (payload["type"] === "evaluate") {
             // キャッシュ自動パージをシミュレート
             for (const cb of listeners) {
               cb({
                 data: {
                   type: "error",
-                  requestId: payload.requestId,
+                  requestId: payload["requestId"],
                   cacheMissing: true,
                   message: "キャッシュが見つかりません",
                 },
@@ -448,7 +451,7 @@ describe("ローカル LLM (Gemma 4 E2B WebGPU) の非対応端末切り捨て�
       type: "evaluate",
       revision: LOCAL_GEMMA_MODEL_REVISION,
     });
-    expect("allowDownload" in sentMessages[1]).toBe(false);
+    expect("allowDownload" in (sentMessages[1] ?? {})).toBe(false);
     expect(provider.isModelDownloaded()).toBe(false);
   });
 

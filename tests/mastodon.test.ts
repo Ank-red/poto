@@ -4,11 +4,21 @@ import type { PostTarget } from "../src/core/types.ts";
 
 const originalFetch = globalThis.fetch;
 
+function setMockFetch(
+  handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): void {
+  globalThis.fetch = handler as unknown as typeof fetch;
+}
+
 afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function createDummyFile(name: string, type: string, bytes: Uint8Array): File {
+function createDummyFile(
+  name: string,
+  type: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): File {
   return new File([bytes], name, { type });
 }
 
@@ -29,7 +39,7 @@ describe("MastodonTargetService", () => {
   test("fetchInstanceInfo が /api/v2/instance から上限情報と対応MIMEを取得する", async () => {
     const service = new MastodonTargetService();
 
-    globalThis.fetch = async (input: RequestInfo | URL) => {
+    setMockFetch(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v2/instance") {
         return new Response(
@@ -55,7 +65,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const info = await service.fetchInstanceInfo("https://mstdn.example");
     expect(info).toEqual({
@@ -76,7 +86,7 @@ describe("MastodonTargetService", () => {
     const service = new MastodonTargetService();
     const calledUrls: string[] = [];
 
-    globalThis.fetch = async (input: RequestInfo | URL) => {
+    setMockFetch(async (input: RequestInfo | URL) => {
       const url = String(input);
       calledUrls.push(url);
       if (url.endsWith("/api/v2/instance")) {
@@ -93,7 +103,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const info = await service.fetchInstanceInfo("https://legacy.example");
     expect(calledUrls).toEqual([
@@ -108,13 +118,15 @@ describe("MastodonTargetService", () => {
 
   test("動的アプリ登録・PKCE生成・認可URL構築・トークン交換が一連で動作する", async () => {
     const service = new MastodonTargetService();
-    let capturedAppBody: Record<string, unknown> | null = null;
-    let capturedTokenBody = "";
+    const oauthCaptured: {
+      appBody: Record<string, unknown> | null;
+      tokenBody: string;
+    } = { appBody: null, tokenBody: "" };
 
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    setMockFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v1/apps") {
-        capturedAppBody = JSON.parse(String(init?.body)) as Record<
+        oauthCaptured.appBody = JSON.parse(String(init?.body)) as Record<
           string,
           unknown
         >;
@@ -127,7 +139,7 @@ describe("MastodonTargetService", () => {
         );
       }
       if (url === "https://mstdn.example/oauth/token") {
-        capturedTokenBody = String(init?.body);
+        oauthCaptured.tokenBody = String(init?.body);
         return new Response(
           JSON.stringify({
             access_token: "md-access-token",
@@ -138,12 +150,12 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const redirectUri = "https://poto.ank.red/?mastodon_oauth=1";
     const app = await service.registerApp("https://mstdn.example", redirectUri);
     expect(app).toEqual({ clientId: "cid-123", clientSecret: "csec-456" });
-    expect(capturedAppBody).toMatchObject({
+    expect(oauthCaptured.appBody).toMatchObject({
       client_name: "poto",
       redirect_uris: redirectUri,
     });
@@ -172,8 +184,10 @@ describe("MastodonTargetService", () => {
       codeVerifier: pkce.codeVerifier,
     });
     expect(token.accessToken).toBe("md-access-token");
-    expect(capturedTokenBody).toContain("code=auth-code-999");
-    expect(capturedTokenBody).toContain(`code_verifier=${pkce.codeVerifier}`);
+    expect(oauthCaptured.tokenBody).toContain("code=auth-code-999");
+    expect(oauthCaptured.tokenBody).toContain(
+      `code_verifier=${pkce.codeVerifier}`,
+    );
   });
 
   test("POST /api/v2/media の HTTP 202 Accepted 時に /api/v1/media/{id} をポーリングしてから投稿する", async () => {
@@ -186,16 +200,18 @@ describe("MastodonTargetService", () => {
     const imageFile = createDummyFile("shot.png", "image/png", rawBytes);
 
     let pollCount = 0;
-    let uploadedFile: File | null = null;
-    let statusBody: Record<string, unknown> | null = null;
+    const postCaptured: {
+      uploadedFile: File | null;
+      statusBody: Record<string, unknown> | null;
+    } = { uploadedFile: null, statusBody: null };
 
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    setMockFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === "https://mstdn.example/api/v2/media") {
         const form = init?.body as FormData;
         const entry = form.get("file");
         if (entry instanceof File) {
-          uploadedFile = entry;
+          postCaptured.uploadedFile = entry;
         }
         return new Response(JSON.stringify({ id: "media-202", url: null }), {
           status: 202,
@@ -219,7 +235,10 @@ describe("MastodonTargetService", () => {
         );
       }
       if (url === "https://mstdn.example/api/v1/statuses") {
-        statusBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        postCaptured.statusBody = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
         return new Response(
           JSON.stringify({
             id: "st-777",
@@ -229,7 +248,7 @@ describe("MastodonTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const target: PostTarget = {
       id: "md-1",
@@ -253,9 +272,11 @@ describe("MastodonTargetService", () => {
     expect(result.postUrl).toBe("https://mstdn.example/@user/st-777");
     expect(result.uploadedFileCount).toBe(1);
     expect(pollCount).toBe(3);
-    expect(uploadedFile).not.toBeNull();
-    expect(new Uint8Array(await uploadedFile!.arrayBuffer())).toEqual(rawBytes);
-    expect(statusBody).toEqual({
+    expect(postCaptured.uploadedFile).not.toBeNull();
+    expect(
+      new Uint8Array(await postCaptured.uploadedFile!.arrayBuffer()),
+    ).toEqual(rawBytes);
+    expect(postCaptured.statusBody).toEqual({
       status: "202ポーリングテスト",
       media_ids: ["media-202"],
       visibility: "unlisted",
@@ -269,7 +290,7 @@ describe("MastodonTargetService", () => {
     });
     let statusCalled = false;
 
-    globalThis.fetch = async (input: RequestInfo | URL) => {
+    setMockFetch(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.endsWith("/api/v2/media")) {
         return new Response(JSON.stringify({ id: "media-slow", url: null }), {
@@ -287,7 +308,7 @@ describe("MastodonTargetService", () => {
         statusCalled = true;
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const target: PostTarget = {
       id: "md-timeout",

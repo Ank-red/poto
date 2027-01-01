@@ -1,18 +1,34 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { installMockLocalStorage } from "@ankred/toolkit-dev/testing";
+import { DEFAULT_MEDIA_FILENAME_TEMPLATE } from "../src/core/mediaExifDate.ts";
 import {
+  collectGroupNames,
+  createDefaultSettings,
+  createMisskeyTarget,
+  createXTarget,
+  getSetupIssues,
+  isTargetReady,
   MAX_TARGET_FILES_LIMIT,
+  moveTargetInList,
+  sanitizeSettings,
   SettingsService,
+  toggleGroupTargets,
 } from "../src/core/storageSettings.ts";
 
-describe("SettingsService", () => {
-  const service = new SettingsService();
+let storageMock: ReturnType<typeof installMockLocalStorage> | null = null;
 
-  test("デフォルト設定が仕様通りの初期値を持つ", () => {
-    const defaults = service.createDefaultSettings();
+afterEach(() => {
+  storageMock?.restore();
+  storageMock = null;
+});
 
-    expect(defaults.aiProvider).toBe("gemini");
+describe("storageSettings / SettingsService", () => {
+  test("デフォルト設定が仕様通りの初期値（AI既定OFF・Exifファイル名テンプレート初期値）を持つ", () => {
+    const defaults = createDefaultSettings();
+
+    expect(defaults.aiProvider).toBe("none");
     expect(defaults.aiFilterStrictness).toBe("standard");
-    expect(defaults.enableAiFilter).toBe(true);
+    expect(defaults.enableAiFilter).toBe(false);
     expect(defaults.aiThinkingLevel).toBe("low");
     expect(defaults.ngWords.enabled).toBe(true);
     expect(defaults.ngWords.subscriptions.length).toBeGreaterThanOrEqual(3);
@@ -25,33 +41,42 @@ describe("SettingsService", () => {
       webpQuality: 82,
       avifQuality: 65,
       avifSpeed: 6,
+      fileNameMode: "original",
+      fileNameTemplate: DEFAULT_MEDIA_FILENAME_TEMPLATE,
     });
     expect(defaults.themePreference).toBe("auto");
     expect(defaults.reduceMotion).toBe(false);
     expect(defaults.setupCompleted).toBe(false);
     expect(defaults.targets).toHaveLength(3);
-    expect(defaults.targets[0].type).toBe("misskey");
-    expect(defaults.targets[0].maxFiles).toBe(16);
-    expect(defaults.targets[0].misskeyVisibility).toBe("public");
-    expect(defaults.targets[1].type).toBe("mastodon");
-    expect(defaults.targets[1].maxFiles).toBe(4);
-    expect(defaults.targets[1].maxTextLength).toBe(500);
-    expect(defaults.targets[1].mastodonVisibility).toBe("public");
-    expect(defaults.targets[2].type).toBe("x");
-    expect(defaults.targets[2].maxFiles).toBe(4);
-    expect(defaults.targets[2].endpoint).toBe("");
-    expect(service.isTargetReady(defaults.targets[2])).toBe(true);
+
+    const [mk, md, x] = defaults.targets;
+    expect(mk?.type).toBe("misskey");
+    expect(mk?.maxFiles).toBe(16);
+    expect(mk?.misskeyVisibility).toBe("public");
+    expect(md?.type).toBe("mastodon");
+    expect(md?.maxFiles).toBe(4);
+    expect(md?.maxTextLength).toBe(500);
+    expect(md?.mastodonVisibility).toBe("public");
+    expect(x?.type).toBe("x");
+    expect(x?.maxFiles).toBe(4);
+    expect(x?.endpoint).toBe("");
+    expect(x ? isTargetReady(x) : false).toBe(true);
   });
 
   test("sanitizeSettings が数値上限クランプ・トリム・Mastodon/X・reduceMotionを正規化する", () => {
-    const defaults = service.createDefaultSettings();
-    const sanitized = service.sanitizeSettings({
+    const defaults = createDefaultSettings();
+    const [defaultMk, defaultMd, defaultX] = defaults.targets;
+    if (!defaultMk || !defaultMd || !defaultX) {
+      throw new Error("初期ターゲットが不足しています");
+    }
+
+    const sanitized = sanitizeSettings({
       ...defaults,
       geminiApiKey: "  AIza-test  ",
       reduceMotion: true,
       targets: [
         {
-          ...defaults.targets[0],
+          ...defaultMk,
           name: "  ",
           group: "  活動用  ",
           maxFiles: 99,
@@ -60,7 +85,7 @@ describe("SettingsService", () => {
           misskeyLocalOnly: true,
         },
         {
-          ...defaults.targets[1],
+          ...defaultMd,
           name: "  ",
           endpoint: "  https://mstdn.jp  ",
           token: "  md-token  ",
@@ -70,9 +95,8 @@ describe("SettingsService", () => {
           maxTextLength: 0,
         },
         {
-          ...defaults.targets[2],
+          ...defaultX,
           name: "",
-          // 旧版で保存された中継先 URL・トークンは引き継がない
           endpoint: "https://relay.example.com/post",
           token: "old-relay-token",
           maxFiles: 0,
@@ -83,54 +107,52 @@ describe("SettingsService", () => {
 
     expect(sanitized.geminiApiKey).toBe("AIza-test");
     expect(sanitized.reduceMotion).toBe(true);
-    expect(sanitized.targets[0].name).toBe("Misskey");
-    expect(sanitized.targets[0].group).toBe("活動用");
-    expect(sanitized.targets[0].maxFiles).toBe(MAX_TARGET_FILES_LIMIT);
-    expect(sanitized.targets[0].maxTextLength).toBe(3000);
-    expect(sanitized.targets[0].misskeyVisibility).toBe("home");
-    expect(sanitized.targets[0].misskeyLocalOnly).toBe(true);
 
-    expect(sanitized.targets[1].name).toBe("Mastodon");
-    expect(sanitized.targets[1].endpoint).toBe("https://mstdn.jp");
-    expect(sanitized.targets[1].token).toBe("md-token");
-    expect(sanitized.targets[1].mastodonVisibility).toBe("unlisted");
-    expect(sanitized.targets[1].mastodonSupportedMimeTypes).toEqual([
-      "image/png",
-      "image/avif",
-    ]);
-    expect(sanitized.targets[1].maxFiles).toBe(4);
-    expect(sanitized.targets[1].maxTextLength).toBe(500);
+    const [mk, md, x] = sanitized.targets;
+    expect(mk?.name).toBe("Misskey");
+    expect(mk?.group).toBe("活動用");
+    expect(mk?.maxFiles).toBe(MAX_TARGET_FILES_LIMIT);
+    expect(mk?.maxTextLength).toBe(3000);
+    expect(mk?.misskeyVisibility).toBe("home");
+    expect(mk?.misskeyLocalOnly).toBe(true);
 
-    expect(sanitized.targets[2].name).toBe("X");
-    expect(sanitized.targets[2].maxFiles).toBe(4);
-    expect(sanitized.targets[2].maxTextLength).toBe(280);
-    expect(sanitized.targets[2].endpoint).toBe("");
-    expect(sanitized.targets[2].token).toBe("");
+    expect(md?.name).toBe("Mastodon");
+    expect(md?.endpoint).toBe("https://mstdn.jp");
+    expect(md?.token).toBe("md-token");
+    expect(md?.mastodonVisibility).toBe("unlisted");
+    expect(md?.mastodonSupportedMimeTypes).toEqual(["image/png", "image/avif"]);
+    expect(md?.maxFiles).toBe(4);
+    expect(md?.maxTextLength).toBe(500);
+
+    expect(x?.name).toBe("X");
+    expect(x?.maxFiles).toBe(4);
+    expect(x?.maxTextLength).toBe(280);
+    expect(x?.endpoint).toBe("");
+    expect(x?.token).toBe("");
   });
 
   test("moveTargetInList でアカウントの上下並べ替えと境界ガードが機能する", () => {
-    const a = service.createMisskeyTarget({ id: "a", name: "A" });
-    const b = service.createXTarget({ id: "b", name: "B" });
-    const c = service.createMisskeyTarget({ id: "c", name: "C" });
+    const a = createMisskeyTarget({ id: "a", name: "A" });
+    const b = createXTarget({ id: "b", name: "B" });
+    const c = createMisskeyTarget({ id: "c", name: "C" });
     const list = [a, b, c];
 
-    expect(service.moveTargetInList(list, "b", -1).map((t) => t.id)).toEqual([
+    expect(moveTargetInList(list, "b", -1).map((t) => t.id)).toEqual([
       "b",
       "a",
       "c",
     ]);
-    expect(service.moveTargetInList(list, "b", 1).map((t) => t.id)).toEqual([
+    expect(moveTargetInList(list, "b", 1).map((t) => t.id)).toEqual([
       "a",
       "c",
       "b",
     ]);
-    // 境界外は変化しない
-    expect(service.moveTargetInList(list, "a", -1).map((t) => t.id)).toEqual([
+    expect(moveTargetInList(list, "a", -1).map((t) => t.id)).toEqual([
       "a",
       "b",
       "c",
     ]);
-    expect(service.moveTargetInList(list, "c", 1).map((t) => t.id)).toEqual([
+    expect(moveTargetInList(list, "c", 1).map((t) => t.id)).toEqual([
       "a",
       "b",
       "c",
@@ -139,25 +161,25 @@ describe("SettingsService", () => {
 
   test("collectGroupNames と toggleGroupTargets がグループ一括切替を正しく行う", () => {
     const targets = [
-      service.createMisskeyTarget({
+      createMisskeyTarget({
         id: "m1",
         name: "Misskey活動",
         group: "活動用",
         enabled: true,
       }),
-      service.createXTarget({
+      createXTarget({
         id: "x1",
         name: "X活動",
         group: "活動用",
         enabled: false,
       }),
-      service.createMisskeyTarget({
+      createMisskeyTarget({
         id: "m2",
         name: "Misskey裏",
         group: "プライベート",
         enabled: false,
       }),
-      service.createXTarget({
+      createXTarget({
         id: "x2",
         name: "単体X",
         group: "   ",
@@ -165,48 +187,60 @@ describe("SettingsService", () => {
       }),
     ];
 
-    expect(service.collectGroupNames(targets)).toEqual([
-      "活動用",
-      "プライベート",
-    ]);
+    expect(collectGroupNames(targets)).toEqual(["活動用", "プライベート"]);
 
-    // 一部ONのグループをトグル -> グループ全員ONになる（他は不変）
-    const afterFirst = service.toggleGroupTargets(targets, "活動用");
+    const afterFirst = toggleGroupTargets(targets, "活動用");
     expect(afterFirst.find((t) => t.id === "m1")?.enabled).toBe(true);
     expect(afterFirst.find((t) => t.id === "x1")?.enabled).toBe(true);
     expect(afterFirst.find((t) => t.id === "m2")?.enabled).toBe(false);
     expect(afterFirst.find((t) => t.id === "x2")?.enabled).toBe(true);
 
-    // 全員ONのグループをトグル -> グループ全員OFFになる
-    const afterSecond = service.toggleGroupTargets(afterFirst, "活動用");
+    const afterSecond = toggleGroupTargets(afterFirst, "活動用");
     expect(afterSecond.find((t) => t.id === "m1")?.enabled).toBe(false);
     expect(afterSecond.find((t) => t.id === "x1")?.enabled).toBe(false);
     expect(afterSecond.find((t) => t.id === "x2")?.enabled).toBe(true);
   });
 
-  test("getSetupIssues が未設定項目（Mastodon含む）を正しく診断する", () => {
-    const settings = service.createDefaultSettings();
-    settings.targets[1].enabled = true;
-    const issues = service.getSetupIssues(settings, false);
+  test("getSetupIssues が未設定項目（既定AI OFF時・Gemini有効時・Mastodon含む）を正しく診断する", () => {
+    const settings = createDefaultSettings();
+    const md = settings.targets[1];
+    if (!md) {
+      throw new Error("Mastodon 初期ターゲットが見つかりません");
+    }
+    md.enabled = true;
 
-    expect(issues.some((i) => i.id === "missing-gemini-key")).toBe(true);
-    expect(issues.some((i) => i.id === "target-misskey-default")).toBe(true);
-    expect(issues.some((i) => i.id === "target-mastodon-default")).toBe(true);
-    expect(service.isTargetReady(settings.targets[1], false)).toBe(false);
-    settings.targets[1].token = "md-tok";
-    expect(service.isTargetReady(settings.targets[1], false)).toBe(true);
+    // 既定の AI OFF 状態では Gemini API キー未設定警告は出ない
+    const defaultIssues = getSetupIssues(settings);
+    expect(defaultIssues.some((i) => i.id === "missing-gemini-key")).toBe(
+      false,
+    );
+    expect(defaultIssues.some((i) => i.id === "target-misskey-default")).toBe(
+      true,
+    );
+    expect(defaultIssues.some((i) => i.id === "target-mastodon-default")).toBe(
+      true,
+    );
+    expect(isTargetReady(md)).toBe(false);
+    md.token = "md-tok";
+    expect(isTargetReady(md)).toBe(true);
+
+    // Gemini を明示有効化した場合は API キー未設定を警告する
+    settings.aiProvider = "gemini";
+    settings.enableAiFilter = true;
+    const geminiIssues = getSetupIssues(settings);
+    expect(geminiIssues.some((i) => i.id === "missing-gemini-key")).toBe(true);
 
     // ブラウザ組み込み AI 選択時は Gemini API キー未設定でも警告にならない
     settings.aiProvider = "browser-builtin";
-    const browserAiIssues = service.getSetupIssues(settings, false);
+    const browserAiIssues = getSetupIssues(settings);
     expect(browserAiIssues.some((i) => i.id === "missing-gemini-key")).toBe(
       false,
     );
   });
 
-  test("sanitizeSettings が画像変換パラメータ・NGワード重複・aiProvider=none整合を正規化する", () => {
-    const defaults = service.createDefaultSettings();
-    const sanitized = service.sanitizeSettings({
+  test("sanitizeSettings が画像変換・ファイル名テンプレート・NGワード重複・aiProvider=none整合を正規化する", () => {
+    const defaults = createDefaultSettings();
+    const sanitized = sanitizeSettings({
       ...defaults,
       aiProvider: "none",
       enableAiFilter: true,
@@ -225,6 +259,8 @@ describe("SettingsService", () => {
         webpQuality: 150,
         avifQuality: 0,
         avifSpeed: 20,
+        fileNameMode: "template",
+        fileNameTemplate: "  {SNS}_{YYYYMMDD}_{HHMMSS}_{3f}  ",
       },
     });
 
@@ -242,9 +278,11 @@ describe("SettingsService", () => {
       webpQuality: 100,
       avifQuality: 1,
       avifSpeed: 10,
+      fileNameMode: "template",
+      fileNameTemplate: "{SNS}_{YYYYMMDD}_{HHMMSS}_{3f}",
     });
 
-    const boundedSize = service.sanitizeSettings({
+    const boundedSize = sanitizeSettings({
       ...defaults,
       imageConvert: {
         ...defaults.imageConvert,
@@ -252,9 +290,38 @@ describe("SettingsService", () => {
         qualityMode: "auto",
         targetSsim: 0.4,
         maxFileSizeKb: 2048.6,
+        fileNameMode: "template",
+        fileNameTemplate: "   ",
       },
     });
     expect(boundedSize.imageConvert.targetSsim).toBe(0.75);
     expect(boundedSize.imageConvert.maxFileSizeKb).toBe(2049);
+    expect(boundedSize.imageConvert.fileNameTemplate).toBe(
+      DEFAULT_MEDIA_FILENAME_TEMPLATE,
+    );
+  });
+
+  test("SettingsService が LocalStorage への保存と読み込み復元を正しく行う", () => {
+    storageMock = installMockLocalStorage();
+    const service = new SettingsService("poto:test:settings");
+    const custom = sanitizeSettings({
+      ...createDefaultSettings(),
+      setupCompleted: true,
+      imageConvert: {
+        ...createDefaultSettings().imageConvert,
+        fileNameMode: "template",
+        fileNameTemplate: "{SNS}_{YYYYMMDD}_{HHMMSS}_{3f}",
+      },
+    });
+
+    expect(service.saveSettings(custom)).toBe(true);
+    const loaded = service.loadSettings();
+    expect(loaded.setupCompleted).toBe(true);
+    expect(loaded.aiProvider).toBe("none");
+    expect(loaded.enableAiFilter).toBe(false);
+    expect(loaded.imageConvert.fileNameMode).toBe("template");
+    expect(loaded.imageConvert.fileNameTemplate).toBe(
+      "{SNS}_{YYYYMMDD}_{HHMMSS}_{3f}",
+    );
   });
 });

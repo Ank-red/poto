@@ -1,49 +1,44 @@
-/** StructuredClone Proxy トラップ（$state.snapshot() 漏れ検出）回帰テスト */
-import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { createProxyTrapMock } from "@ankred/toolkit-dev/testing";
+/** StructuredClone Proxy トラップ（$state.snapshot() 相当のプレーン値変換・設定正規化）振る舞いテスト */
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  createProxyTrapMock,
+  installMockLocalStorage,
+} from "@ankred/toolkit-dev/testing";
+import {
+  collectGroupNames,
+  createDefaultSettings,
+  getSetupIssues,
+  sanitizeSettings,
+  SettingsService,
+} from "../src/core/storageSettings.ts";
 
-const STATES_DIR = join(import.meta.dir, "..", "src", "states");
+let storageMock: ReturnType<typeof installMockLocalStorage> | null = null;
 
-describe("$state.snapshot() 漏れ防止（structuredClone Proxy トラップ）", () => {
-  test("src/states 配下のすべての structuredClone 呼び出しが $state.snapshot() を経由している", () => {
-    const entries = readdirSync(STATES_DIR).filter((name) =>
-      name.endsWith(".ts"),
-    );
-    expect(entries.length).toBeGreaterThan(0);
+afterEach(() => {
+  storageMock?.restore();
+  storageMock = null;
+});
 
-    const violations: string[] = [];
-    for (const fileName of entries) {
-      const content = readFileSync(join(STATES_DIR, fileName), "utf8");
-      // JSDoc / 行コメントを除外した上で、実コードの structuredClone(...) 呼び出しを検査する
-      const codeOnly = content
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/\/\/.*$/gm, "");
-      const matches = codeOnly.matchAll(/structuredClone\(([^)]*)\)/g);
-      for (const match of matches) {
-        const arg = match[1].trim();
-        if (!arg.startsWith("$state.snapshot(")) {
-          violations.push(`${fileName}: structuredClone(${arg})`);
-        }
-      }
-    }
-
-    expect(violations).toEqual([]);
-  });
-
-  test("Proxy ラップされた設定オブジェクトは structuredClone で拒否され、プレーン値化後は複製できる", () => {
-    const rawSettings = {
-      aiProvider: "gemini",
-      targets: [{ id: "mk-1", name: "Misskey.io", enabled: true }],
-    };
+describe("Proxy ラップされたリアクティブ設定オブジェクトの複製・正規化安全性", () => {
+  test("Proxy ラップされた AppSettings は生の structuredClone では拒否され、sanitizeSettings またはスナップショット変換後は複製・保存できる", () => {
+    storageMock = installMockLocalStorage();
+    const rawSettings = createDefaultSettings();
     const proxied = createProxyTrapMock(rawSettings);
 
+    // Svelte 5 $state Proxy 相当のモックは直接 structuredClone すると例外を送出する
     expect(() => structuredClone(proxied)).toThrow();
 
-    const snapshot = JSON.parse(JSON.stringify(proxied)) as typeof rawSettings;
-    const cloned = structuredClone(snapshot);
+    // 純粋関数群は Proxy 経由でも安全にプロパティを読み取り、プレーンオブジェクトを生成する
+    expect(collectGroupNames(proxied.targets)).toEqual([]);
+    expect(getSetupIssues(proxied).length).toBeGreaterThan(0);
+
+    const sanitizedPlain = sanitizeSettings(proxied);
+    const cloned = structuredClone(sanitizedPlain);
     expect(cloned).toEqual(rawSettings);
     expect(cloned).not.toBe(rawSettings);
+
+    const service = new SettingsService("poto:proxy-trap-test");
+    expect(service.saveSettings(cloned)).toBe(true);
+    expect(service.loadSettings()).toEqual(rawSettings);
   });
 });
