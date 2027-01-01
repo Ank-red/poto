@@ -1,5 +1,20 @@
 # 更新履歴
 
+## [2.0.0] - 2027-01-02
+
+### ✨ 追加
+
+- 写真の撮影日時や元の名前に合わせて送信する画像の名前を設定できる機能を追加 ([`9c5d8d2`](https://github.com/Ank-red/poto/commit/9c5d8d2))
+
+### 🛠️ 変更・改善
+
+- 文面チェックを初期状態でオフに変更し初回ガイドと画面全体のデザインを刷新 ([`690539a`](https://github.com/Ank-red/poto/commit/690539a))
+- 推論用部品をアプリ内に同梱して外部通信をなくし上部バーを統合 ([`0aab624`](https://github.com/Ank-red/poto/commit/0aab624))
+
+### 🐛 修正
+
+- Misskeyへ画像を投稿するときに設定した名前が正しく反映されるように修正 ([`c8d18d8`](https://github.com/Ank-red/poto/commit/c8d18d8))
+
 ## [1.0.0-pre.2] - 2026-12-19
 
 ### ✨ 追加
