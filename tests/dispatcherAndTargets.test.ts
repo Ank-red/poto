@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { PostDispatcherService } from "../src/core/targetDispatcher.ts";
-import { MisskeyTargetService } from "../src/core/targetMisskey.ts";
+import {
+  extractMisskeyFolderId,
+  MisskeyTargetService,
+} from "../src/core/targetMisskey.ts";
 import {
   buildXIntentUrl,
   countXWeightedLength,
@@ -228,6 +231,156 @@ describe("MisskeyTargetService", () => {
       visibility: "home",
       localOnly: true,
     });
+  });
+
+  test("アカウントごとのドライブ保存先フォルダ指定（folderId・URL抽出・一覧取得・新規フォルダ作成）が機能する", async () => {
+    const service = new MisskeyTargetService();
+
+    // 1. フォルダIDとドライブフォルダURLの正規化
+    expect(extractMisskeyFolderId("")).toBe("");
+    expect(extractMisskeyFolderId("  9xyz1234abcd  ")).toBe("9xyz1234abcd");
+    expect(
+      extractMisskeyFolderId(
+        "https://misskey.io/my/drive/folder/9xyz1234abcd?foo=1",
+      ),
+    ).toBe("9xyz1234abcd");
+    expect(extractMisskeyFolderId("https://misskey.io/notes/abc")).toBe("");
+
+    // 2. MiAuth URL に read:drive が含まれる
+    const miAuthUrl = new URL(
+      service.buildMiAuthUrl(
+        "https://misskey.io",
+        "sess-1",
+        "https://poto.ank.red/?miauth=1",
+      ),
+    );
+    expect(miAuthUrl.searchParams.get("permission")).toBe(
+      "write:notes,write:drive,read:drive,read:account",
+    );
+
+    const apiTrace: {
+      listBody: Record<string, unknown> | null;
+      createBody: Record<string, unknown> | null;
+      uploadFormKeys: string[];
+      uploadedFolderId: FormDataEntryValue | null;
+    } = {
+      listBody: null,
+      createBody: null,
+      uploadFormKeys: [],
+      uploadedFolderId: null,
+    };
+
+    setMockFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith("/api/drive/folders")) {
+        apiTrace.listBody = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
+        return new Response(
+          JSON.stringify([
+            { id: "fld-poto", name: "poto投稿用", parentId: "fld-parent" },
+          ]),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/drive/folders/create")) {
+        apiTrace.createBody = JSON.parse(String(init?.body)) as Record<
+          string,
+          unknown
+        >;
+        return new Response(
+          JSON.stringify({
+            id: "fld-created",
+            name: "イラスト",
+            parentId: "fld-poto",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url.endsWith("/api/drive/files/create")) {
+        const form = init?.body as FormData;
+        apiTrace.uploadFormKeys = Array.from(form.keys());
+        apiTrace.uploadedFolderId = form.get("folderId");
+        return new Response(JSON.stringify({ id: "drive-file-777" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (url.endsWith("/api/notes/create")) {
+        return new Response(
+          JSON.stringify({ createdNote: { id: "note-777" } }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("Not Found", { status: 404 });
+    });
+
+    const listed = await service.listDriveFolders(
+      "https://misskey.io",
+      "tok-1",
+      "fld-parent",
+    );
+    expect(apiTrace.listBody).toEqual({
+      i: "tok-1",
+      limit: 100,
+      folderId: "fld-parent",
+    });
+    expect(listed).toEqual([
+      { id: "fld-poto", name: "poto投稿用", parentId: "fld-parent" },
+    ]);
+
+    const created = await service.createDriveFolder(
+      "https://misskey.io",
+      "tok-1",
+      { name: "  イラスト  ", parentId: "fld-poto" },
+    );
+    expect(apiTrace.createBody).toEqual({
+      i: "tok-1",
+      name: "イラスト",
+      parentId: "fld-poto",
+    });
+    expect(created).toEqual({
+      id: "fld-created",
+      name: "イラスト",
+      parentId: "fld-poto",
+    });
+
+    const imageFile = createDummyFile(
+      "art.avif",
+      "image/avif",
+      new Uint8Array([1, 2, 3]),
+    );
+    const postRes = await service.post(
+      {
+        id: "mk-folder",
+        name: "Misskey創作",
+        type: "misskey",
+        endpoint: "https://misskey.io",
+        token: "tok-1",
+        misskeyFolderId: "https://misskey.io/my/drive/folder/fld-created",
+        misskeyFolderName: "poto投稿用 / イラスト",
+        maxTextLength: 3000,
+        maxFiles: 16,
+        enabled: true,
+      },
+      { text: "フォルダ指定投稿", files: [imageFile] },
+    );
+
+    expect(postRes.ok).toBe(true);
+    expect(apiTrace.uploadFormKeys).toEqual(["i", "folderId", "name", "file"]);
+    expect(apiTrace.uploadedFolderId).toBe("fld-created");
+
+    // read:drive 未付与トークン (403) の場合は分かりやすい案内エラーを返す
+    setMockFetch(async () => {
+      return new Response(
+        JSON.stringify({ error: { code: "PERMISSION_DENIED" } }),
+        { status: 403, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    await expect(
+      service.listDriveFolders("https://misskey.io", "tok-no-read"),
+    ).rejects.toThrow("read:drive");
   });
 });
 

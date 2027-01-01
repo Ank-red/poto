@@ -292,6 +292,12 @@ export class OnboardingState {
         target.type === "misskey"
           ? Boolean(target.misskeyLocalOnly)
           : undefined,
+      misskeyFolderId:
+        target.type === "misskey" ? (target.misskeyFolderId ?? "") : undefined,
+      misskeyFolderName:
+        target.type === "misskey"
+          ? (target.misskeyFolderName ?? "")
+          : undefined,
       mastodonVisibility:
         target.type === "mastodon"
           ? resolveMastodonVisibility(target)

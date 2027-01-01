@@ -149,6 +149,10 @@ export interface PostTarget {
   misskeyVisibility?: MisskeyVisibility;
   /** Misskeyターゲット時に連合なし（ローカル限定）で投稿するか */
   misskeyLocalOnly?: boolean;
+  /** Misskeyターゲット時に添付ファイルを格納するドライブフォルダID（空欄時はルート） */
+  misskeyFolderId?: string;
+  /** Misskeyドライブフォルダ選択・作成時に記録した表示用フォルダ名（任意） */
+  misskeyFolderName?: string;
   /** Mastodonターゲット時の公開範囲（既定: `public`） */
   mastodonVisibility?: MastodonVisibility;
   /** Mastodonインスタンスが対応するメディア MIME タイプ一覧（取得済み時） */
@@ -212,6 +216,16 @@ export interface TargetAdapter {
    * @param payload 投稿本文と添付ファイル
    */
   post(target: PostTarget, payload: PostPayload): Promise<TargetPostResult>;
+}
+
+/** Misskey の `/api/drive/folders` 等から取得したドライブフォルダ情報 */
+export interface MisskeyDriveFolder {
+  /** ドライブフォルダID */
+  id: string;
+  /** フォルダ表示名 */
+  name: string;
+  /** 親フォルダID（ルート直下の場合は `null`） */
+  parentId: string | null;
 }
 
 /** Misskey の `/api/meta` から取得したインスタンス上限情報 */
