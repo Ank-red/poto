@@ -1,11 +1,12 @@
 import { imageConverterService } from "./mediaConverter.ts";
 import type { ImageConverterService } from "./mediaConverter.ts";
-import type { ImageConvertSettings, PreparedMediaItem } from "./mediaTypes.ts";
+import type { PreparedMediaItem } from "./mediaTypes.ts";
 import { mastodonTargetService } from "./targetMastodon.ts";
 import { misskeyTargetService } from "./targetMisskey.ts";
 import { xTargetService } from "./targetX.ts";
 import type {
   FileLimitConfirmContent,
+  ImageConvertSettings,
   PostPayload,
   PostTarget,
   TargetAdapter,

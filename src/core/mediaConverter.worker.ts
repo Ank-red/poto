@@ -1,7 +1,7 @@
 import { searchAutoQualityEncode } from "./mediaAutoQualitySearch.ts";
 import type { RgbaImageBuffer } from "./mediaQualityMetrics.ts";
 import { isSvgFile, validateImageDimensions } from "./mediaTypes.ts";
-import type { ImageConvertQualityMode } from "./mediaTypes.ts";
+import type { ImageConvertQualityMode } from "./types.ts";
 
 type EncodeTargetFormat = "webp" | "avif";
 

@@ -102,7 +102,10 @@ export type ImageConvertFormat = "none" | "webp" | "avif";
 /** 画像変換時の品質決定方式（`manual`: 固定品質 / `auto`: SSIM 基準自動品質探索） */
 export type ImageConvertQualityMode = "manual" | "auto";
 
-/** LocalStorage へ保存する画像変換オプション設定 */
+/** 送信時のファイル名生成方式（`original`: 元のファイル名通り / `template`: Exif・日時テンプレート） */
+export type ImageFileNameMode = "original" | "template";
+
+/** LocalStorage へ保存する画像変換・ファイル名オプション設定 */
 export interface ImageConvertSettings {
   /** 変換先フォーマット（`none`: 無変換 / `webp`: WebP / `avif`: AVIF） */
   format: ImageConvertFormat;
@@ -120,6 +123,10 @@ export interface ImageConvertSettings {
   avifQuality: number;
   /** AVIF 変換時の速度プリセット（0: 最高圧縮/低速 〜 10: 最速） */
   avifSpeed: number;
+  /** 送信時のファイル名生成モード（既定: `"original"`） */
+  fileNameMode: ImageFileNameMode;
+  /** `fileNameMode === "template"` 時のファイル名テンプレート（拡張子を除く） */
+  fileNameTemplate: string;
 }
 
 /** Misskey ノートの公開範囲 */
@@ -295,24 +302,6 @@ export interface FilterDecision {
   reason: string;
   /** `status === "revise"` のときに提示される修正案 */
   revisedText?: string;
-}
-
-/** AI文面フィルタへ渡すリクエスト引数 */
-export interface FilterRequest {
-  /** Gemini APIキー */
-  apiKey: string;
-  /** 判定対象の投稿本文 */
-  text: string;
-  /** 添付メディア件数（文脈判定の補助情報） */
-  fileCount: number;
-  /** ユーザー任意の追加判定方針 */
-  customPrompt?: string;
-  /** AIフィルタの判定厳格度プリセット（既定: `standard`） */
-  strictness?: AiFilterStrictness;
-  /** Gemini 4 Helium (`gemini-4-helium`) の推論レベル（既定: `low`） */
-  thinkingLevel?: AiThinkingLevel;
-  /** リクエスト中断用の AbortSignal */
-  signal?: AbortSignal;
 }
 
 /** IndexedDB の `drafts` ストアに格納する添付ファイル表現 */

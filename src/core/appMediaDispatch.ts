@@ -1,5 +1,5 @@
+/** 送信・再送信パイプライン共通の画像変換および Exif ファイル名準備バッチ実行モジュール */
 import type { NoticeBanner } from "./appVmTypes.ts";
-/** 送信・再送信パイプライン共通の画像変換バッチ実行ヘルパー */
 import {
   imageConverterService,
   isImageConvertAbortError,
@@ -16,8 +16,8 @@ export interface MediaPrepareHost {
 }
 
 /**
- * 添付ファイルの変換が必要な場合のみ Web Worker + WASM バッチ変換を実行する。 キャンセルまたは失敗時は通知バナーを表示し `{
- * abortedOrFailed: true }` を返す。
+ * 添付ファイルの WASM 変換または Exif ファイル名テンプレート展開を実行する。 無変換かつ元ファイル名維持モード（既定）の場合は
+ * `prepared: null` を返して原本 `File` をそのまま送信する。
  */
 export async function prepareMediaBatchForDispatch(
   files: File[],
@@ -26,17 +26,20 @@ export async function prepareMediaBatchForDispatch(
   host: MediaPrepareHost,
 ): Promise<{ ok: true; prepared: PreparedMediaItem[] | null } | { ok: false }> {
   const firstFile = files[0];
-  if (!firstFile || convertSettings.format === "none") {
+  if (!firstFile) {
     return { ok: true, prepared: null };
   }
 
-  host.setConverting(true);
-  host.setProgress({
-    currentIndex: 1,
-    totalCount: files.length,
-    fileName: firstFile.name,
-    percent: 0,
-  });
+  const showConvertingOverlay = convertSettings.format !== "none";
+  if (showConvertingOverlay) {
+    host.setConverting(true);
+    host.setProgress({
+      currentIndex: 1,
+      totalCount: files.length,
+      fileName: firstFile.name,
+      percent: 0,
+    });
+  }
   const controller = new AbortController();
   host.setAbortController(controller);
 
@@ -45,9 +48,11 @@ export async function prepareMediaBatchForDispatch(
       files,
       convertSettings,
       {
-        onProgress: (progress) => {
-          host.setProgress(progress);
-        },
+        onProgress: showConvertingOverlay
+          ? (progress) => {
+              host.setProgress(progress);
+            }
+          : undefined,
         signal: controller.signal,
       },
     );
@@ -63,14 +68,16 @@ export async function prepareMediaBatchForDispatch(
         tone: "warning",
         text:
           error instanceof Error
-            ? `画像変換に失敗しました: ${error.message}`
-            : "画像変換中にエラーが発生しました。",
+            ? `メディア準備に失敗しました: ${error.message}`
+            : "メディア準備中にエラーが発生しました。",
       });
     }
     return { ok: false };
   } finally {
     host.setAbortController(null);
-    host.setConverting(false);
-    host.setProgress(null);
+    if (showConvertingOverlay) {
+      host.setConverting(false);
+      host.setProgress(null);
+    }
   }
 }
