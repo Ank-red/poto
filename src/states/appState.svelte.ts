@@ -1,5 +1,5 @@
-import { runViewTransition } from "@ankred/toolkit-ui/svelte";
 /** Poto アプリケーション全体の状態・派生データ・各フロー委譲を集約する Svelte 5 Runes 状態クラス */
+import { runViewTransition, ToastState } from "aquarim/svelte";
 import { aiProviderRegistry } from "../core/aiProviderRegistry.ts";
 import {
   copyTextWithFeedback,
@@ -35,10 +35,12 @@ import type {
   ConfirmDialogState,
   FilterViewModel,
   NoticeBanner,
+  OnboardingStepId,
   PostHistoryViewModel,
   PrivateLogFilterMode,
   PrivateLogViewModel,
   RetryDispatchContext,
+  SendPayload,
   TargetChipViewModel,
   TargetMeterViewModel,
 } from "../core/appVmTypes.ts";
@@ -46,8 +48,11 @@ import { ngWordService } from "../core/filterNgWordService.ts";
 import { imageConverterService } from "../core/mediaConverter.ts";
 import type { ImageConvertProgress } from "../core/mediaTypes.ts";
 import { DraftSyncController } from "../core/storageDraftSync.ts";
-import { storageService } from "../core/storageService.ts";
-import { settingsService } from "../core/storageSettings.ts";
+import {
+  exportPrivateLogsAsJsonl,
+  storageService,
+} from "../core/storageService.ts";
+import { getSetupIssues, settingsService } from "../core/storageSettings.ts";
 import { postDispatcherService } from "../core/targetDispatcher.ts";
 import { themeService } from "../core/themeService.ts";
 import type {
@@ -61,31 +66,6 @@ import type {
   SetupIssue,
   TargetPostResult,
 } from "../core/types.ts";
-import type { OnboardingStepId } from "./onboardingState.svelte.ts";
-import type { SendPayload } from "./sendState.svelte.ts";
-
-export type {
-  ConfirmDialogState,
-  FilterViewModel,
-  NoticeBanner,
-  PostHistoryViewModel,
-  PrivateLogFilterMode,
-  PrivateLogViewModel,
-  TargetChipViewModel,
-  TargetMeterViewModel,
-};
-
-const THEME_ICONS: Record<AppSettings["themePreference"], string> = {
-  dark: "dark_mode",
-  light: "light_mode",
-  auto: "contrast",
-};
-
-const THEME_LABELS: Record<AppSettings["themePreference"], string> = {
-  dark: "ダーク",
-  light: "ライト",
-  auto: "自動",
-};
 
 /**
  * `poto` アプリケーション全体の状態・派生データ・イベントハンドラ・ 初回セットアップ制御・OAuth/MiAuth
@@ -94,9 +74,10 @@ const THEME_LABELS: Record<AppSettings["themePreference"], string> = {
 export class AppState {
   settings = $state<AppSettings>(settingsService.loadSettings());
   activeView = $state<ActiveView>("compose");
-  onboardingInitialStep = $state<OnboardingStepId>("ai");
+  onboardingInitialStep = $state<OnboardingStepId>("ngwords");
   onboardingKey = $state<number>(0);
   settingsOpen = $state<boolean>(false);
+  settingsCategoryId = $state<string>("targets");
   storagePersisted = $state<boolean>(false);
   draftReady = $state<boolean>(false);
   composerKey = $state<number>(0);
@@ -124,8 +105,10 @@ export class AppState {
   setupGuideCollapsed = $state<boolean>(false);
   copiedLogId = $state<string | null>(null);
   copiedHistoryId = $state<string | null>(null);
-  noticeBanner = $state<NoticeBanner | null>(null);
   confirmDialog = $state<ConfirmDialogState | null>(null);
+
+  /** `ToastRegion` と自動連携するトースト通知キュー */
+  readonly toasts = new ToastState();
 
   readonly isBusy = $derived(
     this.isFiltering || this.isConvertingMedia || this.isDispatching,
@@ -139,8 +122,6 @@ export class AppState {
   readonly failedRetryCount = $derived(
     this.retryContext?.failedTargetIds.length ?? 0,
   );
-  readonly themeIcon = $derived(THEME_ICONS[this.settings.themePreference]);
-  readonly themeLabel = $derived(THEME_LABELS[this.settings.themePreference]);
   readonly overLimitTargets = $derived.by(() =>
     postDispatcherService.getOverLimitTargets(
       this.settings.targets,
@@ -148,7 +129,7 @@ export class AppState {
     ),
   );
   readonly setupIssues = $derived.by<SetupIssue[]>(() =>
-    settingsService.getSetupIssues(this.settings),
+    getSetupIssues(this.settings),
   );
   readonly canTuckOffManually = $derived(
     !this.isBusy && this.currentDraftText.trim().length > 0,
@@ -210,7 +191,6 @@ export class AppState {
   private historyCopyTimerRef: {
     current: ReturnType<typeof setTimeout> | null;
   } = { current: null };
-  private noticeAutoDismissTimer: ReturnType<typeof setTimeout> | null = null;
   private filterAbortController: AbortController | null = null;
   private mediaConvertAbortController: AbortController | null = null;
 
@@ -286,6 +266,7 @@ export class AppState {
       },
       openSettingsFromCompose: () => {
         this.activeView = "compose";
+        this.settingsCategoryId = "targets";
         this.settingsOpen = true;
       },
       attachLifecycleListeners: () => {
@@ -320,10 +301,7 @@ export class AppState {
       clearTimeout(this.historyCopyTimerRef.current);
       this.historyCopyTimerRef.current = null;
     }
-    if (this.noticeAutoDismissTimer !== null) {
-      clearTimeout(this.noticeAutoDismissTimer);
-      this.noticeAutoDismissTimer = null;
-    }
+    this.toasts.clear();
     if (this.filterAbortController) {
       this.filterAbortController.abort();
       this.filterAbortController = null;
@@ -334,6 +312,7 @@ export class AppState {
     }
     aiProviderRegistry.disposeAll();
     imageConverterService.dispose();
+    themeService.dispose();
   };
 
   handleNgWordCachesUpdated = (
@@ -343,6 +322,7 @@ export class AppState {
   };
 
   handleChangeView = (view: ActiveView): void => {
+    if (this.activeView === view) return;
     const latest = this.draftSync.getSnapshot();
     this.initialDraftText = latest.text;
     this.initialDraftFiles = latest.files;
@@ -368,7 +348,7 @@ export class AppState {
   requestCloseSettings = (isDirty: boolean): void =>
     requestCloseSettingsAction(this.settingsHost, isDirty);
 
-  openOnboarding = (step: OnboardingStepId = "ai"): void => {
+  openOnboarding = (step: OnboardingStepId = "ngwords"): void => {
     this.settingsOpen = false;
     this.onboardingInitialStep = step;
     this.onboardingKey += 1;
@@ -401,7 +381,10 @@ export class AppState {
     settingsService.saveSettings(nextSettings);
   };
 
-  openSettings = (): void => {
+  openSettings = (categoryId?: string): void => {
+    if (typeof categoryId === "string" && categoryId.length > 0) {
+      this.settingsCategoryId = categoryId;
+    }
     this.settingsOpen = true;
   };
 
@@ -451,7 +434,6 @@ export class AppState {
 
   handleSendSubmit = async (payload: SendPayload): Promise<void> => {
     if (this.isBusy) return;
-    this.setNotice(null);
     this.latestResults = null;
     this.retryContext = null;
     this.clearTransientFilterState();
@@ -515,9 +497,6 @@ export class AppState {
   handleDismissFilter = (): void => {
     this.pendingSubmission = null;
     this.clearDecisionState();
-  };
-  handleDismissNotice = (): void => {
-    this.setNotice(null);
   };
   handleDismissLatestResults = (): void => {
     this.latestResults = null;
@@ -623,7 +602,7 @@ export class AppState {
   };
 
   handleExportPrivateLogs = (): void => {
-    storageService.exportPrivateLogsAsJsonl(this.privateLogs);
+    exportPrivateLogsAsJsonl(this.privateLogs);
   };
 
   handleImportPrivateLogs = async (file: File): Promise<void> => {
@@ -690,20 +669,24 @@ export class AppState {
   }
 
   private setNotice(banner: NoticeBanner | null): void {
-    if (this.noticeAutoDismissTimer !== null) {
-      clearTimeout(this.noticeAutoDismissTimer);
-      this.noticeAutoDismissTimer = null;
+    if (!banner) {
+      return;
     }
-    this.noticeBanner = banner;
-    if (banner && banner.tone !== "warning") {
-      const durationMs = banner.onAction ? 8000 : 5000;
-      this.noticeAutoDismissTimer = setTimeout(() => {
-        if (this.noticeBanner === banner) {
-          this.noticeBanner = null;
-        }
-        this.noticeAutoDismissTimer = null;
-      }, durationMs);
-    }
+    const durationMs =
+      banner.tone === "warning" || Boolean(banner.onAction) ? 8000 : 4500;
+    let toastId = "";
+    toastId = this.toasts.push({
+      message: banner.text,
+      tone: banner.tone,
+      durationMs,
+      actionLabel: banner.actionLabel,
+      onAction: banner.onAction
+        ? () => {
+            this.toasts.dismiss(toastId);
+            banner.onAction?.();
+          }
+        : undefined,
+    });
   }
 
   private loadTextIntoComposerWithConfirm(

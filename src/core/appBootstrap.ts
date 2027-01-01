@@ -1,8 +1,8 @@
+/** 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー */
 import { handleOAuthRedirectFlow } from "./appAuthFlow.ts";
 import type { NoticeBanner, OnboardingStepId } from "./appVmTypes.ts";
-/** 起動時の永続化データ復元・OAuth 復帰・未取得 NG ワード辞書プリセット同期ヘルパー */
 import { ngWordService } from "./filterNgWordService.ts";
-import { storageService } from "./storageService.ts";
+import { requestPersistentStorage, storageService } from "./storageService.ts";
 import { settingsService } from "./storageSettings.ts";
 import type {
   AppSettings,
@@ -51,7 +51,7 @@ function syncMissingNgWordPresets(
 
 /** アプリ起動時の永続ストレージ要求・IndexedDB 読み込み・OAuth/MiAuth 復帰を実行する。 */
 export async function initializeAppState(host: BootstrapHost): Promise<void> {
-  host.setStoragePersisted(await storageService.requestPersistentStorage());
+  host.setStoragePersisted(await requestPersistentStorage());
 
   const [draftResult, logsResult, historyResult, ngCacheResult] =
     await Promise.allSettled([
@@ -98,7 +98,7 @@ export async function initializeAppState(host: BootstrapHost): Promise<void> {
   });
 
   if (!handledRedirect && !host.getSettings().setupCompleted) {
-    host.navigateToOnboarding("ai");
+    host.navigateToOnboarding("ngwords");
   }
 
   host.attachLifecycleListeners();

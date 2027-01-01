@@ -1,4 +1,15 @@
 <script lang="ts">
+  import {
+    Accordion,
+    Badge,
+    Button,
+    Callout,
+    Card,
+    Chip,
+    Switch,
+    TextArea,
+    TextInput,
+  } from "aquarim/svelte";
   import type { NgWordSettings } from "../core/types.ts";
   import type { NgWordConfigController } from "../states/featureConfigState.svelte.ts";
 
@@ -10,14 +21,11 @@
   }
 
   let {
-    ngWords,
+    ngWords = $bindable(),
     ngConfig,
-    idPrefix = "ng",
+    idPrefix: _idPrefix = "ng",
     compact = false,
   }: NgWordSettingsSectionProps = $props();
-
-  let advancedExpanded = $state<boolean>(false);
-  const showAdvanced = $derived(!compact || advancedExpanded);
 
   function formatFetchedAt(iso?: string): string {
     if (!iso) {
@@ -34,428 +42,275 @@
       return iso;
     }
   }
+  function formatCacheSummary(subId: string): string {
+    const cached = ngConfig.caches[subId];
+    return cached
+      ? `${cached.words.length.toLocaleString()} 語キャッシュ済み（更新: ${formatFetchedAt(cached.fetchedAt)}）`
+      : "未キャッシュ（「辞書を最新化」で取得）";
+  }
 </script>
 
-<!-- 前段ローカル共有 NG ワード辞書設定 -->
-<div class="ng-settings poto-stack">
-  <div class="row wrap tiny-space ng-top-bar">
-    <label class="switch poto-switch max">
-      <input type="checkbox" bind:checked={ngWords.enabled} />
-      <span
-        >送信前にローカル NG ワード辞書でチェックする（推奨・オフライン動作）</span
-      >
-    </label>
+<div class="aq-stack aq-gap-3">
+  <div class="aq-cluster top-bar">
+    <div class="grow-switch">
+      <Switch
+        bind:checked={ngWords.enabled}
+        label="送信前にローカル NG ワード辞書でチェックする"
+        description="推奨・端末内のキャッシュを用いてオフラインで即時照合します"
+      />
+    </div>
     {#if ngWords.enabled}
-      <button
-        type="button"
-        class="border small"
-        disabled={ngConfig.syncing}
-        onclick={() => void ngConfig.syncEnabledSubscriptions(ngWords)}
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="sync"
+        loading={ngConfig.syncing}
+        onClick={() => void ngConfig.syncEnabledSubscriptions(ngWords)}
       >
-        <i aria-hidden="true">sync</i>
-        <span>{ngConfig.syncing ? "最新化中…" : "辞書を最新化"}</span>
-      </button>
+        辞書を最新化
+      </Button>
     {/if}
   </div>
 
   {#if ngConfig.statusMessage}
-    <p
-      class="field-hint"
-      class:is-error={ngConfig.statusIsError}
-      class:is-ok={!ngConfig.statusIsError}
-    >
+    <Callout tone={ngConfig.statusIsError ? "error" : "success"}>
       {ngConfig.statusMessage}
-    </p>
+    </Callout>
   {/if}
 
   {#if ngWords.enabled}
-    <!-- 共有公開辞書リスト購読一覧 -->
-    <div class="sub-list poto-stack">
-      <span class="mini-label">
-        共有公開リスト（IndexedDB にキャッシュしオフラインで即時照合）
-      </span>
-      {#each ngWords.subscriptions as sub (sub.id)}
-        {@const cached = ngConfig.caches[sub.id]}
-        <div class="sub-card poto-stack">
-          <div class="row wrap tiny-space sub-row">
-            <label class="switch poto-switch max">
-              <input type="checkbox" bind:checked={sub.enabled} />
-              <span class="sub-name">{sub.name}</span>
-            </label>
-            {#if sub.license}
-              <span class="license-pill">{sub.license}</span>
-            {/if}
-            {#if !sub.isPreset}
-              <button
-                type="button"
-                class="transparent small delete-btn"
-                aria-label={`${sub.name} を削除`}
-                onclick={() =>
-                  void ngConfig.removeSubscription(ngWords, sub.id)}
-              >
-                <i aria-hidden="true">delete</i>
-              </button>
-            {/if}
-          </div>
-          <div class="row wrap tiny-space sub-meta">
-            <span class="mono-meta">
-              {cached
-                ? `${cached.words.length.toLocaleString()} 語キャッシュ済み（更新: ${formatFetchedAt(cached.fetchedAt)}）`
-                : "未キャッシュ（「辞書を最新化」で取得）"}
+    <Card
+      title="共有公開辞書リスト"
+      subtitle="IndexedDB にキャッシュしオフラインで照合します"
+      headingLevel={4}
+    >
+      <div class="aq-stack aq-gap-2">
+        {#each ngWords.subscriptions as sub (sub.id)}
+          <div class="sub-item aq-stack aq-gap-1">
+            <div class="aq-cluster sub-row">
+              <div class="grow-switch">
+                <Switch bind:checked={sub.enabled} label={sub.name} />
+              </div>
+              <div class="aq-cluster aq-gap-2">
+                {#if sub.license}
+                  <Badge value={sub.license} tone="neutral" />
+                {/if}
+                {#if !sub.isPreset}
+                  <Button
+                    variant="text"
+                    tone="error"
+                    size="sm"
+                    icon="delete"
+                    ariaLabel={`${sub.name} を削除`}
+                    onClick={() =>
+                      void ngConfig.removeSubscription(ngWords, sub.id)}
+                  />
+                {/if}
+              </div>
+            </div>
+            <span class="aq-mono aq-muted cache-meta">
+              {formatCacheSummary(sub.id)}
             </span>
           </div>
+        {/each}
+      </div>
+    </Card>
+
+    {#snippet advancedContent()}
+      <div class="aq-stack aq-gap-3">
+        <Card
+          title="公開リスト URL を購読追加"
+          subtitle="任意のテキスト（1行1語）または JSON 配列の辞書 URL（https のみ）を追加できます"
+          headingLevel={4}
+        >
+          <div class="aq-stack aq-gap-3">
+            <div class="url-grid">
+              <TextInput
+                bind:value={ngConfig.newSubName}
+                label="リスト名（任意）"
+                placeholder="表示名"
+              />
+              <TextInput
+                type="url"
+                bind:value={ngConfig.newSubUrl}
+                label="辞書ファイル URL"
+                placeholder="https://raw.githubusercontent.com/.../words.txt"
+              />
+            </div>
+            <div>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="add_link"
+                loading={ngConfig.syncing}
+                disabled={!ngConfig.newSubUrl.trim()}
+                onClick={() => void ngConfig.addCustomSubscription(ngWords)}
+              >
+                購読 URL を追加して取得
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        <Card title="テキスト貼り付け一括インポート" headingLevel={4}>
+          <div class="aq-stack aq-gap-2">
+            <TextArea
+              bind:value={ngConfig.pasteImportText}
+              rows={2}
+              label="単語リストテキスト"
+              placeholder="1行1語・カンマ区切り・JSON配列で貼り付けてカスタムワードへ一括取り込み"
+            />
+            <div>
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="playlist_add"
+                disabled={!ngConfig.pasteImportText.trim()}
+                onClick={() => ngConfig.importPastedWords(ngWords)}
+              >
+                カスタムワードへ取り込む
+              </Button>
+            </div>
+          </div>
+        </Card>
+
+        <div class="words-grid">
+          <Card
+            title={`カスタム NG ワード（${ngWords.customWords.length}件）`}
+            headingLevel={4}
+          >
+            <div class="aq-stack aq-gap-2">
+              <div class="inline-add">
+                <div class="grow-switch">
+                  <TextInput
+                    bind:value={ngConfig.newCustomWord}
+                    ariaLabel="カスタムNGワードを追加"
+                    placeholder="追加したいNG語"
+                    onEnter={() => ngConfig.addCustomWord(ngWords)}
+                  />
+                </div>
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="add"
+                  disabled={!ngConfig.newCustomWord.trim()}
+                  onClick={() => ngConfig.addCustomWord(ngWords)}
+                >
+                  追加
+                </Button>
+              </div>
+              {#if ngWords.customWords.length > 0}
+                <div class="aq-cluster aq-gap-1">
+                  {#each ngWords.customWords as word (word)}
+                    <Chip
+                      label={word}
+                      tone="error"
+                      removeLabel={`${word} を削除`}
+                      onRemove={() => ngConfig.removeCustomWord(ngWords, word)}
+                    />
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </Card>
+
+          <Card
+            title={`除外ワード / ホワイトリスト（${ngWords.excludedWords.length}件）`}
+            headingLevel={4}
+          >
+            <div class="aq-stack aq-gap-2">
+              <div class="inline-add">
+                <div class="grow-switch">
+                  <TextInput
+                    bind:value={ngConfig.newExcludedWord}
+                    ariaLabel="除外ワードを追加"
+                    placeholder="誤検知を避けたい語"
+                    onEnter={() => ngConfig.addExcludedWord(ngWords)}
+                  />
+                </div>
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon="add"
+                  disabled={!ngConfig.newExcludedWord.trim()}
+                  onClick={() => ngConfig.addExcludedWord(ngWords)}
+                >
+                  追加
+                </Button>
+              </div>
+              {#if ngWords.excludedWords.length > 0}
+                <div class="aq-cluster aq-gap-1">
+                  {#each ngWords.excludedWords as word (word)}
+                    <Chip
+                      label={word}
+                      tone="primary"
+                      removeLabel={`${word} を削除`}
+                      onRemove={() =>
+                        ngConfig.removeExcludedWord(ngWords, word)}
+                    />
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </Card>
         </div>
-      {/each}
-    </div>
+      </div>
+    {/snippet}
 
     {#if compact}
-      <div>
-        <button
-          type="button"
-          class="transparent small"
-          onclick={() => (advancedExpanded = !advancedExpanded)}
-        >
-          <i aria-hidden="true"
-            >{showAdvanced ? "expand_less" : "expand_more"}</i
-          >
-          <span>
-            {showAdvanced
-              ? "カスタムURL追加・個別ワード編集を閉じる"
-              : "カスタム購読URL追加・貼り付けインポート・個別ワード編集"}
-          </span>
-        </button>
-      </div>
-    {/if}
-
-    {#if showAdvanced}
-      <!-- カスタム購読 URL 追加（ClassroomAdventure/wordguard 等） -->
-      <div class="sub-section poto-stack">
-        <span class="mini-label">
-          任意の公開リスト URL を購読追加（例: ClassroomAdventure/wordguard の
-          raw URL 等）
-        </span>
-        <div class="url-grid">
-          <div class="field label border">
-            <input
-              id={`${idPrefix}-sub-name`}
-              class="active"
-              type="text"
-              placeholder="表示名（任意）"
-              bind:value={ngConfig.newSubName}
-            />
-            <label class="active" for={`${idPrefix}-sub-name`}>リスト名</label>
-          </div>
-          <div class="field label border">
-            <input
-              id={`${idPrefix}-sub-url`}
-              class="active"
-              type="url"
-              placeholder="https://raw.githubusercontent.com/.../words.txt"
-              bind:value={ngConfig.newSubUrl}
-            />
-            <label class="active" for={`${idPrefix}-sub-url`}>
-              辞書ファイル URL（テキスト / JSON）
-            </label>
-          </div>
-        </div>
-        <div>
-          <button
-            type="button"
-            class="border small"
-            disabled={ngConfig.syncing || !ngConfig.newSubUrl.trim()}
-            onclick={() => void ngConfig.addCustomSubscription(ngWords)}
-          >
-            <i aria-hidden="true">add_link</i>
-            <span>購読 URL を追加して取得</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- テキスト貼り付けインポート -->
-      <div class="sub-section poto-stack">
-        <div class="field textarea label border">
-          <textarea
-            id={`${idPrefix}-paste-import`}
-            class="active"
-            rows={2}
-            placeholder="1行1語・カンマ区切り・JSON配列で貼り付けてカスタムワードへ一括取り込み"
-            bind:value={ngConfig.pasteImportText}></textarea>
-          <label class="active" for={`${idPrefix}-paste-import`}>
-            テキスト貼り付けインポート
-          </label>
-        </div>
-        <div>
-          <button
-            type="button"
-            class="border small"
-            disabled={!ngConfig.pasteImportText.trim()}
-            onclick={() => ngConfig.importPastedWords(ngWords)}
-          >
-            <i aria-hidden="true">playlist_add</i>
-            <span>貼り付けテキストをカスタムワードへ取り込む</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- カスタム NG ワード ＆ 除外ワード（ホワイトリスト） -->
-      <div class="words-grid">
-        <div class="sub-section poto-stack">
-          <span class="mini-label">
-            カスタム NG ワード（{ngWords.customWords.length}件）
-          </span>
-          <div class="row tiny-space inline-add-row">
-            <div class="field label border max">
-              <input
-                id={`${idPrefix}-custom-word`}
-                class="active"
-                type="text"
-                placeholder="追加したいNG語"
-                bind:value={ngConfig.newCustomWord}
-                onkeydown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.isComposing &&
-                    e.keyCode !== 229
-                  ) {
-                    e.preventDefault();
-                    ngConfig.addCustomWord(ngWords);
-                  }
-                }}
-              />
-              <label class="active" for={`${idPrefix}-custom-word`}>
-                カスタムNGワード
-              </label>
-            </div>
-            <button
-              type="button"
-              class="border small"
-              disabled={!ngConfig.newCustomWord.trim()}
-              onclick={() => ngConfig.addCustomWord(ngWords)}
-            >
-              追加
-            </button>
-          </div>
-          {#if ngWords.customWords.length > 0}
-            <div class="row wrap tiny-space word-chips">
-              {#each ngWords.customWords as word (word)}
-                <button
-                  type="button"
-                  class="word-chip"
-                  title="クリックで削除"
-                  onclick={() => ngConfig.removeCustomWord(ngWords, word)}
-                >
-                  <span>{word}</span>
-                  <i aria-hidden="true">close</i>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-
-        <div class="sub-section poto-stack">
-          <span class="mini-label">
-            除外ワード / ホワイトリスト（{ngWords.excludedWords.length}件）
-          </span>
-          <div class="row tiny-space inline-add-row">
-            <div class="field label border max">
-              <input
-                id={`${idPrefix}-excluded-word`}
-                class="active"
-                type="text"
-                placeholder="誤検知を避けたい語"
-                bind:value={ngConfig.newExcludedWord}
-                onkeydown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.isComposing &&
-                    e.keyCode !== 229
-                  ) {
-                    e.preventDefault();
-                    ngConfig.addExcludedWord(ngWords);
-                  }
-                }}
-              />
-              <label class="active" for={`${idPrefix}-excluded-word`}>
-                除外ワード
-              </label>
-            </div>
-            <button
-              type="button"
-              class="border small"
-              disabled={!ngConfig.newExcludedWord.trim()}
-              onclick={() => ngConfig.addExcludedWord(ngWords)}
-            >
-              追加
-            </button>
-          </div>
-          {#if ngWords.excludedWords.length > 0}
-            <div class="row wrap tiny-space word-chips">
-              {#each ngWords.excludedWords as word (word)}
-                <button
-                  type="button"
-                  class="word-chip is-excluded"
-                  title="クリックで削除"
-                  onclick={() => ngConfig.removeExcludedWord(ngWords, word)}
-                >
-                  <span>{word}</span>
-                  <i aria-hidden="true">close</i>
-                </button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
+      <Accordion
+        title="カスタム購読URL追加・貼り付けインポート・個別ワード編集"
+      >
+        {@render advancedContent()}
+      </Accordion>
+    {:else}
+      {@render advancedContent()}
     {/if}
   {/if}
 </div>
 
 <style>
-  .ng-settings {
-    display: flex;
-    flex-direction: column;
-    gap: 0.8rem;
-    min-width: 0;
-  }
-
-  .ng-top-bar {
+  .top-bar {
+    justify-content: space-between;
     align-items: center;
   }
 
-  .mini-label {
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
+  .grow-switch {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
   }
 
-  .sub-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .sub-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.3rem;
-    padding: 0.65rem 0.8rem;
-    background: var(--surface-container);
+  .sub-item {
+    padding: var(--aq-space-2) var(--aq-space-3);
+    background-color: var(--surface-container-low);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.8rem;
+    border-radius: var(--aq-radius-sm);
   }
 
   .sub-row {
+    justify-content: space-between;
     align-items: center;
   }
 
-  .sub-name {
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: var(--on-surface);
-  }
-
-  .license-pill {
-    padding: 0.1rem 0.45rem;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 600;
-    color: var(--on-surface-variant);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
-  .delete-btn {
-    padding-inline: 0.4rem;
-    color: var(--error);
-  }
-
-  .sub-meta {
-    padding-inline-start: 0.15rem;
-  }
-
-  .mono-meta {
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    color: var(--on-surface-variant);
-  }
-
-  .sub-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    min-width: 0;
-    padding: 0.75rem 0.85rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.8rem;
+  .cache-meta {
+    font-size: 0.74rem;
   }
 
   .url-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    gap: 0.55rem;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: var(--aq-space-2);
   }
 
   .words-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.65rem;
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+    gap: var(--aq-space-3);
   }
 
-  .inline-add-row {
+  .inline-add {
+    display: flex;
     align-items: center;
-  }
-
-  .word-chips {
-    gap: 0.35rem;
-  }
-
-  .word-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    block-size: 1.7rem;
-    margin: 0;
-    padding: 0 0.5rem;
-    font-size: 0.74rem;
-    color: var(--error);
-    background: color-mix(in srgb, var(--error) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
-    border-radius: 999px;
-  }
-
-  .word-chip:active {
-    border-radius: 999px !important;
-  }
-
-  .word-chip.is-excluded {
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-    border-color: var(--primary);
-  }
-
-  .word-chip i {
-    font-size: 0.88rem;
-  }
-
-  .field-hint {
-    font-size: 0.76rem;
-    line-height: 1.5;
-    white-space: normal;
-    color: var(--on-surface-variant);
-  }
-
-  .field-hint.is-ok {
-    color: var(--primary);
-  }
-
-  .field-hint.is-error {
-    color: var(--error);
-  }
-
-  @media (max-width: 600px) {
-    .url-grid,
-    .words-grid {
-      grid-template-columns: 1fr;
-    }
+    gap: var(--aq-space-2);
   }
 </style>

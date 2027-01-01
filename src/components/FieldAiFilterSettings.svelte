@@ -1,4 +1,15 @@
 <script lang="ts">
+  import {
+    Badge,
+    Button,
+    Callout,
+    Card,
+    Progress,
+    SegmentedButton,
+    TextArea,
+    TextInput,
+  } from "aquarim/svelte";
+  import type { SegmentedItem } from "aquarim/svelte";
   import { GOOGLE_AI_STUDIO_API_KEY_URL } from "../core/aiGeminiProvider.ts";
   import { STRICTNESS_LABELS } from "../core/aiPromptBuilder.ts";
   import { aiProviderRegistry } from "../core/aiProviderRegistry.ts";
@@ -25,11 +36,11 @@
   }
 
   let {
-    draft,
+    draft = $bindable(),
     aiConfig,
     showGeminiKey,
     geminiCheck,
-    idPrefix = "ai",
+    idPrefix: _idPrefix = "ai",
     onSelectProvider,
     onSelectStrictness,
     onSelectThinkingLevel,
@@ -38,172 +49,164 @@
   }: AiFilterSettingsSectionProps = $props();
 
   const providers = aiProviderRegistry.list();
-  const strictnessList: readonly AiFilterStrictness[] = [
-    "relaxed",
-    "standard",
-    "strict",
+
+  const thinkingOptions: readonly SegmentedItem[] = [
+    { value: "low", label: "高速（推奨）" },
+    { value: "medium", label: "標準" },
+    { value: "high", label: "精密" },
   ];
 
-  function handleGeminiKeyPaste(event: ClipboardEvent): void {
-    const pasted = event.clipboardData?.getData("text");
-    if (!pasted) {
-      return;
-    }
-    const trimmed = pasted.trim();
-    if (trimmed !== pasted) {
-      event.preventDefault();
-      draft.geminiApiKey = trimmed;
-    }
-  }
+  const strictnessOptions: readonly SegmentedItem[] = [
+    { value: "relaxed", label: STRICTNESS_LABELS.relaxed.label },
+    { value: "standard", label: STRICTNESS_LABELS.standard.label },
+    { value: "strict", label: STRICTNESS_LABELS.strict.label },
+  ];
 
-  function handleGeminiKeyBlur(): void {
-    const trimmed = draft.geminiApiKey.trim();
-    if (trimmed !== draft.geminiApiKey) {
-      draft.geminiApiKey = trimmed;
-    }
+  const browserPrep = $derived(aiConfig.prepareStatus["browser-builtin"]);
+  const gemmaPrep = $derived(aiConfig.prepareStatus["local-gemma"]);
+
+  function isProviderUnavailable(id: AiProviderId): boolean {
+    return aiConfig.availabilities[id].status === "unavailable";
   }
 </script>
 
-<!-- AI プロバイダ選択（トークン入力前に方式を選ぶ設計） -->
-<div class="ai-settings poto-stack">
-  <div class="row wrap tiny-space provider-head">
-    <span class="mini-label max">AI プロバイダの選択</span>
-    <button
-      type="button"
-      class="transparent small"
-      disabled={aiConfig.checking}
-      onclick={() => void aiConfig.refreshAvailability()}
+<div class="aq-stack aq-gap-3">
+  <div class="aq-cluster provider-head">
+    <span class="aq-muted section-label">AI プロバイダの選択</span>
+    <Button
+      variant="text"
+      size="sm"
+      icon="refresh"
+      loading={aiConfig.checking}
+      onClick={() => void aiConfig.refreshAvailability()}
     >
-      <i aria-hidden="true">refresh</i>
-      <span>{aiConfig.checking ? "確認中…" : "対応状況を再確認"}</span>
-    </button>
+      対応状況を再確認
+    </Button>
   </div>
 
-  <div class="provider-cards" role="radiogroup" aria-label="AI プロバイダ選択">
+  <div
+    class="aq-stack aq-gap-2"
+    role="radiogroup"
+    aria-label="AI プロバイダ選択"
+  >
     {#each providers as provider (provider.id)}
-      {@const avail = aiConfig.availabilities[provider.id]}
-      {@const isUnavailable = avail.status === "unavailable"}
-      {@const isSelected = draft.aiProvider === provider.id}
-      {@const isRecommended =
-        aiConfig.recommendedProvider === provider.id && !isUnavailable}
-
       <div
-        class="provider-card poto-stack"
-        class:is-selected={isSelected}
-        class:is-disabled={isUnavailable}
+        class={[
+          "provider-card aq-stack aq-gap-2",
+          draft.aiProvider === provider.id && "is-selected",
+          isProviderUnavailable(provider.id) && "is-disabled",
+        ]}
       >
         <button
           type="button"
           role="radio"
-          aria-checked={isSelected}
-          disabled={isUnavailable}
-          class="provider-select-btn poto-stack"
+          aria-checked={draft.aiProvider === provider.id}
+          disabled={isProviderUnavailable(provider.id)}
+          class="provider-select-btn aq-stack aq-gap-1"
           onclick={() => onSelectProvider(provider.id)}
         >
-          <div class="row wrap tiny-space card-title-row">
-            <i class="radio-icon" aria-hidden="true">
-              {isSelected ? "radio_button_checked" : "radio_button_unchecked"}
-            </i>
-            <strong class="max">{provider.label}</strong>
-            {#if isRecommended}
-              <span class="pill-badge is-recommended">推奨</span>
-            {:else if isUnavailable}
-              <span class="pill-badge is-unavailable">非対応</span>
-            {:else if avail.status === "downloadable"}
-              <span class="pill-badge is-download">要ダウンロード</span>
-            {:else if avail.status === "available" && provider.id !== "none"}
-              <span class="pill-badge is-ready">利用可</span>
+          <div class="aq-cluster aq-gap-2">
+            <strong>{provider.label}</strong>
+            {#if provider.id === "none"}
+              <Badge value="既定" tone="neutral" />
+            {:else if isProviderUnavailable(provider.id)}
+              <Badge value="非対応" tone="neutral" />
+            {:else if aiConfig.availabilities[provider.id].status === "downloadable"}
+              <Badge value="要ダウンロード" tone="warning" />
+            {:else if aiConfig.availabilities[provider.id].status === "available"}
+              <Badge value="利用可" tone="success" />
             {/if}
           </div>
-          <p class="provider-desc">{provider.description}</p>
-          {#if avail.reason}
+          <p class="provider-desc aq-muted">{provider.description}</p>
+          {#if aiConfig.availabilities[provider.id].reason}
             <p
-              class="provider-status"
-              class:is-unavailable-reason={isUnavailable}
+              class={[
+                "provider-reason",
+                isProviderUnavailable(provider.id) && "is-error",
+              ]}
             >
-              {avail.reason}
+              {aiConfig.availabilities[provider.id].reason}
             </p>
           {/if}
         </button>
 
-        <!-- ブラウザ組み込み AI: User Gesture ダウンロードボタン＆進捗 -->
-        {#if provider.id === "browser-builtin" && !isUnavailable}
-          {@const prep = aiConfig.prepareStatus["browser-builtin"]}
-          {#if avail.status === "downloadable" || prep.loading || prep.error}
-            <div class="prepare-box poto-stack">
-              <div class="row wrap tiny-space">
-                <button
-                  type="button"
-                  class="small"
-                  disabled={prep.loading}
-                  onclick={() => void aiConfig.startPrepare("browser-builtin")}
+        {#if provider.id === "browser-builtin" && !isProviderUnavailable(provider.id)}
+          {#if aiConfig.availabilities[provider.id].status === "downloadable" || browserPrep.loading || browserPrep.error}
+            <div class="prepare-box aq-stack aq-gap-2">
+              <div class="aq-cluster aq-gap-2">
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  icon="download"
+                  loading={browserPrep.loading}
+                  onClick={() => void aiConfig.startPrepare("browser-builtin")}
                 >
-                  <i aria-hidden="true">download</i>
-                  <span>
-                    {prep.loading
-                      ? "ダウンロード中…"
-                      : "ブラウザ内蔵モデルをダウンロード"}
-                  </span>
-                </button>
-                {#if prep.loading}
-                  <button
-                    type="button"
-                    class="border small"
-                    onclick={() => aiConfig.cancelPrepare("browser-builtin")}
+                  ブラウザ内蔵モデルをダウンロード
+                </Button>
+                {#if browserPrep.loading}
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    onClick={() => aiConfig.cancelPrepare("browser-builtin")}
                   >
                     キャンセル
-                  </button>
+                  </Button>
                 {/if}
               </div>
-              {#if prep.loading}
-                <progress value={prep.progress} max={100}></progress>
-                <span class="field-hint">{prep.statusText}</span>
-              {:else if prep.error}
-                <span class="field-hint is-error">{prep.error}</span>
-              {:else if prep.statusText}
-                <span class="field-hint is-ok">{prep.statusText}</span>
+              {#if browserPrep.loading}
+                <Progress
+                  value={browserPrep.progress}
+                  max={100}
+                  ariaLabel="モデルダウンロード進捗"
+                />
+                <span class="aq-muted mini-text">{browserPrep.statusText}</span>
+              {:else if browserPrep.error}
+                <Callout tone="error">{browserPrep.error}</Callout>
+              {:else if browserPrep.statusText}
+                <span class="ok-text mini-text">{browserPrep.statusText}</span>
               {/if}
             </div>
           {/if}
         {/if}
 
-        <!-- ローカル LLM (Gemma 4 E2B WebGPU): オプション明示ダウンロード＆進捗＆キャンセル -->
-        {#if provider.id === "local-gemma" && !isUnavailable}
-          {@const prep = aiConfig.prepareStatus["local-gemma"]}
-          <div class="prepare-box poto-stack">
-            <div class="row wrap tiny-space">
-              <button
-                type="button"
-                class={avail.status === "available" ? "border small" : "small"}
-                disabled={prep.loading}
-                onclick={() => void aiConfig.startPrepare("local-gemma")}
+        {#if provider.id === "local-gemma" && !isProviderUnavailable(provider.id)}
+          <div class="prepare-box aq-stack aq-gap-2">
+            <div class="aq-cluster aq-gap-2">
+              <Button
+                variant={aiConfig.availabilities[provider.id].status ===
+                "available"
+                  ? "outlined"
+                  : "tonal"}
+                size="sm"
+                icon="download"
+                loading={gemmaPrep.loading}
+                onClick={() => void aiConfig.startPrepare("local-gemma")}
               >
-                <i aria-hidden="true">download</i>
-                <span>
-                  {prep.loading
-                    ? "ダウンロード中…"
-                    : avail.status === "available"
-                      ? "Gemma 4 E2B を再初期化"
-                      : "Gemma 4 E2B モデルをダウンロード（約1.8GB）"}
-                </span>
-              </button>
-              {#if prep.loading}
-                <button
-                  type="button"
-                  class="border small"
-                  onclick={() => aiConfig.cancelPrepare("local-gemma")}
+                {aiConfig.availabilities[provider.id].status === "available"
+                  ? "Gemma 4 E2B を再初期化"
+                  : "Gemma 4 E2B モデルをダウンロード（約1.8GB）"}
+              </Button>
+              {#if gemmaPrep.loading}
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  onClick={() => aiConfig.cancelPrepare("local-gemma")}
                 >
                   キャンセル
-                </button>
+                </Button>
               {/if}
             </div>
-            {#if prep.loading}
-              <progress value={prep.progress} max={100}></progress>
-              <span class="field-hint">{prep.statusText}</span>
-            {:else if prep.error}
-              <span class="field-hint is-error">{prep.error}</span>
-            {:else if prep.statusText}
-              <span class="field-hint is-ok">{prep.statusText}</span>
+            {#if gemmaPrep.loading}
+              <Progress
+                value={gemmaPrep.progress}
+                max={100}
+                ariaLabel="Gemma モデルダウンロード進捗"
+              />
+              <span class="aq-muted mini-text">{gemmaPrep.statusText}</span>
+            {:else if gemmaPrep.error}
+              <Callout tone="error">{gemmaPrep.error}</Callout>
+            {:else if gemmaPrep.statusText}
+              <span class="ok-text mini-text">{gemmaPrep.statusText}</span>
             {/if}
           </div>
         {/if}
@@ -211,348 +214,193 @@
     {/each}
   </div>
 
-  <!-- Gemini API 固有設定（Gemini 選択時のみ展開） -->
   {#if draft.aiProvider === "gemini"}
-    <div class="provider-detail-box poto-stack">
-      <div class="guide-box">
-        <strong>API キー発行先:</strong>
-        <a
-          href={GOOGLE_AI_STUDIO_API_KEY_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Google AI Studio（API キー作成ページ） ↗
-        </a>
-        で発行した <code>AIza...</code>
-        キーを貼り付けてください（前後の空白・改行は自動トリムされます）。
-      </div>
-
-      <div class="row wrap tiny-space secret-row">
-        <div class="field label border input-grow">
-          <input
-            id={`${idPrefix}-gemini-key`}
-            class="active"
-            type={showGeminiKey ? "text" : "password"}
-            autocomplete="off"
-            placeholder="AIza..."
-            bind:value={draft.geminiApiKey}
-            onpaste={handleGeminiKeyPaste}
-            onblur={handleGeminiKeyBlur}
-          />
-          <label class="active" for={`${idPrefix}-gemini-key`}>
-            Gemini APIキー
-          </label>
-        </div>
-        <div class="row tiny-space inline-actions">
-          <button
-            type="button"
-            class="border small"
-            onclick={onToggleGeminiKeyVisibility}
+    <Card title="Gemini API 設定" headingLevel={4}>
+      <div class="aq-stack aq-gap-3">
+        <p class="aq-muted mini-text">
+          <strong>API キー発行先:</strong>
+          <a
+            href={GOOGLE_AI_STUDIO_API_KEY_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="ext-link"
           >
-            <i aria-hidden="true"
-              >{showGeminiKey ? "visibility_off" : "visibility"}</i
-            >
-            <span>{showGeminiKey ? "隠す" : "表示"}</span>
-          </button>
-          <button
-            type="button"
-            class="border small"
-            disabled={geminiCheck.loading}
-            onclick={onVerifyGeminiKey}
-          >
-            <i aria-hidden="true">check_circle</i>
-            <span>{geminiCheck.loading ? "確認中…" : "接続テスト"}</span>
-          </button>
-        </div>
-      </div>
-
-      {#if geminiCheck.message}
-        <p
-          class="field-hint"
-          class:is-error={geminiCheck.isError}
-          class:is-ok={!geminiCheck.isError}
-        >
-          {geminiCheck.message}
+            Google AI Studio（API キー作成ページ）
+          </a>
+          で発行した <code>AIza...</code> キーを入力してください。
         </p>
-      {/if}
 
-      <div class="field-block poto-stack">
-        <span class="mini-label">
-          Gemini 推論レベル（応答速度と精度のバランス）
-        </span>
-        <nav class="group connected mode-nav" aria-label="AI 推論レベル">
-          <button
-            type="button"
-            class="small"
-            class:active={draft.aiThinkingLevel === "low"}
-            aria-pressed={draft.aiThinkingLevel === "low"}
-            onclick={() => onSelectThinkingLevel("low")}
-          >
-            高速（推奨）
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={draft.aiThinkingLevel === "medium"}
-            aria-pressed={draft.aiThinkingLevel === "medium"}
-            onclick={() => onSelectThinkingLevel("medium")}
-          >
-            標準
-          </button>
-          <button
-            type="button"
-            class="small"
-            class:active={draft.aiThinkingLevel === "high"}
-            aria-pressed={draft.aiThinkingLevel === "high"}
-            onclick={() => onSelectThinkingLevel("high")}
-          >
-            精密
-          </button>
-        </nav>
+        <div class="secret-row">
+          <div class="grow-input">
+            <TextInput
+              type={showGeminiKey ? "text" : "password"}
+              autocomplete="off"
+              placeholder="AIza..."
+              bind:value={draft.geminiApiKey}
+              label="Gemini APIキー"
+              onChange={(v) => {
+                draft.geminiApiKey = v.trim();
+              }}
+            />
+          </div>
+          <div class="aq-cluster aq-gap-1">
+            <Button
+              variant="outlined"
+              size="sm"
+              icon={showGeminiKey ? "visibility_off" : "visibility"}
+              onClick={onToggleGeminiKeyVisibility}
+            >
+              {showGeminiKey ? "隠す" : "表示"}
+            </Button>
+            <Button
+              variant="outlined"
+              size="sm"
+              icon="check_circle"
+              loading={geminiCheck.loading}
+              onClick={onVerifyGeminiKey}
+            >
+              接続テスト
+            </Button>
+          </div>
+        </div>
+
+        {#if geminiCheck.message}
+          <Callout tone={geminiCheck.isError ? "error" : "success"}>
+            {geminiCheck.message}
+          </Callout>
+        {/if}
+
+        <SegmentedButton
+          value={draft.aiThinkingLevel}
+          options={thinkingOptions}
+          size="sm"
+          label="Gemini 推論レベル"
+          onChange={(v) => {
+            if (v === "low" || v === "medium" || v === "high") {
+              onSelectThinkingLevel(v);
+            }
+          }}
+        />
       </div>
-    </div>
+    </Card>
   {/if}
 
-  <!-- 厳格度プリセット ＆ カスタム方針（AI 有効プロバイダ選択時） -->
   {#if draft.aiProvider !== "none"}
-    <div class="field-block poto-stack">
-      <span class="mini-label">判定厳格度プリセット（原則 pass ベース）</span>
-      <nav class="group connected mode-nav" aria-label="AI 判定厳格度">
-        {#each strictnessList as level (level)}
-          <button
-            type="button"
-            class="small"
-            class:active={draft.aiFilterStrictness === level}
-            aria-pressed={draft.aiFilterStrictness === level}
-            onclick={() => onSelectStrictness(level)}
-          >
-            {STRICTNESS_LABELS[level].label}
-          </button>
-        {/each}
-      </nav>
-      <p class="field-hint">
-        {STRICTNESS_LABELS[draft.aiFilterStrictness].summary}
-      </p>
-    </div>
+    <Card title="判定方針" headingLevel={4}>
+      <div class="aq-stack aq-gap-3">
+        <SegmentedButton
+          value={draft.aiFilterStrictness}
+          options={strictnessOptions}
+          size="sm"
+          label="判定厳格度プリセット（原則 pass ベース）"
+          description={STRICTNESS_LABELS[draft.aiFilterStrictness].summary}
+          onChange={(v) => {
+            if (v === "relaxed" || v === "standard" || v === "strict") {
+              onSelectStrictness(v);
+            }
+          }}
+        />
 
-    <div class="field textarea label border">
-      <textarea
-        id={`${idPrefix}-custom-prompt`}
-        class="active"
-        rows={2}
-        placeholder="例: 仕事の強い愚痴は drop 寄り、制作進捗・技術メモ・日常の感想は pass でOK"
-        bind:value={draft.customPrompt}></textarea>
-      <label class="active" for={`${idPrefix}-custom-prompt`}>
-        カスタム判定方針（任意）
-      </label>
-    </div>
+        <TextArea
+          bind:value={draft.customPrompt}
+          rows={2}
+          label="カスタム判定方針（任意）"
+          placeholder="例: 仕事の強い愚痴は drop 寄り、制作進捗・技術メモ・日常の感想は pass でOK"
+        />
+      </div>
+    </Card>
   {/if}
 </div>
 
 <style>
-  .ai-settings {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    min-width: 0;
-  }
-
   .provider-head {
+    justify-content: space-between;
     align-items: center;
   }
 
-  .mini-label {
-    font-size: 0.78rem;
+  .section-label {
+    font-size: 0.82rem;
     font-weight: 600;
-    color: var(--on-surface-variant);
-  }
-
-  .provider-cards {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
   }
 
   .provider-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    overflow: hidden;
-    background: var(--surface-container);
+    background-color: var(--surface-container-low);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
+    border-radius: var(--aq-radius-md);
   }
 
   .provider-card.is-selected {
-    background: color-mix(
+    background-color: color-mix(
       in srgb,
       var(--primary-container) 28%,
-      var(--surface-container)
+      var(--surface-container-low)
     );
     border-color: var(--primary);
   }
 
   .provider-card.is-disabled {
-    background: var(--surface-container-low);
-    opacity: 0.68;
+    opacity: 0.65;
   }
 
   .provider-select-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.28rem;
     inline-size: 100%;
-    block-size: auto;
-    min-block-size: 0;
-    margin: 0;
-    padding: 0.75rem 0.9rem;
+    padding: var(--aq-space-3);
+    font: inherit;
     text-align: left;
-    white-space: normal;
     color: var(--on-surface);
     background: transparent;
     border: none;
-    border-radius: 0;
+    cursor: pointer;
   }
 
-  .provider-select-btn:active {
-    border-radius: 0 !important;
-  }
-
-  .card-title-row {
-    align-items: center;
-    font-size: 0.9rem;
-  }
-
-  .radio-icon {
-    font-size: 1.15rem;
-    color: var(--primary);
-  }
-
-  .provider-card.is-disabled .radio-icon {
-    color: var(--on-surface-variant);
-  }
-
-  .pill-badge {
-    padding: 0.12rem 0.48rem;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
-    border-radius: 999px;
-  }
-
-  .pill-badge.is-recommended {
-    color: var(--on-primary-container);
-    background: var(--primary-container);
-  }
-
-  .pill-badge.is-ready {
-    color: var(--primary);
-    background: color-mix(in srgb, var(--primary) 16%, transparent);
-  }
-
-  .pill-badge.is-download {
-    color: var(--poto-amber);
-    background: color-mix(in srgb, var(--poto-amber) 20%, transparent);
-  }
-
-  .pill-badge.is-unavailable {
-    color: var(--on-surface-variant);
-    background: var(--surface-container-highest);
+  .provider-select-btn:disabled {
+    cursor: not-allowed;
   }
 
   .provider-desc {
-    font-size: 0.8rem;
+    margin: 0;
+    font-size: 0.82rem;
     line-height: 1.5;
-    color: var(--on-surface-variant);
   }
 
-  .provider-status {
-    font-size: 0.74rem;
-    line-height: 1.45;
+  .provider-reason {
+    margin: 0;
+    font-size: 0.76rem;
     color: var(--primary);
   }
 
-  .provider-status.is-unavailable-reason {
+  .provider-reason.is-error {
     color: var(--error);
   }
 
   .prepare-box {
+    padding: 0 var(--aq-space-3) var(--aq-space-3);
+  }
+
+  .secret-row {
     display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0 0.9rem 0.75rem;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--aq-space-2);
   }
 
-  .prepare-box progress {
-    inline-size: 100%;
+  .grow-input {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
   }
 
-  .provider-detail-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.7rem;
-    padding: 0.8rem 0.9rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
-  }
-
-  .guide-box {
-    padding: 0.65rem 0.8rem;
-    font-size: 0.79rem;
-    line-height: 1.55;
-    color: var(--on-surface-variant);
-    background: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.7rem;
-  }
-
-  .guide-box a {
-    font-weight: 600;
+  .ext-link {
     text-decoration: underline;
     color: var(--primary);
   }
 
-  .secret-row {
-    align-items: center;
-    gap: 0.5rem;
-  }
-
-  .input-grow {
-    flex: 1 1 220px;
-    inline-size: 100%;
-    min-width: 0;
-  }
-
-  .inline-actions {
-    flex-shrink: 0;
-  }
-
-  .field-block {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-    min-width: 0;
-  }
-
-  .mode-nav {
-    display: flex;
-    flex-wrap: wrap;
-  }
-
-  .field-hint {
-    font-size: 0.76rem;
+  .mini-text {
+    margin: 0;
+    font-size: 0.78rem;
     line-height: 1.5;
-    white-space: normal;
-    color: var(--on-surface-variant);
   }
 
-  .field-hint.is-ok {
+  .ok-text {
     color: var(--primary);
-  }
-
-  .field-hint.is-error {
-    color: var(--error);
   }
 </style>

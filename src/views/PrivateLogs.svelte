@@ -1,4 +1,15 @@
 <script lang="ts">
+  import {
+    Badge,
+    Button,
+    Card,
+    FileTrigger,
+    Icon,
+    SegmentedButton,
+    TextInput,
+  } from "aquarim/svelte";
+  import type { SegmentedItem } from "aquarim/svelte";
+  import type { PrivateLogFilterMode } from "../core/appVmTypes.ts";
   import type { AppState } from "../states/appState.svelte.ts";
 
   interface PrivateLogsViewProps {
@@ -6,195 +17,181 @@
   }
 
   let { app }: PrivateLogsViewProps = $props();
-  let importInputEl = $state<HTMLInputElement | null>(null);
 
-  function openImportPicker(): void {
-    importInputEl?.click();
-  }
+  const filterOptions: readonly SegmentedItem[] = [
+    { value: "all", label: "すべて" },
+    { value: "manual", label: "TUCK OFF" },
+    { value: "drop", label: "FILTER DROP" },
+  ];
 
-  function handleImportFileChange(event: Event): void {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) {
-      void app.handleImportPrivateLogs(file);
+  function handleImportFiles(files: File[]): void {
+    const first = files[0];
+    if (first) {
+      void app.handleImportPrivateLogs(first);
     }
-    input.value = "";
   }
 </script>
 
-<!-- 非公開ログ（Tuck Off）一覧画面 -->
-<section class="logs-section poto-stack" aria-label="非公開ログ一覧">
-  <!-- 画面ヘッダーとJSONLインポート・エクスポート操作 -->
-  <div class="row wrap logs-header">
-    <div class="max header-text poto-stack">
-      <h5>非公開ログ（Tuck Off）</h5>
-      <p class="logs-sub">
-        AIフィルタでカットされた文面や手元にしまったメモが IndexedDB (<code
-          >poto-db</code
+<section class="aq-stack aq-gap-4" aria-label="非公開ログ一覧">
+  <div class="aq-cluster logs-header">
+    <div class="aq-stack aq-gap-1 header-text">
+      <h1 class="logs-heading">非公開ログ（Tuck Off）</h1>
+      <p class="aq-muted logs-sub">
+        投稿せずに手元へしまったメモや退避文面が IndexedDB (<code>poto-db</code
         >) に保管されます。
       </p>
     </div>
 
-    <div class="row tiny-space wrap">
-      <input
-        bind:this={importInputEl}
-        type="file"
+    <div class="aq-cluster aq-gap-2">
+      <FileTrigger
+        mode="button"
         accept=".jsonl,.ndjson,.txt,application/x-ndjson,text/plain"
-        class="hidden-file-input"
-        tabindex={-1}
-        onchange={handleImportFileChange}
+        buttonLabel="JSONL 読込"
+        icon="upload"
+        variant="outlined"
+        size="sm"
+        onFiles={handleImportFiles}
       />
 
-      <button type="button" class="border small" onclick={openImportPicker}>
-        <i aria-hidden="true">upload</i>
-        <span>JSONL 読込</span>
-      </button>
-
-      <button
-        type="button"
-        class="small export-button"
+      <Button
+        variant="tonal"
+        size="sm"
+        icon="download"
         disabled={app.privateLogCount === 0}
-        onclick={app.handleExportPrivateLogs}
+        onClick={app.handleExportPrivateLogs}
       >
-        <i aria-hidden="true">download</i>
-        <span>JSONL 出力 ({app.privateLogCount})</span>
-      </button>
+        JSONL 出力 ({app.privateLogCount})
+      </Button>
 
       {#if app.privateLogCount > 0}
-        <button
-          type="button"
-          class="border small clear-button"
-          onclick={app.handleRequestClearPrivateLogs}
+        <Button
+          variant="outlined"
+          tone="error"
+          size="sm"
+          icon="delete_sweep"
+          onClick={app.handleRequestClearPrivateLogs}
         >
-          <i aria-hidden="true">delete_sweep</i>
-          <span>すべて削除</span>
-        </button>
+          すべて削除
+        </Button>
       {/if}
     </div>
   </div>
 
-  <!-- 検索バーおよび種別フィルタ（1件以上保存されている場合） -->
   {#if app.privateLogCount > 0}
     <div class="filter-toolbar">
-      <div class="field label border search-field">
-        <input
-          id="poto-log-search"
-          class="active"
+      <div class="search-field">
+        <TextInput
           type="search"
-          placeholder="本文・理由・ファイル名で検索…"
           bind:value={app.privateLogQuery}
+          placeholder="本文・理由・ファイル名で検索… (/ キー)"
+          ariaLabel="非公開ログを検索"
+          clearable
+          searchLandmark
         />
-        <label class="active" for="poto-log-search">非公開ログを検索</label>
       </div>
 
-      <nav class="group connected filter-nav" aria-label="種別フィルタ">
-        <button
-          type="button"
-          class="small"
-          class:active={app.privateLogFilter === "all"}
-          aria-pressed={app.privateLogFilter === "all"}
-          onclick={() => app.handleChangePrivateLogFilter("all")}
-        >
-          すべて
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={app.privateLogFilter === "drop"}
-          aria-pressed={app.privateLogFilter === "drop"}
-          onclick={() => app.handleChangePrivateLogFilter("drop")}
-        >
-          AI DROP
-        </button>
-        <button
-          type="button"
-          class="small"
-          class:active={app.privateLogFilter === "manual"}
-          aria-pressed={app.privateLogFilter === "manual"}
-          onclick={() => app.handleChangePrivateLogFilter("manual")}
-        >
-          TUCK OFF
-        </button>
-      </nav>
+      <SegmentedButton
+        value={app.privateLogFilter}
+        options={filterOptions}
+        size="sm"
+        ariaLabel="種別フィルタ"
+        onChange={(v) => {
+          if (v === "all" || v === "drop" || v === "manual") {
+            app.handleChangePrivateLogFilter(v as PrivateLogFilterMode);
+          }
+        }}
+      />
     </div>
   {/if}
 
-  <!-- 空状態・絞り込み0件・ログカード一覧 -->
   {#if app.privateLogCount === 0}
-    <article class="border empty-state poto-stack">
-      <i aria-hidden="true">inventory_2</i>
-      <p>まだ非公開ログはありません。</p>
-      <span>
-        AIフィルタで <code>drop</code> 判定された投稿を退避すると、ここに蓄積されます。
-      </span>
-    </article>
+    <Card variant="outlined">
+      <div class="empty-state aq-stack aq-gap-2">
+        <Icon name="inventory_2" size="2rem" />
+        <p class="empty-title">まだ非公開ログはありません。</p>
+        <span class="aq-muted empty-sub">
+          投稿画面の「投稿せず非公開ログへしまう」やフィルタ退避で保存した文面がここに蓄積されます。
+        </span>
+      </div>
+    </Card>
   {:else if app.privateLogItems.length === 0}
-    <article class="border empty-state poto-stack">
-      <i aria-hidden="true">search_off</i>
-      <p>条件に一致する非公開ログが見つかりませんでした。</p>
-      {#if app.hasActiveLogFilter}
-        <button
-          type="button"
-          class="border small"
-          onclick={app.handleClearPrivateLogFilter}
-        >
-          検索・絞り込みを解除
-        </button>
-      {/if}
-    </article>
+    <Card variant="outlined">
+      <div class="empty-state aq-stack aq-gap-3">
+        <Icon name="search_off" size="2rem" />
+        <p class="empty-title">
+          条件に一致する非公開ログが見つかりませんでした。
+        </p>
+        {#if app.hasActiveLogFilter}
+          <Button
+            variant="outlined"
+            size="sm"
+            onClick={app.handleClearPrivateLogFilter}
+          >
+            検索・絞り込みを解除
+          </Button>
+        {/if}
+      </div>
+    </Card>
   {:else}
-    <ul class="log-list poto-stack">
+    <ul class="log-list aq-stack aq-gap-3">
       {#each app.privateLogItems as item (item.id)}
         <li>
-          <article class="border log-card poto-stack">
-            <div class="row wrap tiny-space log-meta">
-              <span class="status-tag" class:is-drop={item.isDrop}>
-                {item.statusLabel}
-              </span>
-              <time datetime={item.createdAt}>{item.formattedDate}</time>
+          <Card as="article" variant="outlined">
+            <div class="aq-stack aq-gap-2">
+              <div class="aq-cluster log-meta">
+                <div class="aq-cluster aq-gap-2">
+                  <Badge
+                    value={item.statusLabel}
+                    tone={item.isDrop ? "warning" : "neutral"}
+                  />
+                  <time class="aq-mono aq-muted" datetime={item.createdAt}>
+                    {item.formattedDate}
+                  </time>
+                </div>
 
-              <div class="row wrap tiny-space card-actions">
-                <button
-                  type="button"
-                  class="transparent small"
-                  onclick={() => app.handleRestorePrivateLogToComposer(item.id)}
-                >
-                  <i aria-hidden="true">edit_note</i>
-                  <span>投稿欄へ戻す</span>
-                </button>
-                <button
-                  type="button"
-                  class="transparent small"
-                  onclick={() => void app.handleCopyPrivateLog(item.id)}
-                >
-                  <i aria-hidden="true"
-                    >{item.isCopied ? "check" : "content_copy"}</i
+                <div class="aq-cluster aq-gap-1">
+                  <Button
+                    variant="text"
+                    size="sm"
+                    icon="edit_note"
+                    onClick={() =>
+                      app.handleRestorePrivateLogToComposer(item.id)}
                   >
-                  <span>{item.isCopied ? "コピー済み" : "コピー"}</span>
-                </button>
-                <button
-                  type="button"
-                  class="transparent small delete-btn"
-                  onclick={() => void app.handleRemovePrivateLog(item.id)}
-                >
-                  <i aria-hidden="true">delete</i>
-                  <span>削除</span>
-                </button>
+                    投稿欄へ戻す
+                  </Button>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    icon={item.isCopied ? "check" : "content_copy"}
+                    onClick={() => void app.handleCopyPrivateLog(item.id)}
+                  >
+                    {item.isCopied ? "コピー済み" : "コピー"}
+                  </Button>
+                  <Button
+                    variant="text"
+                    tone="error"
+                    size="sm"
+                    icon="delete"
+                    onClick={() => void app.handleRemovePrivateLog(item.id)}
+                  >
+                    削除
+                  </Button>
+                </div>
               </div>
+
+              <p class="log-text">{item.text}</p>
+
+              {#if item.reason}
+                <p class="aq-muted log-reason">理由: {item.reason}</p>
+              {/if}
+
+              {#if item.filesSummary}
+                <p class="aq-mono aq-muted log-files">
+                  添付されていたファイル: {item.filesSummary}
+                </p>
+              {/if}
             </div>
-
-            <p class="log-text">{item.text}</p>
-
-            {#if item.reason}
-              <p class="log-reason">理由: {item.reason}</p>
-            {/if}
-
-            {#if item.filesSummary}
-              <p class="log-files">
-                添付されていたファイル: {item.filesSummary}
-              </p>
-            {/if}
-          </article>
+          </Card>
         </li>
       {/each}
     </ul>
@@ -202,151 +199,84 @@
 </section>
 
 <style>
-  .logs-section {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-  }
-
   .logs-header {
+    justify-content: space-between;
     align-items: flex-start;
-    gap: 0.75rem;
   }
 
   .header-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
+    flex: 1 1 15rem;
+    min-inline-size: 0;
   }
 
-  .header-text h5 {
-    font-size: 1.12rem;
+  .logs-heading {
+    margin: 0;
+    font-size: 1.15rem;
     font-weight: 700;
   }
 
   .logs-sub {
+    margin: 0;
     font-size: 0.84rem;
-    color: var(--on-surface-variant);
-  }
-
-  .hidden-file-input {
-    display: none;
-  }
-
-  .export-button {
-    color: var(--poto-on-plum);
-    background: var(--poto-plum);
-  }
-
-  .clear-button {
-    color: var(--error);
-    border-color: color-mix(in srgb, var(--error) 45%, transparent);
   }
 
   .filter-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.65rem;
+    gap: var(--aq-space-2);
   }
 
   .search-field {
-    flex: 1 1 240px;
-    min-width: 0;
-    margin: 0;
-  }
-
-  .filter-nav {
-    flex-shrink: 0;
-    flex-wrap: wrap;
-    max-inline-size: 100%;
+    flex: 1 1 15rem;
+    min-inline-size: 0;
   }
 
   .empty-state {
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
-    padding: 2.25rem 1.25rem;
+    padding-block: var(--aq-space-6);
     text-align: center;
-    color: var(--on-surface-variant);
-    border-style: dashed;
-    border-radius: 1rem;
   }
 
-  .empty-state p {
+  .empty-title {
+    margin: 0;
     font-weight: 600;
-    color: var(--on-surface);
   }
 
-  .empty-state span {
+  .empty-sub {
     font-size: 0.84rem;
   }
 
   .log-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+    margin: 0;
+    padding: 0;
     list-style: none;
   }
 
-  .log-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.95rem 1rem;
-    border-radius: 0.95rem;
-  }
-
   .log-meta {
+    justify-content: space-between;
     align-items: center;
     font-size: 0.78rem;
-    color: var(--on-surface-variant);
-  }
-
-  .status-tag {
-    padding: 0.14rem 0.5rem;
-    font-family: var(--font-mono);
-    font-size: 0.68rem;
-    font-weight: 700;
-    color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
-  .status-tag.is-drop {
-    color: var(--poto-plum);
-    background: color-mix(in srgb, var(--poto-plum) 24%, transparent);
-  }
-
-  .card-actions {
-    margin-left: auto;
-  }
-
-  .delete-btn {
-    color: var(--error);
   }
 
   .log-text {
+    margin: 0;
     font-size: 0.95rem;
     line-height: 1.65;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 
   .log-reason {
-    padding-top: 0.45rem;
+    margin: 0;
+    padding-block-start: var(--aq-space-2);
     font-size: 0.82rem;
-    color: var(--on-surface-variant);
-    border-top: 1px solid var(--outline-variant);
-    border-radius: 0;
+    border-block-start: 1px solid var(--outline-variant);
   }
 
   .log-files {
-    font-family: var(--font-mono);
+    margin: 0;
     font-size: 0.76rem;
-    word-break: break-word;
-    color: var(--on-surface-variant);
+    overflow-wrap: anywhere;
   }
 </style>

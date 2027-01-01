@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Badge, Button, Card, Progress } from "aquarim/svelte";
   import FieldSend from "../components/FieldSend.svelte";
   import type { AppState } from "../states/appState.svelte.ts";
   import ComposeFilterResult from "./ComposeFilterResult.svelte";
@@ -13,228 +14,184 @@
   let { app }: ComposeViewProps = $props();
 </script>
 
-<!-- 未設定項目・投稿先不備の案内カード -->
-<ComposeSetupGuideBanner
-  issues={app.setupIssues}
-  collapsed={app.setupGuideCollapsed}
-  onToggleCollapse={app.toggleSetupGuide}
-  onOpenSettings={app.openSettings}
-  onOpenOnboarding={() => app.openOnboarding("ai")}
-/>
+<div class="aq-stack aq-gap-3">
+  <ComposeSetupGuideBanner
+    issues={app.setupIssues}
+    collapsed={app.setupGuideCollapsed}
+    onToggleCollapse={app.toggleSetupGuide}
+    onOpenSettings={() => app.openSettings("targets")}
+    onOpenOnboarding={() => app.openOnboarding("ngwords")}
+  />
 
-<!-- 前段ローカルNGワード辞書ヒット時の確認パネル -->
-<ComposeNgWordAlert
-  result={app.ngWordCheckResult}
-  disabled={app.isBusy}
-  hasAiStepNext={app.isAiFilterEffectivelyEnabled}
-  onTuckOff={() => void app.handleTuckOffFromNgWord()}
-  onContinue={() => void app.handleContinueAfterNgWord()}
-  onBackToEdit={app.handleDismissNgWordAlert}
-/>
+  <ComposeNgWordAlert
+    result={app.ngWordCheckResult}
+    disabled={app.isBusy}
+    hasAiStepNext={app.isAiFilterEffectivelyEnabled}
+    onTuckOff={() => void app.handleTuckOffFromNgWord()}
+    onContinue={() => void app.handleContinueAfterNgWord()}
+    onBackToEdit={app.handleDismissNgWordAlert}
+  />
 
-<!-- AI判定結果・修正比較・退避確認エリア -->
-<ComposeFilterResult
-  view={app.filterView}
-  bind:editableRevisedText={app.editableRevisedText}
-  disabled={app.isBusy}
-  onPostOriginal={app.handlePostOriginal}
-  onPostRevised={app.handlePostRevised}
-  onTuckOff={() => void app.handleTuckOffFromDecision()}
-  onPostWithoutFilter={app.handlePostWithoutFilter}
-  onCancelFilter={app.handleCancelFilter}
-  onOpenSettings={app.openSettings}
-  onDismiss={app.handleDismissFilter}
-/>
+  <ComposeFilterResult
+    view={app.filterView}
+    bind:editableRevisedText={app.editableRevisedText}
+    disabled={app.isBusy}
+    onPostOriginal={app.handlePostOriginal}
+    onPostRevised={app.handlePostRevised}
+    onTuckOff={() => void app.handleTuckOffFromDecision()}
+    onPostWithoutFilter={app.handlePostWithoutFilter}
+    onCancelFilter={app.handleCancelFilter}
+    onOpenSettings={() => app.openSettings("ai")}
+    onDismiss={app.handleDismissFilter}
+  />
 
-<!-- 画像変換（WASM+WebWorker）中の進捗プログレスバー -->
-{#if app.isConvertingMedia && app.mediaConvertProgress}
-  {@const progress = app.mediaConvertProgress}
-  <article
-    class="border poto-stack converting-bar"
-    aria-live="polite"
-    aria-label="画像を変換中"
-  >
-    <div class="row tiny-space wrap converting-head">
-      <strong class="max">
-        画像を {app.settings.imageConvert.format.toUpperCase()} へ変換中…（{progress.currentIndex}
-        / {progress.totalCount} 件）
-      </strong>
-      <span class="converting-percent">{progress.percent}%</span>
-      <button
-        type="button"
-        class="border small"
-        onclick={app.handleCancelMediaConvert}
-      >
-        <i aria-hidden="true">close</i>
-        <span>キャンセル</span>
-      </button>
-    </div>
-    <progress value={progress.percent} max={100}></progress>
-    <span class="converting-file" title={progress.fileName}>
-      処理中: {progress.fileName}
-    </span>
-  </article>
-{/if}
-
-<!-- 並列送信中の進捗インジケータ -->
-{#if app.isDispatching}
-  <article class="border row tiny-space dispatching-bar" aria-live="polite">
-    <progress class="circle small"></progress>
-    <span>有効な投稿先（{app.enabledTargets.length}件）へ並列送信中…</span>
-  </article>
-{/if}
-
-<!-- 汎用入力コンポーネント（下書き復元・リセット時に再マウント） -->
-{#if app.draftReady}
-  {#key app.composerKey}
-    <FieldSend
-      maxFiles={20}
-      disabled={app.isBusy}
-      initialText={app.initialDraftText}
-      initialFiles={app.initialDraftFiles}
-      onDraftChange={app.handleDraftChange}
-      onSubmit={app.handleSendSubmit}
-    />
-  {/key}
-{:else}
-  <article class="border composer-skeleton">
-    <progress class="circle small"></progress>
-    <span>下書きを読み込み中…</span>
-  </article>
-{/if}
-
-<!-- 有効ターゲット別のリアルタイム文字数・枚数ステータス（Send.svelte と疎結合に親側で表示） -->
-{#if app.targetMeters.length > 0 && (app.currentDraftText.length > 0 || app.currentDraftFiles.length > 0)}
-  <div
-    class="row wrap tiny-space meter-strip"
-    aria-label="投稿先ごとの上限状況"
-  >
-    {#each app.targetMeters as meter (meter.id)}
-      <span class="meter-pill" class:is-over={meter.textOver || meter.fileOver}>
-        <span class="meter-name">
-          {#if meter.groupName}
-            [{meter.groupName}]
-          {/if}
-          {meter.name}
-        </span>
-        <span class="meter-val">
-          {meter.textLength} / {meter.maxTextLength}文字
-        </span>
-        {#if meter.fileCount > 0}
-          <span class="meter-val">
-            ・{meter.fileCount} / {meter.maxFiles}枚
+  {#if app.isConvertingMedia && app.mediaConvertProgress}
+    <div aria-live="polite" aria-label="画像を変換中">
+      <Card variant="outlined">
+        <div class="aq-stack aq-gap-2">
+          <div class="aq-cluster converting-head">
+            <strong>
+              画像を {app.settings.imageConvert.format.toUpperCase()} へ変換中…（{app
+                .mediaConvertProgress.currentIndex}
+              / {app.mediaConvertProgress.totalCount} 件）
+            </strong>
+            <div class="aq-cluster aq-gap-2">
+              <Badge
+                value={`${app.mediaConvertProgress.percent}%`}
+                tone="primary"
+              />
+              <Button
+                variant="outlined"
+                size="sm"
+                icon="close"
+                onClick={app.handleCancelMediaConvert}
+              >
+                キャンセル
+              </Button>
+            </div>
+          </div>
+          <Progress
+            value={app.mediaConvertProgress.percent}
+            max={100}
+            ariaLabel="画像変換進捗"
+          />
+          <span
+            class="aq-mono aq-muted aq-truncate file-note"
+            title={app.mediaConvertProgress.fileName}
+          >
+            処理中: {app.mediaConvertProgress.fileName}
           </span>
-        {/if}
-      </span>
-    {/each}
-  </div>
-{/if}
+        </div>
+      </Card>
+    </div>
+  {/if}
 
-<!-- 下書き自動保存案内と手動退避ショートカット -->
-<div class="composer-subbar">
-  <span class="draft-status">
-    下書きは IndexedDB に自動保存されます（AVIF画像も無変換で保持）
-  </span>
-  <button
-    type="button"
-    class="border small tuck-shortcut"
-    disabled={!app.canTuckOffManually}
-    onclick={() => void app.handleManualTuckOff()}
-  >
-    <i aria-hidden="true">inventory_2</i>
-    <span>投稿せず非公開ログへしまう</span>
-  </button>
+  {#if app.isDispatching}
+    <div aria-live="polite">
+      <Card variant="outlined">
+        <div class="aq-cluster aq-gap-3">
+          <Progress variant="ring" size="1.4rem" ariaLabel="並列送信中" />
+          <span>有効な投稿先（{app.enabledTargets.length}件）へ並列送信中…</span
+          >
+        </div>
+      </Card>
+    </div>
+  {/if}
+
+  {#if app.draftReady}
+    {#key app.composerKey}
+      <FieldSend
+        maxFiles={20}
+        disabled={app.isBusy}
+        initialText={app.initialDraftText}
+        initialFiles={app.initialDraftFiles}
+        onDraftChange={app.handleDraftChange}
+        onSubmit={app.handleSendSubmit}
+      />
+    {/key}
+  {:else}
+    <Card variant="outlined">
+      <div class="aq-cluster skeleton-row">
+        <Progress variant="ring" size="1.5rem" ariaLabel="下書き読み込み中" />
+        <span class="aq-muted">下書きを読み込み中…</span>
+      </div>
+    </Card>
+  {/if}
+
+  {#if app.targetMeters.length > 0 && (app.currentDraftText.length > 0 || app.currentDraftFiles.length > 0)}
+    <div class="aq-cluster aq-gap-2" aria-label="投稿先ごとの上限状況">
+      {#each app.targetMeters as meter (meter.id)}
+        <span
+          class={[
+            "meter-pill",
+            (meter.textOver || meter.fileOver) && "is-over",
+          ]}
+        >
+          <span class="meter-name">
+            {#if meter.groupName}
+              [{meter.groupName}]
+            {/if}
+            {meter.name}
+          </span>
+          <span class="aq-mono">
+            {meter.textLength} / {meter.maxTextLength}文字
+          </span>
+          {#if meter.fileCount > 0}
+            <span class="aq-mono">
+              ・{meter.fileCount} / {meter.maxFiles}枚
+            </span>
+          {/if}
+        </span>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="composer-subbar">
+    <span class="aq-muted draft-status">
+      下書きは IndexedDB に自動保存されます（AVIF画像も無変換で保持）
+    </span>
+    <Button
+      variant="outlined"
+      size="sm"
+      icon="inventory_2"
+      disabled={!app.canTuckOffManually}
+      onClick={() => void app.handleManualTuckOff()}
+    >
+      投稿せず非公開ログへしまう
+    </Button>
+  </div>
+
+  <ComposePostHistoryList
+    latestResults={app.latestResults}
+    failedRetryCount={app.failedRetryCount}
+    isDispatching={app.isDispatching}
+    historyItems={app.visibleHistory}
+    totalHistoryCount={app.postHistory.length}
+    showAllHistory={app.showAllHistory}
+    canToggleHistory={app.canToggleHistory}
+    onRetryFailed={() => void app.handleRetryFailedTargets()}
+    onDismissLatest={app.handleDismissLatestResults}
+    onToggleShowAll={app.toggleShowAllHistory}
+    onCopyHistory={(id) => void app.handleCopyHistoryText(id)}
+    onReuseHistory={app.handleReuseHistoryText}
+    onRequestClearHistory={app.handleRequestClearPostHistory}
+  />
 </div>
 
-<!-- 最新送信結果および最近の投稿履歴 -->
-<ComposePostHistoryList
-  latestResults={app.latestResults}
-  failedRetryCount={app.failedRetryCount}
-  isDispatching={app.isDispatching}
-  historyItems={app.visibleHistory}
-  totalHistoryCount={app.postHistory.length}
-  showAllHistory={app.showAllHistory}
-  canToggleHistory={app.canToggleHistory}
-  onRetryFailed={() => void app.handleRetryFailedTargets()}
-  onDismissLatest={app.handleDismissLatestResults}
-  onToggleShowAll={app.toggleShowAllHistory}
-  onCopyHistory={(id) => void app.handleCopyHistoryText(id)}
-  onReuseHistory={app.handleReuseHistoryText}
-  onRequestClearHistory={app.handleRequestClearPostHistory}
-/>
-
 <style>
-  .converting-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.8rem 1rem;
-    font-size: 0.86rem;
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 24%,
-      var(--surface-container-low)
-    );
-    border-color: var(--primary);
-    border-radius: 0.9rem;
-  }
-
   .converting-head {
+    justify-content: space-between;
     align-items: center;
   }
 
-  .converting-head strong {
-    min-width: 0;
-  }
-
-  .converting-percent {
-    font-family: var(--font-mono);
-    font-weight: 700;
-    color: var(--primary);
-  }
-
-  .converting-bar progress {
-    inline-size: 100%;
-  }
-
-  .converting-file {
-    min-width: 0;
-    overflow: hidden;
-    font-family: var(--font-mono);
+  .file-note {
     font-size: 0.76rem;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--on-surface-variant);
   }
 
-  .dispatching-bar {
-    padding: 0.75rem 1rem;
-    font-size: 0.88rem;
-    background: color-mix(
-      in srgb,
-      var(--primary-container) 28%,
-      var(--surface-container-low)
-    );
-    border-color: var(--primary);
-    border-radius: 0.9rem;
-  }
-
-  .composer-skeleton {
-    display: flex;
+  .skeleton-row {
     justify-content: center;
     align-items: center;
-    gap: 0.65rem;
-    padding: 2rem;
-    font-size: 0.88rem;
-    color: var(--on-surface-variant);
-    border-radius: 1rem;
-  }
-
-  .meter-strip {
-    gap: 0.4rem;
-    max-inline-size: 100%;
-    min-width: 0;
-    padding: 0 0.15rem;
+    padding-block: var(--aq-space-5);
   }
 
   .meter-pill {
@@ -242,32 +199,26 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 0.35rem;
+    min-inline-size: 0;
     max-inline-size: 100%;
-    min-width: 0;
-    padding: 0.22rem 0.6rem;
-    font-size: 0.74rem;
+    padding: 0.22rem 0.65rem;
+    font-size: 0.75rem;
     color: var(--on-surface-variant);
-    background: var(--surface-container);
+    background-color: var(--surface-container);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.9rem;
+    border-radius: var(--aq-radius-full);
   }
 
   .meter-pill.is-over {
     font-weight: 600;
-    color: var(--poto-amber);
-    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
-    border-color: var(--poto-amber);
+    color: var(--on-warning-container);
+    background-color: var(--warning-container);
+    border-color: var(--warning);
   }
 
   .meter-name {
-    min-width: 0;
     font-weight: 600;
     overflow-wrap: anywhere;
-  }
-
-  .meter-val {
-    font-family: var(--font-mono);
-    white-space: nowrap;
   }
 
   .composer-subbar {
@@ -275,36 +226,12 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0 0.15rem;
+    gap: var(--aq-space-2);
   }
 
   .draft-status {
-    flex: 1 1 220px;
-    min-width: 0;
-    font-size: 0.76rem;
-    line-height: 1.45;
-    color: var(--on-surface-variant);
-  }
-
-  .tuck-shortcut {
-    flex-shrink: 0;
-    color: var(--poto-plum);
-    border-color: color-mix(in srgb, var(--poto-plum) 45%, transparent);
-  }
-
-  @media (max-width: 600px) {
-    .composer-subbar {
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .draft-status {
-      flex: none;
-    }
-
-    .tuck-shortcut {
-      align-self: flex-end;
-    }
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+    font-size: 0.78rem;
   }
 </style>

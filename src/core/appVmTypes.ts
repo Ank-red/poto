@@ -1,9 +1,9 @@
 /** AppState の画面表示用 ViewModel 型・通知バナー・確認ダイアログ・再送信コンテキスト定義 */
 import type { StoredFilterStatus, TargetPostResult } from "./types.ts";
 
-/** 初回セットアップの各ステップ識別子（全6ステップ） */
+/** 初回セットアップの各ステップ識別子（全5ステップ） */
 export type OnboardingStepId =
-  "ai" | "ngwords" | "misskey" | "mastodon" | "x" | "media";
+  "ngwords" | "misskey" | "mastodon" | "x" | "media";
 
 /** 汎用入力コンポーネント (`Send.svelte`) が親へ通知する入力データ。 SNS・AI・永続化の知識を一切持たない疎結合な契約として定義する。 */
 export interface SendPayload {

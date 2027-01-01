@@ -1,11 +1,11 @@
+/** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
 import type {
   ConfirmDialogState,
   NoticeBanner,
   TargetChipViewModel,
 } from "./appVmTypes.ts";
-/** AppState における AI フィルタ・テーマ・ターゲットチップ・設定破棄確認アクションヘルパー */
-import { settingsService } from "./storageSettings.ts";
-import { themeService } from "./themeService.ts";
+import { settingsService, toggleGroupTargets } from "./storageSettings.ts";
+import { getNextThemePreference, themeService } from "./themeService.ts";
 import type { AiProviderId, AppSettings } from "./types.ts";
 
 /** 設定変更アクションに必要な最小ホスト */
@@ -44,7 +44,7 @@ export function toggleAiFilterAction(host: SettingsActionsHost): void {
 /** ヘッダーからのテーマ循環切替 */
 export function cycleThemeAction(host: SettingsActionsHost): void {
   const current = host.getSettings();
-  const nextTheme = themeService.getNextPreference(current.themePreference);
+  const nextTheme = getNextThemePreference(current.themePreference);
   const nextSettings: AppSettings = {
     ...current,
     themePreference: nextTheme,
@@ -62,7 +62,7 @@ export function toggleTargetChipAction(
   const current = host.getSettings();
   const nextTargets =
     chip.kind === "group" && chip.groupName
-      ? settingsService.toggleGroupTargets(current.targets, chip.groupName)
+      ? toggleGroupTargets(current.targets, chip.groupName)
       : current.targets.map((target) =>
           target.id === chip.id
             ? { ...target, enabled: !target.enabled }
@@ -85,7 +85,7 @@ export function requestCloseSettingsAction(
   host.setConfirmDialog({
     title: "未保存の設定変更を破棄しますか？",
     message:
-      "設定モーダル内に保存されていない変更があります。このまま閉じると編集内容は失われます。",
+      "設定ダイアログ内に保存されていない変更があります。このまま閉じると編集内容は失われます。",
     details: [],
     confirmLabel: "変更を破棄して閉じる",
     tone: "warning",

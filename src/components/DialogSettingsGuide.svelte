@@ -1,7 +1,7 @@
 <script lang="ts">
   import { sanitizeExternalHttpUrl } from "@ankred/toolkit-dev/security";
-  import { SettingsAboutPanel } from "@ankred/toolkit-ui/svelte";
-  import type { SettingsChangelogRelease } from "@ankred/toolkit-ui/types";
+  import { AboutPanel, Card, Chip } from "aquarim/svelte";
+  import type { ReleaseChangeGroup, ReleaseNoteEntry } from "aquarim/svelte";
 
   const appTitle = typeof __APP_TITLE__ === "string" ? __APP_TITLE__ : "poto";
   const appVersion =
@@ -19,11 +19,47 @@
   const appRepositoryUrl = sanitizeExternalHttpUrl(
     typeof __APP_REPOSITORY_URL__ === "string" ? __APP_REPOSITORY_URL__ : "",
   );
-  const changelog: readonly SettingsChangelogRelease[] = Array.isArray(
-    __APP_CHANGELOG__,
-  )
-    ? (__APP_CHANGELOG__ as readonly SettingsChangelogRelease[])
-    : [];
+
+  const CATEGORY_LABELS: Readonly<Record<AppChangelogCategory, string>> = {
+    add: "追加",
+    change: "変更・改善",
+    fix: "修正",
+    remove: "削除",
+    other: "その他",
+  };
+  const CATEGORY_ORDER: readonly AppChangelogCategory[] = [
+    "add",
+    "change",
+    "fix",
+    "remove",
+    "other",
+  ];
+
+  function mapChangelogReleases(): ReleaseNoteEntry[] {
+    if (!Array.isArray(__APP_CHANGELOG__)) return [];
+    return __APP_CHANGELOG__.map((rel) => {
+      const bucket = new Map<AppChangelogCategory, string[]>();
+      for (const commit of rel.commits) {
+        const list = bucket.get(commit.category) ?? [];
+        list.push(commit.summary || commit.message);
+        bucket.set(commit.category, list);
+      }
+      const groups: ReleaseChangeGroup[] = [];
+      for (const cat of CATEGORY_ORDER) {
+        const items = bucket.get(cat);
+        if (items && items.length > 0) {
+          groups.push({ label: CATEGORY_LABELS[cat], items });
+        }
+      }
+      return {
+        version: rel.version,
+        date: rel.date,
+        groups,
+      };
+    });
+  }
+
+  const releases = mapChangelogReleases();
   const readmeHtml =
     typeof __APP_README_HTML__ === "string" ? __APP_README_HTML__ : "";
   const readmeToc = Array.isArray(__APP_README_TOC__)
@@ -33,9 +69,7 @@
   let contentEl = $state<HTMLElement | null>(null);
 
   function scrollToHeading(id: string): void {
-    if (!contentEl) {
-      return;
-    }
+    if (!contentEl) return;
     const headings = contentEl.querySelectorAll<HTMLElement>("[id]");
     for (const heading of headings) {
       if (heading.id === id) {
@@ -47,17 +81,11 @@
 
   function handleContentClick(event: MouseEvent): void {
     const target = event.target;
-    if (!(target instanceof Element)) {
-      return;
-    }
+    if (!(target instanceof Element)) return;
     const anchor = target.closest("a");
-    if (!anchor) {
-      return;
-    }
+    if (!anchor) return;
     const rawHref = anchor.getAttribute("href")?.trim() ?? "";
-    if (!rawHref) {
-      return;
-    }
+    if (!rawHref) return;
 
     if (rawHref.startsWith("#")) {
       event.preventDefault();
@@ -68,9 +96,7 @@
     if (!/^https?:\/\//i.test(rawHref) && appRepositoryUrl) {
       event.preventDefault();
       const cleanedPath = rawHref.replace(/^(?:\.\/)+/, "").replace(/^\/+/, "");
-      if (!cleanedPath || cleanedPath.includes("..")) {
-        return;
-      }
+      if (!cleanedPath || cleanedPath.includes("..")) return;
       const resolvedUrl = sanitizeExternalHttpUrl(
         `${appRepositoryUrl.replace(/\/+$/, "")}/blob/prime/${cleanedPath}`,
       );
@@ -81,9 +107,8 @@
   }
 </script>
 
-<!-- ビルド時に安全 HTML 化されたルート README.md の内蔵ガイド表示 -->
-<div class="guide-shell poto-stack">
-  <SettingsAboutPanel
+<div class="aq-stack aq-gap-4">
+  <AboutPanel
     appName={appTitle}
     version={appVersion}
     description={appDescription}
@@ -92,133 +117,69 @@
     authorUrl={appAuthorUrl}
     repositoryUrl={appRepositoryUrl}
     icon="send"
-    {changelog}
+    {releases}
   />
 
   {#if readmeToc.length > 0}
-    <nav class="toc-box poto-stack" aria-label="ガイド目次">
-      <span class="toc-label">目次</span>
-      <div class="row wrap tiny-space toc-chips">
+    <Card title="使い方ガイド目次" icon="menu_book" headingLevel={3}>
+      <nav aria-label="ガイド目次" class="aq-cluster aq-gap-2">
         {#each readmeToc as item (item.id)}
-          <button
-            type="button"
-            class="toc-chip"
-            class:is-sub={item.level === 3}
-            onclick={() => scrollToHeading(item.id)}
-          >
-            {item.text}
-          </button>
+          <Chip
+            label={item.text}
+            tone={item.level === 2 ? "primary" : "neutral"}
+            onClick={() => scrollToHeading(item.id)}
+          />
         {/each}
-      </div>
-    </nav>
+      </nav>
+    </Card>
   {/if}
 
   {#if readmeHtml}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-    <article
-      bind:this={contentEl}
-      class="border readme-body"
-      aria-label="poto 使い方ガイド本文"
-      onclick={handleContentClick}
-    >
-      <!-- @ankred/toolkit-dev/readme によりビルド時に全 HTML エスケープ・URL サニタイズ済み -->
-      <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      {@html readmeHtml}
-    </article>
+    <Card variant="outlined">
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <article
+        bind:this={contentEl}
+        class="readme-body"
+        aria-label="poto 使い方ガイド本文"
+        onclick={handleContentClick}
+      >
+        <!-- @ankred/toolkit-dev/readme によりビルド時に全 HTML エスケープ・URL サニタイズ済み -->
+        <!-- eslint-disable-next-line svelte/no-at-html-tags -->
+        {@html readmeHtml}
+      </article>
+    </Card>
   {:else}
-    <p class="empty-guide">ガイド本文を読み込めませんでした。</p>
+    <p class="aq-muted">ガイド本文を読み込めませんでした。</p>
   {/if}
 </div>
 
 <style>
-  .guide-shell {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    min-width: 0;
-  }
-
-  .toc-box {
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-    min-width: 0;
-    padding: 0.75rem 0.9rem;
-    background: var(--surface-container);
-    border: 1px solid var(--outline-variant);
-    border-radius: 0.85rem;
-  }
-
-  .toc-label {
-    font-size: 0.74rem;
-    font-weight: 700;
-    color: var(--on-surface-variant);
-  }
-
-  .toc-chips {
-    gap: 0.35rem;
-  }
-
-  .toc-chip {
-    display: inline-flex;
-    align-items: center;
-    block-size: auto;
-    min-block-size: 1.85rem;
-    margin: 0;
-    padding: 0.2rem 0.6rem;
-    font-size: 0.74rem;
-    text-align: left;
-    white-space: normal;
-    color: var(--on-surface);
-    background: var(--surface-container-high);
-    border: 1px solid var(--outline-variant);
-    border-radius: 999px;
-  }
-
-  .toc-chip:active {
-    border-radius: 999px !important;
-  }
-
-  .toc-chip.is-sub {
-    color: var(--on-surface-variant);
-    background: var(--surface-container-low);
-  }
-
   .readme-body {
-    min-width: 0;
-    padding: 1rem 1.05rem;
-    font-size: 0.86rem;
+    min-inline-size: 0;
+    font-size: 0.88rem;
     line-height: 1.65;
     overflow-wrap: anywhere;
-    color: var(--on-surface);
-    background: var(--surface-container-low);
-    border-radius: 0.85rem;
   }
 
-  .readme-body :global(h1),
-  .readme-body :global(h2),
-  .readme-body :global(h3),
-  .readme-body :global(h4) {
-    margin-block: 1.1rem 0.5rem;
-    scroll-margin-top: 0.75rem;
+  .readme-body :global(:is(h1, h2, h3, h4)) {
+    margin-block: 1.1rem 0.45rem;
     font-weight: 700;
     line-height: 1.35;
-    color: var(--on-surface);
+    scroll-margin-block-start: 0.75rem;
   }
 
-  .readme-body :global(h1:first-child),
-  .readme-body :global(h2:first-child) {
+  .readme-body :global(:is(h1, h2):first-child) {
     margin-block-start: 0;
   }
 
   .readme-body :global(h1) {
-    font-size: 1.24rem;
+    font-size: 1.2rem;
   }
 
   .readme-body :global(h2) {
-    padding-bottom: 0.3rem;
+    padding-block-end: 0.3rem;
     font-size: 1.04rem;
-    border-bottom: 1px solid var(--outline-variant);
+    border-block-end: 1px solid var(--outline-variant);
   }
 
   .readme-body :global(h3) {
@@ -230,15 +191,10 @@
     color: var(--on-surface-variant);
   }
 
-  .readme-body :global(ul),
-  .readme-body :global(ol) {
+  .readme-body :global(:is(ul, ol)) {
     margin-block: 0.5rem;
     padding-inline-start: 1.35rem;
     color: var(--on-surface-variant);
-  }
-
-  .readme-body :global(li) {
-    margin-block: 0.25rem;
   }
 
   .readme-body :global(a) {
@@ -249,9 +205,8 @@
   .readme-body :global(code) {
     padding: 0.08rem 0.32rem;
     font-size: 0.84em;
-    color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 0.32rem;
+    background-color: var(--surface-container-highest);
+    border-radius: var(--aq-radius-xs);
   }
 
   .readme-body :global(pre) {
@@ -259,24 +214,23 @@
     margin-block: 0.65rem;
     padding: 0.75rem 0.85rem;
     overflow-x: auto;
-    background: var(--surface-container-highest);
+    background-color: var(--surface-container-highest);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.65rem;
+    border-radius: var(--aq-radius-sm);
   }
 
   .readme-body :global(pre code) {
     padding: 0;
-    font-size: 0.8rem;
-    background: transparent;
+    background-color: transparent;
   }
 
-  .readme-body :global(blockquote) {
+  .readme-body :global(:is(blockquote, .markdown-alert)) {
     margin-block: 0.65rem;
     margin-inline: 0;
     padding: 0.6rem 0.85rem;
-    background: var(--surface-container);
+    background-color: var(--surface-container);
     border-inline-start: 3px solid var(--primary);
-    border-radius: 0 0.6rem 0.6rem 0;
+    border-radius: var(--aq-radius-sm);
   }
 
   .readme-body :global(table) {
@@ -284,12 +238,11 @@
     max-inline-size: 100%;
     margin-block: 0.65rem;
     overflow-x: auto;
-    font-size: 0.8rem;
+    font-size: 0.82rem;
     border-collapse: collapse;
   }
 
-  .readme-body :global(th),
-  .readme-body :global(td) {
+  .readme-body :global(:is(th, td)) {
     padding: 0.45rem 0.6rem;
     text-align: left;
     vertical-align: top;
@@ -298,34 +251,12 @@
 
   .readme-body :global(th) {
     font-weight: 700;
-    color: var(--on-surface);
-    background: var(--surface-container-high);
+    background-color: var(--surface-container-high);
   }
 
   .readme-body :global(img) {
     max-inline-size: 100%;
-    height: auto;
-    border-radius: 0.65rem;
-  }
-
-  .readme-body :global(.markdown-alert) {
-    margin-block: 0.65rem;
-    padding: 0.65rem 0.85rem;
-    background: var(--surface-container);
-    border-inline-start: 3px solid var(--primary);
-    border-radius: 0.65rem;
-  }
-
-  .readme-body :global(.markdown-alert-title) {
-    margin-block: 0 0.25rem;
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: var(--primary);
-  }
-
-  .empty-guide {
-    font-size: 0.86rem;
-    color: var(--on-surface-variant);
+    block-size: auto;
+    border-radius: var(--aq-radius-sm);
   }
 </style>

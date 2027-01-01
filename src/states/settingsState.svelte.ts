@@ -1,5 +1,5 @@
-/** 設定モーダルの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス */
-import { geminiFilterService } from "../core/aiGeminiFilter.ts";
+/** 設定ダイアログの編集ドラフト・未保存検知・接続テスト・OAuth/MiAuth 開始を管理する状態クラス */
+import { geminiFilterProvider } from "../core/aiGeminiProvider.ts";
 import { localGemmaFilterProvider } from "../core/aiLocalGemmaProvider.ts";
 import {
   createAuthSessionId,
@@ -11,8 +11,23 @@ import type {
   PendingMastodonOAuthSession,
   PendingMiAuthSession,
 } from "../core/pendingAuthSession.ts";
-import { formatStorageBytes, storageService } from "../core/storageService.ts";
-import { settingsService } from "../core/storageSettings.ts";
+import {
+  clearBrowserCaches,
+  estimateStorageUsage,
+  formatStorageBytes,
+  storageService,
+} from "../core/storageService.ts";
+import {
+  collectGroupNames,
+  createDefaultSettings,
+  createMastodonTarget,
+  createMisskeyTarget,
+  createXTarget,
+  moveTargetInList,
+  resolveMastodonVisibility,
+  resolveMisskeyVisibility,
+  sanitizeSettings,
+} from "../core/storageSettings.ts";
 import { mastodonTargetService } from "../core/targetMastodon.ts";
 import { misskeyTargetService } from "../core/targetMisskey.ts";
 import type {
@@ -23,6 +38,7 @@ import type {
   CachedNgWordList,
   ImageConvertFormat,
   ImageConvertQualityMode,
+  ImageFileNameMode,
   MastodonVisibility,
   MisskeyVisibility,
   PostTarget,
@@ -36,13 +52,12 @@ import {
 import type { CheckStatus } from "./onboardingState.svelte.ts";
 
 /**
- * 設定モーダル (`SettingsModal.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・ Gemini / Misskey /
- * Mastodon の接続確認・MiAuth / Mastodon OAuth / X OAuth 連携を管理する Svelte 5 Runes
- * 状態クラス。
+ * 設定ダイアログ (`DialogSettings.svelte`) 内の編集ドラフト・未保存検知・トークン表示切替・ Gemini / Misskey /
+ * Mastodon の接続確認・MiAuth / Mastodon OAuth 連携を管理する Svelte 5 Runes 状態クラス。
  */
 export class SettingsState {
   /** 編集中の設定ドラフト */
-  draft = $state<AppSettings>(settingsService.createDefaultSettings());
+  draft = $state<AppSettings>(createDefaultSettings());
 
   /** Gemini APIキーを平文表示するかどうか */
   showGeminiKey = $state<boolean>(false);
@@ -96,9 +111,9 @@ export class SettingsState {
   /** 登録済みターゲットが1件以上存在するか */
   readonly hasTargets = $derived(this.draft.targets.length > 0);
 
-  /** ドラフト内で使われている重複なしのグループ名一覧（入力候補チップ・datalist用） */
+  /** ドラフト内で使われている重複なしのグループ名一覧 */
   readonly existingGroups = $derived.by<string[]>(() =>
-    settingsService.collectGroupNames(this.draft.targets),
+    collectGroupNames(this.draft.targets),
   );
 
   /** ストレージ使用量サマリー表示文字列 */
@@ -172,8 +187,6 @@ export class SettingsState {
   /**
    * モーダルを開いた際、現在の設定を `$state.snapshot()` と `structuredClone()` で
    * 安全にディープコピーして編集ドラフトへ読み込む。
-   *
-   * @param source 現在のアプリ設定
    */
   openFrom(source: AppSettings): void {
     const cloned = structuredClone($state.snapshot(source));
@@ -185,7 +198,7 @@ export class SettingsState {
       accountHandle: target.accountHandle ?? "",
       misskeyVisibility:
         target.type === "misskey"
-          ? settingsService.resolveMisskeyVisibility(target)
+          ? resolveMisskeyVisibility(target)
           : undefined,
       misskeyLocalOnly:
         target.type === "misskey"
@@ -193,7 +206,7 @@ export class SettingsState {
           : undefined,
       mastodonVisibility:
         target.type === "mastodon"
-          ? settingsService.resolveMastodonVisibility(target)
+          ? resolveMastodonVisibility(target)
           : undefined,
     }));
     this.draft = cloned;
@@ -215,7 +228,7 @@ export class SettingsState {
     }
     this.storageEstimateLoading = true;
     try {
-      this.storageEstimate = await storageService.estimateStorageUsage();
+      this.storageEstimate = await estimateStorageUsage();
     } finally {
       this.storageEstimateLoading = false;
     }
@@ -232,10 +245,7 @@ export class SettingsState {
     this.storageClearConfirming = false;
   };
 
-  /**
-   * 再取得可能なキャッシュ（NG ワード辞書キャッシュ・Cache Storage・ローカル LLM 状態）を削除し、
-   * 下書き・非公開ログ・投稿履歴・設定を保護したまま空き容量を回復する。
-   */
+  /** 再取得可能なキャッシュを削除し、下書き・非公開ログ・投稿履歴・設定を保護したまま空き容量を回復する */
   confirmClearCaches = async (): Promise<void> => {
     if (this.storageClearing) {
       return;
@@ -245,7 +255,8 @@ export class SettingsState {
 
     try {
       await storageService.clearNgWordLists().catch(() => undefined);
-      const deletedCaches = await storageService.clearBrowserCaches();
+      const cacheApi = typeof caches !== "undefined" ? caches : undefined;
+      const deletedCaches = await clearBrowserCaches(cacheApi);
       localGemmaFilterProvider.resetDownloadedState();
       await this.ngConfig.loadCaches();
       await this.aiConfig.refreshAvailability();
@@ -260,23 +271,23 @@ export class SettingsState {
     }
   };
 
-  /** AI プロバイダを切り替え、`enableAiFilter` との整合を維持する。 */
+  /** AI プロバイダを切り替え、`enableAiFilter` との整合を維持する */
   selectAiProvider = (provider: AiProviderId): void => {
     this.draft.aiProvider = provider;
     this.draft.enableAiFilter = provider !== "none";
   };
 
-  /** AI 判定厳格度プリセットを切り替える。 */
+  /** AI 判定厳格度プリセットを切り替える */
   setAiStrictness = (strictness: AiFilterStrictness): void => {
     this.draft.aiFilterStrictness = strictness;
   };
 
-  /** 送信前の画像変換フォーマットを切り替える。 */
+  /** 送信前の画像変換フォーマットを切り替える */
   selectImageConvertFormat = (format: ImageConvertFormat): void => {
     this.draft.imageConvert.format = format;
   };
 
-  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える。 */
+  /** 画像変換時の品質決定方式（手動 / SSIM 自動探索）を切り替える */
   selectImageQualityMode = (mode: ImageConvertQualityMode): void => {
     this.draft.imageConvert.qualityMode = mode;
     if (mode === "auto") {
@@ -284,22 +295,27 @@ export class SettingsState {
     }
   };
 
-  /** AIフィルタの推論レベルを切り替える。 */
+  /** 送信時のファイル名生成モードを切り替える */
+  selectImageFileNameMode = (mode: ImageFileNameMode): void => {
+    this.draft.imageConvert.fileNameMode = mode;
+  };
+
+  /** AIフィルタの推論レベルを切り替える */
   setAiThinkingLevel = (level: AiThinkingLevel): void => {
     this.draft.aiThinkingLevel = level;
   };
 
-  /** UIカラーテーマ設定を切り替える。 */
+  /** UIカラーテーマ設定を切り替える */
   setThemePreference = (preference: ThemePreference): void => {
     this.draft.themePreference = preference;
   };
 
-  /** Gemini APIキーの表示/非表示を切り替える。 */
+  /** Gemini APIキーの表示/非表示を切り替える */
   toggleGeminiKeyVisibility = (): void => {
     this.showGeminiKey = !this.showGeminiKey;
   };
 
-  /** Gemini APIキーの疎通をトークン消費なしでテストする。 */
+  /** Gemini APIキーの疎通をトークン消費なしでテストする */
   verifyGeminiApiKey = async (): Promise<void> => {
     const key = this.draft.geminiApiKey.trim();
     if (!key) {
@@ -313,7 +329,7 @@ export class SettingsState {
 
     this.geminiCheck = { loading: true };
     try {
-      const info = await geminiFilterService.verifyApiKey(key);
+      const info = await geminiFilterProvider.verifyApiKey(key);
       this.geminiCheck = {
         loading: false,
         message: `接続OK: ${info.displayName || info.model} を確認しました。`,
@@ -331,11 +347,7 @@ export class SettingsState {
     }
   };
 
-  /**
-   * 指定ターゲットのトークン表示/非表示を切り替える。
-   *
-   * @param targetId 対象ターゲットID
-   */
+  /** 指定ターゲットのトークン表示/非表示を切り替える */
   toggleTokenVisibility = (targetId: string): void => {
     this.visibleTokens = {
       ...this.visibleTokens,
@@ -343,11 +355,11 @@ export class SettingsState {
     };
   };
 
-  /** 新規 Misskey ターゲットをドラフト末尾へ追加する（デフォルト最大16枚）。 */
+  /** 新規 Misskey ターゲットをドラフト末尾へ追加する */
   addMisskeyTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
-      settingsService.createMisskeyTarget({
+      createMisskeyTarget({
         name: "Misskey",
         endpoint: "",
         enabled: true,
@@ -355,11 +367,11 @@ export class SettingsState {
     ];
   };
 
-  /** 新規 Mastodon ターゲットをドラフト末尾へ追加する（デフォルト最大4枚・500文字）。 */
+  /** 新規 Mastodon ターゲットをドラフト末尾へ追加する */
   addMastodonTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
-      settingsService.createMastodonTarget({
+      createMastodonTarget({
         name: "Mastodon",
         endpoint: "",
         enabled: true,
@@ -367,60 +379,41 @@ export class SettingsState {
     ];
   };
 
-  /** 新規 X ターゲットをドラフト末尾へ追加する（デフォルト最大4枚・Web Intent）。 */
+  /** 新規 X ターゲットをドラフト末尾へ追加する */
   addXTarget = (): void => {
     this.draft.targets = [
       ...this.draft.targets,
-      settingsService.createXTarget({
+      createXTarget({
         name: "X",
         enabled: true,
       }),
     ];
   };
 
-  /**
-   * 指定IDのターゲットをドラフト内で上下へ並べ替える。
-   *
-   * @param targetId 並べ替え対象のターゲットID
-   * @param direction `-1` で上へ、`1` で下へ移動
-   */
+  /** 指定IDのターゲットをドラフト内で上下へ並べ替える */
   moveTarget = (targetId: string, direction: -1 | 1): void => {
-    this.draft.targets = settingsService.moveTargetInList(
+    this.draft.targets = moveTargetInList(
       this.draft.targets,
       targetId,
       direction,
     );
   };
 
-  /**
-   * 指定IDのターゲットへグループ名を設定（空文字で解除）する。
-   *
-   * @param targetId 対象ターゲットID
-   * @param groupName 設定するグループ名
-   */
+  /** 指定IDのターゲットへグループ名を設定（空文字で解除）する */
   setTargetGroup = (targetId: string, groupName: string): void => {
     this.draft.targets = this.draft.targets.map((target) =>
       target.id === targetId ? { ...target, group: groupName } : target,
     );
   };
 
-  /**
-   * 指定IDのターゲットをドラフトから削除する。
-   *
-   * @param targetId 削除対象のターゲットID
-   */
+  /** 指定IDのターゲットをドラフトから削除する */
   removeTarget = (targetId: string): void => {
     this.draft.targets = this.draft.targets.filter(
       (target) => target.id !== targetId,
     );
   };
 
-  /**
-   * Misskey ターゲットの公開範囲を切り替える。
-   *
-   * @param targetId 対象ターゲットID
-   * @param visibility 公開範囲
-   */
+  /** Misskey ターゲットの公開範囲を切り替える */
   setMisskeyVisibility = (
     targetId: string,
     visibility: MisskeyVisibility,
@@ -432,12 +425,7 @@ export class SettingsState {
     );
   };
 
-  /**
-   * Mastodon ターゲットの公開範囲を切り替える。
-   *
-   * @param targetId 対象ターゲットID
-   * @param visibility 公開範囲
-   */
+  /** Mastodon ターゲットの公開範囲を切り替える */
   setMastodonVisibility = (
     targetId: string,
     visibility: MastodonVisibility,
@@ -449,11 +437,7 @@ export class SettingsState {
     );
   };
 
-  /**
-   * 指定した Misskey ターゲットの `/api/meta` と任意トークンの接続確認を行う。
-   *
-   * @param target 確認対象のターゲット
-   */
+  /** 指定した Misskey ターゲットの `/api/meta` と任意トークンの接続確認を行う */
   verifyMisskeyTarget = async (target: PostTarget): Promise<void> => {
     const endpoint = target.endpoint?.trim() ?? "";
     if (!endpoint) {
@@ -516,11 +500,7 @@ export class SettingsState {
     }
   };
 
-  /**
-   * 編集中の設定を退避保存した上で、指定 Misskey ターゲットの MiAuth ワンクリック認可を開始する。
-   *
-   * @param target 連携対象の Misskey ターゲット
-   */
+  /** 編集中の設定を退避保存した上で、指定 Misskey ターゲットの MiAuth ワンクリック認可を開始する */
   startMisskeyMiAuth = (target: PostTarget): void => {
     try {
       const origin = misskeyTargetService.normalizeOrigin(
@@ -538,7 +518,7 @@ export class SettingsState {
       };
 
       const snapshot = structuredClone($state.snapshot(this.draft));
-      this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
+      this.onPersistSilently(sanitizeSettings(snapshot));
       savePendingAuthSession(PENDING_MIAUTH_KEY, pending, "MiAuth");
 
       window.location.href = misskeyTargetService.buildMiAuthUrl(
@@ -561,11 +541,7 @@ export class SettingsState {
     }
   };
 
-  /**
-   * 指定した Mastodon ターゲットのインスタンス情報取得と任意トークンの接続確認を行う。
-   *
-   * @param target 確認対象のターゲット
-   */
+  /** 指定した Mastodon ターゲットのインスタンス情報取得と任意トークンの接続確認を行う */
   verifyMastodonTarget = async (target: PostTarget): Promise<void> => {
     const endpoint = target.endpoint?.trim() ?? "";
     if (!endpoint) {
@@ -630,11 +606,7 @@ export class SettingsState {
     }
   };
 
-  /**
-   * 編集中の設定を退避保存した上で、動的アプリ登録による Mastodon OAuth 2.0 PKCE 認可を開始する。
-   *
-   * @param target 連携対象の Mastodon ターゲット
-   */
+  /** 編集中の設定を退避保存した上で、動的アプリ登録による Mastodon OAuth 2.0 PKCE 認可を開始する */
   startMastodonOAuth = async (target: PostTarget): Promise<void> => {
     if (this.mastodonOAuthLoading[target.id]) {
       return;
@@ -677,7 +649,7 @@ export class SettingsState {
       };
 
       const snapshot = structuredClone($state.snapshot(this.draft));
-      this.onPersistSilently(settingsService.sanitizeSettings(snapshot));
+      this.onPersistSilently(sanitizeSettings(snapshot));
       savePendingAuthSession(
         PENDING_MASTODON_OAUTH_KEY,
         pending,
@@ -710,13 +682,18 @@ export class SettingsState {
     }
   };
 
-  /** フォーム送信時にドラフトを正規化して保存し、モーダルを閉じる。 */
-  handleSubmit = (event: SubmitEvent): void => {
-    event.preventDefault();
+  /** 編集中のドラフトを正規化して保存し、モーダルを閉じる */
+  saveAndClose = (): void => {
     const snapshot = structuredClone($state.snapshot(this.draft));
-    const sanitized = settingsService.sanitizeSettings(snapshot);
+    const sanitized = sanitizeSettings(snapshot);
     this.initialDraftJson = JSON.stringify(snapshot);
     this.onSaveCallback(sanitized);
     this.onCloseCallback();
+  };
+
+  /** フォーム送信イベントからの保存ハンドラ */
+  handleSubmit = (event: SubmitEvent): void => {
+    event.preventDefault();
+    this.saveAndClose();
   };
 }

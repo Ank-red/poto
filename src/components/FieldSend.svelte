@@ -1,9 +1,6 @@
-<!-- 投稿本文入力・添付管理（D&D・貼り付け・並べ替え）を担う再利用可能な送信フォーム部品 -->
-<script module lang="ts">
-  export type { SendPayload, SendProps } from "../states/sendState.svelte.ts";
-</script>
-
+<!-- 投稿本文入力・添付管理（D&D・貼り付け・並べ替え）を担う疎結合な送信フォーム部品 -->
 <script lang="ts">
+  import { Badge, Button, Callout, Icon } from "aquarim/svelte";
   import { onDestroy } from "svelte";
   import { SendState } from "../states/sendState.svelte.ts";
   import type { SendProps } from "../states/sendState.svelte.ts";
@@ -50,24 +47,24 @@
   }
 </script>
 
-<!-- 汎用入力・添付シェル（D&D・貼り付け対応） -->
 <article
-  class="border send-shell poto-stack"
-  class:is-dragging={sendState.isDragging}
-  class:is-disabled={sendState.disabled}
+  class={[
+    "send-shell aq-stack aq-gap-3",
+    sendState.isDragging && "is-dragging",
+    sendState.disabled && "is-disabled",
+  ]}
   aria-label="投稿作成フォーム"
   ondragenter={sendState.handleDragEnter}
   ondragover={sendState.handleDragOver}
   ondragleave={sendState.handleDragLeave}
   ondrop={sendState.handleDrop}
 >
-  <!-- ドラッグ＆ドロップ案内オーバーレイ -->
   {#if sendState.isDragging}
     <div class="drop-overlay" aria-hidden="true">
-      <div class="drop-overlay-card poto-stack">
-        <i aria-hidden="true">upload_file</i>
+      <div class="drop-overlay-card aq-stack aq-gap-1">
+        <Icon name="upload_file" size="1.75rem" />
         <span class="drop-title">ここにドロップして添付</span>
-        <span class="drop-sub">
+        <span class="drop-sub aq-muted">
           AVIF画像は変換せずそのまま保持されます（残り {sendState.remainingSlots}
           件）
         </span>
@@ -75,7 +72,6 @@
     </div>
   {/if}
 
-  <!-- 本文入力エリア -->
   <div class="textarea-wrap">
     <textarea
       bind:this={textareaEl}
@@ -90,35 +86,35 @@
       onpaste={sendState.handlePaste}></textarea>
   </div>
 
-  <!-- 添付サムネイル一覧 -->
   {#if sendState.hasAttachments}
-    <div class="attachments-area poto-stack">
-      <div class="row attachments-header">
-        <span class="max">
-          添付メディア <strong
+    <div class="attachments-area aq-stack aq-gap-2">
+      <div class="aq-cluster attachments-header">
+        <span class="aq-muted">
+          添付メディア
+          <strong class="aq-mono"
             >{sendState.attachmentCount} / {sendState.maxFiles}</strong
           >
         </span>
         {#if sendState.canClearAll}
-          <button
-            type="button"
-            class="transparent small"
+          <Button
+            variant="text"
+            size="sm"
+            icon="delete_sweep"
             disabled={sendState.disabled}
-            onclick={sendState.clearAttachments}
+            onClick={sendState.clearAttachments}
           >
-            <i aria-hidden="true">delete_sweep</i>
-            <span>すべて外す</span>
-          </button>
+            すべて外す
+          </Button>
         {/if}
       </div>
 
       <ul class="thumb-grid" aria-label="添付ファイル一覧">
         {#each sendState.items as item, index (item.id)}
-          <li class="thumb-card poto-stack">
+          <li class="thumb-card aq-stack aq-gap-1">
             <div class="thumb-media">
               <button
                 type="button"
-                class="transparent thumb-preview-trigger"
+                class="thumb-preview-trigger"
                 aria-label={`${item.file.name} を拡大表示`}
                 onclick={() => sendState.openPreview(item.id)}
               >
@@ -132,7 +128,6 @@
                   ></video>
                 {:else}
                   <img
-                    class="responsive"
                     src={item.previewUrl}
                     alt={item.file.name}
                     loading="lazy"
@@ -140,49 +135,49 @@
                 {/if}
               </button>
 
-              <span class="thumb-index">{index + 1}</span>
-              <span class="format-badge" class:is-avif={item.isAvif}>
+              <span class="thumb-index aq-mono">{index + 1}</span>
+              <span class={["format-badge aq-mono", item.isAvif && "is-avif"]}>
                 {item.formatLabel}
               </span>
 
               <button
                 type="button"
-                class="circle small remove-button"
+                class="overlay-icon-btn remove-button"
                 aria-label={`${item.file.name} を削除`}
                 disabled={sendState.disabled}
                 onclick={() => sendState.removeAttachment(item.id)}
               >
-                <i aria-hidden="true">close</i>
+                <Icon name="close" size="1rem" />
               </button>
 
               {#if sendState.items.length > 1}
                 <div class="reorder-controls">
                   <button
                     type="button"
-                    class="reorder-btn"
+                    class="overlay-icon-btn"
                     aria-label={`${item.file.name} を前へ移動`}
                     disabled={sendState.disabled || index === 0}
                     onclick={() => sendState.moveAttachment(item.id, -1)}
                   >
-                    <i aria-hidden="true">chevron_left</i>
+                    <Icon name="chevron_left" size="1rem" />
                   </button>
                   <button
                     type="button"
-                    class="reorder-btn"
+                    class="overlay-icon-btn"
                     aria-label={`${item.file.name} を後ろへ移動`}
                     disabled={sendState.disabled ||
                       index === sendState.items.length - 1}
                     onclick={() => sendState.moveAttachment(item.id, 1)}
                   >
-                    <i aria-hidden="true">chevron_right</i>
+                    <Icon name="chevron_right" size="1rem" />
                   </button>
                 </div>
               {/if}
             </div>
 
             <div class="thumb-meta" title={item.file.name}>
-              <span class="thumb-name">{item.file.name}</span>
-              <span class="thumb-size">{item.sizeLabel}</span>
+              <span class="aq-truncate">{item.file.name}</span>
+              <span class="thumb-size aq-mono">{item.sizeLabel}</span>
             </div>
           </li>
         {/each}
@@ -190,14 +185,12 @@
     </div>
   {/if}
 
-  <!-- 上限・非対応ファイルの通知 -->
   {#if sendState.limitNotice}
-    <p class="limit-notice" role="status">{sendState.limitNotice}</p>
+    <Callout tone="warning">{sendState.limitNotice}</Callout>
   {/if}
 
-  <!-- フッター操作バー -->
-  <nav class="composer-footer">
-    <div class="row tiny-space footer-left">
+  <nav class="composer-footer" aria-label="投稿操作">
+    <div class="aq-cluster aq-gap-2">
       <input
         bind:this={fileInputEl}
         type="file"
@@ -208,35 +201,34 @@
         onchange={sendState.handleFileInputChange}
       />
 
-      <button
-        type="button"
-        class="border small attach-button"
+      <Button
+        variant="outlined"
+        size="sm"
+        icon="image"
         disabled={sendState.disabled || sendState.remainingSlots === 0}
-        onclick={openFilePicker}
+        onClick={openFilePicker}
       >
-        <i aria-hidden="true">image</i>
-        <span>画像・動画</span>
-        <span class="count-pill">
-          {sendState.attachmentCount} / {sendState.maxFiles}
-        </span>
-      </button>
-
-      <span class="char-counter" aria-live="polite">
+        画像・動画
+      </Button>
+      <Badge
+        value={`${sendState.attachmentCount} / ${sendState.maxFiles}`}
+        tone="neutral"
+      />
+      <span class="char-counter aq-mono aq-muted" aria-live="polite">
         {sendState.charCount} 文字
       </span>
     </div>
 
-    <div class="row tiny-space footer-right">
-      <span class="shortcut-hint">Ctrl+Enter</span>
-      <button
-        type="button"
-        class="submit-button"
+    <div class="aq-cluster aq-gap-2 footer-right">
+      <span class="shortcut-hint aq-mono aq-muted">Ctrl+Enter</span>
+      <Button
+        variant="filled"
+        icon="send"
         disabled={!sendState.canSubmit}
-        onclick={sendState.triggerSubmit}
+        onClick={sendState.triggerSubmit}
       >
-        <i aria-hidden="true">send</i>
-        <span>{sendState.disabled ? "処理中…" : "送信"}</span>
-      </button>
+        {sendState.disabled ? "処理中…" : "送信"}
+      </Button>
     </div>
   </nav>
 </article>
@@ -252,12 +244,10 @@
 <style>
   .send-shell {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    padding: 1rem;
+    padding: var(--aq-space-4);
     background-color: var(--surface-container-low);
-    border-radius: 1rem;
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-lg);
     transition:
       border-color 140ms ease,
       box-shadow 140ms ease;
@@ -280,25 +270,22 @@
   .drop-overlay {
     position: absolute;
     inset: 0;
-    z-index: 5;
+    z-index: var(--aq-z-sticky);
     display: flex;
     justify-content: center;
     align-items: center;
-    background: color-mix(in srgb, var(--surface) 88%, transparent);
+    background-color: color-mix(in srgb, var(--surface) 88%, transparent);
     border-radius: inherit;
     backdrop-filter: blur(4px);
     pointer-events: none;
   }
 
   .drop-overlay-card {
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 0.35rem;
-    padding: 1.25rem 1.75rem;
+    padding: var(--aq-space-5) var(--aq-space-6);
     text-align: center;
     border: 1.5px dashed var(--primary);
-    border-radius: 0.9rem;
+    border-radius: var(--aq-radius-md);
   }
 
   .drop-title {
@@ -308,19 +295,18 @@
 
   .drop-sub {
     font-size: 0.8rem;
-    color: var(--on-surface-variant);
   }
 
   .textarea-wrap {
-    width: 100%;
-    min-width: 0;
-    border-radius: 0;
+    inline-size: 100%;
+    min-inline-size: 0;
   }
 
   .composer-input {
-    width: 100%;
-    min-height: 128px;
-    max-height: 380px;
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-block-size: 8rem;
+    max-block-size: 24rem;
     padding: 0.15rem 0.1rem;
     font: inherit;
     font-size: 1rem;
@@ -328,7 +314,6 @@
     color: var(--on-surface);
     background: transparent;
     border: none;
-    border-radius: 0;
     outline: none;
     resize: none;
   }
@@ -339,164 +324,129 @@
   }
 
   .attachments-area {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--outline-variant);
-    border-radius: 0;
+    padding-block-start: var(--aq-space-3);
+    border-block-start: 1px solid var(--outline-variant);
   }
 
   .attachments-header {
+    justify-content: space-between;
+    align-items: center;
     font-size: 0.82rem;
-    color: var(--on-surface-variant);
   }
 
   .thumb-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: var(--aq-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
   .thumb-card {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    min-width: 0;
+    min-inline-size: 0;
   }
 
   .thumb-media {
     position: relative;
     aspect-ratio: 1 / 1;
     overflow: hidden;
-    background: var(--surface-container-highest);
+    background-color: var(--surface-container-highest);
     border: 1px solid var(--outline-variant);
-    border-radius: 0.65rem;
+    border-radius: var(--aq-radius-sm);
   }
 
   .thumb-preview-trigger {
-    --_padding: 0;
     display: block;
     inline-size: 100%;
     block-size: 100%;
     margin: 0;
     padding: 0;
-    overflow: hidden;
     background: transparent;
     border: none;
-    border-radius: 0;
+    cursor: pointer;
   }
 
   .thumb-preview-trigger img,
   .thumb-preview-trigger video {
     display: block;
     inline-size: 100%;
-    max-inline-size: none;
     block-size: 100%;
-    max-block-size: none;
     object-fit: cover;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
   }
 
   .thumb-index {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    inset-block-start: 0.35rem;
+    inset-inline-start: 0.35rem;
     display: inline-flex;
     justify-content: center;
     align-items: center;
-    min-width: 20px;
-    height: 20px;
-    padding: 0 5px;
-    font-family: var(--font-mono);
+    min-inline-size: 1.25rem;
+    block-size: 1.25rem;
+    padding-inline: 0.3rem;
     font-size: 0.7rem;
     font-weight: 600;
-    color: #f4f2ec;
-    background: rgba(16, 18, 22, 0.78);
-    border-radius: 999px;
+    color: var(--surface-container-lowest);
+    background-color: color-mix(in srgb, var(--on-surface) 78%, transparent);
+    border-radius: var(--aq-radius-full);
     pointer-events: none;
   }
 
   .format-badge {
     position: absolute;
-    bottom: 6px;
-    left: 6px;
-    padding: 2px 6px;
-    font-family: var(--font-mono);
+    inset-block-end: 0.35rem;
+    inset-inline-start: 0.35rem;
+    padding: 0.1rem 0.38rem;
     font-size: 0.64rem;
     font-weight: 600;
-    letter-spacing: 0.03em;
-    color: #e2e4ea;
-    background: rgba(16, 18, 22, 0.78);
-    border-radius: 6px;
+    color: var(--surface-container-lowest);
+    background-color: color-mix(in srgb, var(--on-surface) 78%, transparent);
+    border-radius: var(--aq-radius-xs);
     pointer-events: none;
   }
 
   .format-badge.is-avif {
     color: var(--on-primary-container);
-    background: var(--primary-container);
+    background-color: var(--primary-container);
+  }
+
+  .overlay-icon-btn {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    inline-size: 1.85rem;
+    block-size: 1.85rem;
+    padding: 0;
+    color: var(--surface-container-lowest);
+    background-color: color-mix(in srgb, var(--on-surface) 78%, transparent);
+    border: none;
+    border-radius: var(--aq-radius-full);
+    cursor: pointer;
+  }
+
+  .overlay-icon-btn:disabled {
+    opacity: 0.38;
+    cursor: not-allowed;
   }
 
   .remove-button {
     position: absolute;
-    top: 4px;
-    right: 4px;
-    inline-size: 2rem;
-    min-inline-size: 32px;
-    block-size: 2rem;
-    min-block-size: 32px;
-    color: #ffffff;
-    background: rgba(16, 18, 22, 0.8);
+    inset-block-start: 0.25rem;
+    inset-inline-end: 0.25rem;
   }
 
   .remove-button:hover:not(:disabled) {
     color: var(--on-error);
-    background: var(--error);
-  }
-
-  .remove-button:active {
-    border-radius: 50% !important;
-  }
-
-  .remove-button i {
-    font-size: 1rem;
+    background-color: var(--error);
   }
 
   .reorder-controls {
     position: absolute;
-    right: 4px;
-    bottom: 4px;
+    inset-block-end: 0.25rem;
+    inset-inline-end: 0.25rem;
     display: inline-flex;
-    gap: 4px;
-  }
-
-  .reorder-btn {
-    inline-size: 2rem;
-    min-inline-size: 32px;
-    block-size: 2rem;
-    min-block-size: 32px;
-    margin: 0;
-    padding: 0;
-    color: #ffffff;
-    background: rgba(16, 18, 22, 0.78);
-    border-radius: 999px;
-  }
-
-  .reorder-btn:disabled {
-    opacity: 0.35;
-  }
-
-  .reorder-btn:active {
-    border-radius: 999px !important;
-  }
-
-  .reorder-btn i {
-    font-size: 1.05rem;
+    gap: 0.25rem;
   }
 
   .thumb-meta {
@@ -504,31 +454,14 @@
     justify-content: space-between;
     align-items: center;
     gap: 0.3rem;
-    min-width: 0;
+    min-inline-size: 0;
     font-size: 0.72rem;
     color: var(--on-surface-variant);
   }
 
-  .thumb-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .thumb-size {
     flex-shrink: 0;
-    font-family: var(--font-mono);
     font-size: 0.68rem;
-  }
-
-  .limit-notice {
-    padding: 0.55rem 0.75rem;
-    font-size: 0.82rem;
-    color: var(--poto-amber);
-    background: color-mix(in srgb, var(--poto-amber) 14%, transparent);
-    border: 1px solid color-mix(in srgb, var(--poto-amber) 45%, transparent);
-    border-radius: 0.6rem;
   }
 
   .composer-footer {
@@ -536,46 +469,26 @@
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: 0.55rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--outline-variant);
-    border-radius: 0;
-  }
-
-  .footer-left,
-  .footer-right {
-    align-items: center;
-    min-width: 0;
+    gap: var(--aq-space-2);
+    padding-block-start: var(--aq-space-3);
+    border-block-start: 1px solid var(--outline-variant);
   }
 
   .footer-right {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
 
   .hidden-file-input {
     display: none;
   }
 
-  .count-pill {
-    padding: 0.1rem 0.45rem;
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
-  }
-
   .char-counter {
-    font-family: var(--font-mono);
     font-size: 0.8rem;
     white-space: nowrap;
-    color: var(--on-surface-variant);
   }
 
   .shortcut-hint {
-    font-family: var(--font-mono);
     font-size: 0.74rem;
-    color: var(--on-surface-variant);
   }
 
   @media (max-width: 600px) {
@@ -583,17 +496,8 @@
       display: none;
     }
 
-    .attach-button {
-      gap: 0.35rem;
-      padding-inline: 0.65rem;
-    }
-
-    .submit-button {
-      padding-inline: 0.95rem;
-    }
-
     .thumb-grid {
-      grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
     }
   }
 </style>

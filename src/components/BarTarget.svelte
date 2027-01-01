@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { Button, Icon, SegmentedButton } from "aquarim/svelte";
+  import type { SegmentedItem } from "aquarim/svelte";
+  import type { TargetChipViewModel } from "../core/appVmTypes.ts";
   import type { ActiveView } from "../core/types.ts";
-  import type { TargetChipViewModel } from "../states/appState.svelte.ts";
 
   interface TargetBarProps {
     chips: TargetChipViewModel[];
@@ -19,75 +21,78 @@
     onChangeView,
     onOpenSettings,
   }: TargetBarProps = $props();
+
+  const viewOptions = $derived<readonly SegmentedItem[]>([
+    { value: "compose", label: "投稿", icon: "edit_note" },
+    {
+      value: "private_logs",
+      label: "非公開ログ",
+      icon: "inventory_2",
+      badge: privateLogCount,
+    },
+  ]);
+
+  function handleSelectView(next: string): void {
+    if (next === "compose" || next === "private_logs") {
+      onChangeView(next);
+    }
+  }
 </script>
 
-<!-- 画面切替ナビゲーション・投稿先トグルバー -->
-<header class="top-bar poto-stack">
-  <div class="row wrap header-row">
-    <nav class="group connected view-nav" aria-label="画面切り替え">
-      <button
-        type="button"
-        class="small"
-        class:active={activeView === "compose"}
-        aria-pressed={activeView === "compose"}
-        aria-current={activeView === "compose" ? "page" : undefined}
-        onclick={() => onChangeView("compose")}
-      >
-        <i aria-hidden="true">edit_note</i>
-        <span>投稿</span>
-      </button>
-      <button
-        type="button"
-        class="small"
-        class:active={activeView === "private_logs"}
-        aria-pressed={activeView === "private_logs"}
-        aria-current={activeView === "private_logs" ? "page" : undefined}
-        onclick={() => onChangeView("private_logs")}
-      >
-        <i aria-hidden="true">inventory_2</i>
-        <span>非公開ログ</span>
-        <span class="count-badge">{privateLogCount}</span>
-      </button>
-    </nav>
+<header class="target-header aq-stack aq-gap-2">
+  <div class="aq-cluster header-row">
+    <SegmentedButton
+      value={activeView === "private_logs" ? "private_logs" : "compose"}
+      options={viewOptions}
+      size="sm"
+      ariaLabel="画面切り替え"
+      onChange={handleSelectView}
+    />
   </div>
 
-  <!-- 投稿先ターゲットON/OFFチップ一覧（グループ集約＋未所属単体表示） -->
   {#if activeView === "compose"}
     <div
-      class="row wrap tiny-space targets-row"
+      class="aq-cluster aq-gap-2"
       role="group"
       aria-label="投稿先ターゲット選択"
     >
       {#if chips.length === 0}
-        <button type="button" class="border small" onclick={onOpenSettings}>
-          <i aria-hidden="true">add</i>
-          <span>投稿先を設定する</span>
-        </button>
+        <Button
+          variant="outlined"
+          size="sm"
+          icon="add"
+          onClick={onOpenSettings}
+        >
+          投稿先を設定する
+        </Button>
       {:else}
         {#each chips as chip (chip.id)}
           <button
             type="button"
-            class="chip"
-            class:fill={chip.enabled}
-            class:is-partial={chip.partial}
-            class:is-group={chip.kind === "group"}
-            class:is-warning={chip.hasWarning}
+            class={[
+              "target-chip",
+              chip.enabled && "is-enabled",
+              chip.partial && "is-partial",
+              chip.hasWarning && "is-warning",
+            ]}
             aria-pressed={chip.partial ? "mixed" : chip.enabled}
             title={chip.tooltip}
             onclick={() => onToggleChip(chip)}
           >
             <span
-              class="chip-dot"
-              class:is-active={chip.enabled}
-              class:is-partial={chip.partial}
+              class={[
+                "chip-dot",
+                chip.enabled && "is-active",
+                chip.partial && "is-partial",
+              ]}
               aria-hidden="true"
             ></span>
             {#if chip.kind === "group"}
-              <i class="group-icon" aria-hidden="true">folder</i>
+              <Icon name="folder" size="0.95rem" />
             {:else if chip.showTypeLabel}
-              <span class="chip-type">{chip.typeLabel}</span>
+              <span class="chip-type aq-mono">{chip.typeLabel}</span>
             {/if}
-            <span class="chip-name">{chip.name}</span>
+            <span class="chip-name aq-truncate">{chip.name}</span>
             <span class="chip-meta">{chip.metaLabel}</span>
           </button>
         {/each}
@@ -97,57 +102,50 @@
 </header>
 
 <style>
-  .top-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
-    min-block-size: auto;
-    padding: 0 0 0.75rem;
-    background: transparent;
-    border-bottom: 1px solid var(--outline-variant);
-    border-radius: 0;
+  .target-header {
+    padding-block-end: var(--aq-space-3);
+    border-block-end: 1px solid var(--outline-variant);
   }
 
   .header-row {
     justify-content: space-between;
     align-items: center;
-    gap: 0.5rem;
   }
 
-  .view-nav {
+  .target-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    box-sizing: border-box;
+    min-inline-size: 0;
     max-inline-size: 100%;
-    min-width: 0;
-  }
-
-  .count-badge {
-    padding: 0.05rem 0.4rem;
-    font-family: var(--font-mono);
-    font-size: 0.72rem;
+    min-block-size: 2.1rem;
+    padding-block: 0.25rem;
+    padding-inline: 0.75rem;
+    font: inherit;
+    font-size: 0.84rem;
     color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 999px;
+    background-color: var(--surface-container-low);
+    border: 1px solid var(--outline-variant);
+    border-radius: var(--aq-radius-full);
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+    cursor: pointer;
   }
 
-  .targets-row {
-    gap: 0.45rem;
+  .target-chip:hover {
+    background-color: var(--surface-container-high);
   }
 
-  .targets-row .chip {
-    gap: 0.35rem;
-    max-inline-size: 100%;
-    min-width: 0;
-    min-block-size: 2.15rem;
-    overflow: hidden;
-    border-radius: 999px;
-  }
-
-  .targets-row .chip.fill {
+  .target-chip.is-enabled {
     color: var(--on-secondary-container);
-    background: var(--secondary-container);
+    background-color: var(--secondary-container);
+    border-color: var(--primary);
   }
 
-  .targets-row .chip.is-partial {
-    background: color-mix(
+  .target-chip.is-partial {
+    background-color: color-mix(
       in srgb,
       var(--secondary-container) 55%,
       var(--surface-container)
@@ -155,21 +153,21 @@
     border: 1px dashed var(--primary);
   }
 
-  .targets-row .chip.is-warning {
-    border: 1px solid var(--poto-amber);
+  .target-chip.is-warning {
+    border-color: var(--warning);
   }
 
   .chip-dot {
     flex-shrink: 0;
-    inline-size: 8px;
-    block-size: 8px;
-    background: var(--outline);
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    background-color: var(--outline);
     border-radius: 50%;
-    opacity: 0.55;
+    opacity: 0.6;
   }
 
   .chip-dot.is-active {
-    background: var(--primary);
+    background-color: var(--primary);
     opacity: 1;
   }
 
@@ -178,51 +176,31 @@
     opacity: 1;
   }
 
-  .chip.is-warning .chip-dot {
-    background: var(--poto-amber);
-  }
-
-  .group-icon {
-    font-size: 1rem;
-    color: var(--primary);
+  .target-chip.is-warning .chip-dot {
+    background-color: var(--warning);
   }
 
   .chip-type {
-    padding: 0.1rem 0.35rem;
-    font-family: var(--font-mono);
+    padding: 0.08rem 0.35rem;
     font-size: 0.68rem;
     font-weight: 700;
     color: var(--on-surface);
-    background: var(--surface-container-highest);
-    border-radius: 0.35rem;
+    background-color: var(--surface-container-highest);
+    border-radius: var(--aq-radius-xs);
   }
 
   .chip-name {
-    min-width: 0;
-    overflow: hidden;
     font-weight: 600;
-    text-overflow: ellipsis;
   }
 
   .chip-meta {
-    font-size: 0.72rem;
-    opacity: 0.85;
+    flex-shrink: 0;
+    font-size: 0.74rem;
+    color: var(--on-surface-variant);
   }
 
-  .chip.is-warning .chip-meta {
-    color: var(--poto-amber);
-    opacity: 1;
-  }
-
-  @media (max-width: 600px) {
-    .top-bar {
-      gap: 0.45rem;
-      padding-bottom: 0.65rem;
-    }
-
-    .targets-row .chip {
-      min-block-size: 2rem;
-      padding-inline: 0.65rem;
-    }
+  .target-chip.is-warning .chip-meta {
+    font-weight: 600;
+    color: var(--warning);
   }
 </style>

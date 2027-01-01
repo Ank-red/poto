@@ -1,3 +1,4 @@
+/** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
 import type {
   FilterViewModel,
   PostHistoryViewModel,
@@ -6,8 +7,7 @@ import type {
   TargetChipViewModel,
   TargetMeterViewModel,
 } from "./appVmTypes.ts";
-/** AppState 向けのターゲットチップ・フィルタ結果・非公開ログ・投稿履歴 ViewModel 生成ヘルパー */
-import { settingsService } from "./storageSettings.ts";
+import { isTargetReady, resolveGroupName } from "./storageSettings.ts";
 import { countXWeightedLength } from "./targetX.ts";
 import type {
   AiProviderId,
@@ -80,7 +80,7 @@ export function buildTargetMeters(
     return {
       id: target.id,
       name: target.name,
-      groupName: settingsService.resolveGroupName(target),
+      groupName: resolveGroupName(target),
       textLength,
       maxTextLength: target.maxTextLength,
       textOver: textLength > target.maxTextLength,
@@ -110,7 +110,7 @@ function buildGroupTargetChip(
   draft: { text: string; fileCount: number },
 ): TargetChipViewModel {
   const members = targets.filter(
-    (item) => settingsService.resolveGroupName(item) === groupName,
+    (item) => resolveGroupName(item) === groupName,
   );
   const enabledMembers = members.filter((item) => item.enabled);
   const allEnabled = enabledMembers.length === members.length;
@@ -123,9 +123,7 @@ function buildGroupTargetChip(
   const textOver = enabledMembers.some(
     (item) => countTargetTextLength(item, draft.text) > item.maxTextLength,
   );
-  const incomplete = enabledMembers.some(
-    (item) => !settingsService.isTargetReady(item),
-  );
+  const incomplete = enabledMembers.some((item) => !isTargetReady(item));
 
   const parts = [`${members.length}件`];
   if (partial) parts.push(`${enabledMembers.length}件ON`);
@@ -157,7 +155,7 @@ function buildSingleTargetChip(
   const textOver =
     target.enabled &&
     countTargetTextLength(target, draft.text) > target.maxTextLength;
-  const incomplete = target.enabled && !settingsService.isTargetReady(target);
+  const incomplete = target.enabled && !isTargetReady(target);
 
   const parts = [`最大${target.maxFiles}枚`];
   if (target.type === "x") parts.push("共有");
@@ -194,7 +192,7 @@ export function buildTargetChips(
   const draft = { text: draftText, fileCount };
 
   for (const target of targets) {
-    const groupName = settingsService.resolveGroupName(target);
+    const groupName = resolveGroupName(target);
     if (groupName) {
       if (!emittedGroups.has(groupName)) {
         emittedGroups.add(groupName);
