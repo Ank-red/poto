@@ -17,7 +17,17 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function createDummyFile(name: string, type: string, bytes: Uint8Array): File {
+function setMockFetch(
+  handler: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
+): void {
+  globalThis.fetch = handler as unknown as typeof fetch;
+}
+
+function createDummyFile(
+  name: string,
+  type: string,
+  bytes: Uint8Array<ArrayBuffer>,
+): File {
   return new File([bytes], name, { type });
 }
 
@@ -120,14 +130,14 @@ describe("PostDispatcherService", () => {
     expect(receivedCounts.get("md-1")).toBe(3);
     expect(receivedCounts.get("x-1")).toBe(3);
     // 片方が例外を投げても、他ターゲットの成功結果が維持される
-    expect(results[0].ok).toBe(false);
-    expect(results[0].error).toContain("Misskey 一時障害");
-    expect(results[0].truncatedFromCount).toBe(3);
-    expect(results[1].ok).toBe(true);
-    expect(results[1].targetType).toBe("mastodon");
-    expect(results[1].uploadedFileCount).toBe(3);
-    expect(results[2].ok).toBe(true);
-    expect(results[2].uploadedFileCount).toBe(3);
+    expect(results[0]?.ok).toBe(false);
+    expect(results[0]?.error).toContain("Misskey 一時障害");
+    expect(results[0]?.truncatedFromCount).toBe(3);
+    expect(results[1]?.ok).toBe(true);
+    expect(results[1]?.targetType).toBe("mastodon");
+    expect(results[1]?.uploadedFileCount).toBe(3);
+    expect(results[2]?.ok).toBe(true);
+    expect(results[2]?.uploadedFileCount).toBe(3);
   });
 });
 
@@ -139,16 +149,27 @@ describe("MisskeyTargetService", () => {
     ]);
     const avifFile = createDummyFile("photo.avif", "image/avif", rawAvifBytes);
 
-    let uploadedFile: File | null = null;
-    let noteRequestBody: Record<string, unknown> | null = null;
+    const captured: {
+      uploadedFile: File | null;
+      formKeys: string[];
+      uploadedNameField: FormDataEntryValue | null;
+      noteRequestBody: Record<string, unknown> | null;
+    } = {
+      uploadedFile: null,
+      formKeys: [],
+      uploadedNameField: null,
+      noteRequestBody: null,
+    };
 
-    globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    setMockFetch(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/drive/files/create")) {
         const body = init?.body as FormData;
+        captured.formKeys = Array.from(body.keys());
+        captured.uploadedNameField = body.get("name");
         const entry = body.get("file");
         if (entry instanceof File) {
-          uploadedFile = entry;
+          captured.uploadedFile = entry;
         }
         return new Response(JSON.stringify({ id: "drive-file-001" }), {
           status: 200,
@@ -156,7 +177,7 @@ describe("MisskeyTargetService", () => {
         });
       }
       if (url.endsWith("/api/notes/create")) {
-        noteRequestBody = JSON.parse(String(init?.body)) as Record<
+        captured.noteRequestBody = JSON.parse(String(init?.body)) as Record<
           string,
           unknown
         >;
@@ -169,7 +190,7 @@ describe("MisskeyTargetService", () => {
         );
       }
       return new Response("Not Found", { status: 404 });
-    };
+    });
 
     const target: PostTarget = {
       id: "mk-avif",
@@ -192,13 +213,15 @@ describe("MisskeyTargetService", () => {
     expect(result.ok).toBe(true);
     expect(result.postUrl).toBe("https://misskey.io/notes/note-999");
     expect(result.uploadedFileCount).toBe(1);
-    expect(uploadedFile).not.toBeNull();
-    expect(uploadedFile!.name).toBe("photo.avif");
-    expect(uploadedFile!.type).toBe("image/avif");
-    expect(new Uint8Array(await uploadedFile!.arrayBuffer())).toEqual(
+    expect(captured.formKeys).toEqual(["i", "name", "file"]);
+    expect(captured.uploadedNameField).toBe("photo.avif");
+    expect(captured.uploadedFile).not.toBeNull();
+    expect(captured.uploadedFile?.name).toBe("photo.avif");
+    expect(captured.uploadedFile?.type).toBe("image/avif");
+    expect(new Uint8Array(await captured.uploadedFile!.arrayBuffer())).toEqual(
       rawAvifBytes,
     );
-    expect(noteRequestBody).toEqual({
+    expect(captured.noteRequestBody).toEqual({
       i: "secret-token",
       text: "AVIFテスト",
       fileIds: ["drive-file-001"],
@@ -251,10 +274,10 @@ describe("XTargetService", () => {
   test("送信時は API を呼ばず、共有用の本文・画像と投稿画面 URL を返す", async () => {
     const service = new XTargetService();
     let fetchCalled = false;
-    globalThis.fetch = async () => {
+    setMockFetch(async () => {
       fetchCalled = true;
       return new Response("{}");
-    };
+    });
 
     const target: PostTarget = {
       id: "x-share",
